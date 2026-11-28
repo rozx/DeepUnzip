@@ -1,7 +1,31 @@
+"""
+Password books.
+密码本。
+
+Two scopes, both files named `passwords.txt`:
+
+- the global book, in the program folder, tried on every input root;
+- a folder book, in an input root's folder, tried on that root only.
+
+`BookFile` is one such file. `PasswordBooks` hands out exactly one `BookFile`
+per path, so an editor and a running extraction work on the same object.
+`PasswordBook` is the view of one input root: the global file plus the root's
+folder file. Nothing here prints or emits; callers report what a save did.
+"""
+
+import os
 import re
-import sys
+import shutil
+import threading
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Union
+
+from deepunzip.modules import program_folder
+from deepunzip.modules.utils import write_text_atomic
+
+BOOK_FILENAME = "passwords.txt"
+BACKUP_SUFFIX = ".bak"
 
 _BOM = chr(0xFEFF)
 # A password that really starts with # is written with a leading backslash
@@ -9,156 +33,283 @@ _BOM = chr(0xFEFF)
 _ESCAPED_HASH_RE = re.compile(r"^\\+#")
 _NEEDS_ESCAPE_RE = re.compile(r"^\\*#")
 
+# Tried in order. The Unicode ones are unambiguous; the code pages are a
+# guess (GBK accepts most Big5 bytes), so a book read through one of them is
+# backed up before it is rewritten as UTF-8.
+_UNICODE_ENCODINGS = ("utf-8-sig", "utf-8")
+_LEGACY_ENCODINGS = ("gbk", "gb2312", "big5")
+_UTF16_ENCODINGS = ("utf-16", "utf-16-le", "utf-16-be")
+_LOSSY = "lossy"
 
-class PasswordBook:
-    def __init__(self) -> None:
-        self.local_entries: list[str] = []
-        self.dest_entries: list[str] = []
-        self._has_changes: bool = False  # Track if there are unsaved changes
 
-        # Portable builds use the real executable directory, never _MEIPASS or CWD.
-        tool_root = (
-            Path(sys.executable).absolute().parent
-            if getattr(sys, "frozen", False)
-            else Path(__file__).resolve().parents[2]
-        )
-        self.password_file = tool_root / "passwords.txt"
-        self.load_passwords(str(self.password_file), True)
+def _password_token(line: str) -> Optional[str]:
+    """Return the password on a line, or None for blank/# comment lines."""
+    token = line.strip().strip(_BOM)  # remove BOM if any and trim
+    if not token or token.startswith("#"):
+        return None
+    if _ESCAPED_HASH_RE.match(token):
+        return token[1:]
+    return token
 
-    @staticmethod
-    def _password_token(line: str) -> Optional[str]:
-        """Return the password on a line, or None for blank/# comment lines."""
-        token = line.strip().strip(_BOM)  # remove BOM if any and trim
-        if not token or token.startswith("#"):
-            return None
-        if _ESCAPED_HASH_RE.match(token):
-            return token[1:]
-        return token
 
-    @staticmethod
-    def _password_line(password: str) -> str:
-        """Return the file line for a password, escaping a leading #."""
-        if _NEEDS_ESCAPE_RE.match(password):
-            return "\\" + password
-        return password
+def _password_line(password: str) -> str:
+    """Return the file line for a password, escaping a leading #."""
+    if _NEEDS_ESCAPE_RE.match(password):
+        return "\\" + password
+    return password
 
-    @staticmethod
-    def _read_lines(path: str) -> list[str]:
-        """Read a password book's lines, detecting its text encoding."""
-        # Try multiple encodings to handle files containing Chinese characters or BOM
-        encodings = [
-            "utf-8-sig",  # handles BOM if present
-            "utf-8",
-            "gbk",
-            "gb2312",
-            "big5",
-            "utf-16",
-            "utf-16-le",
-            "utf-16-be",
-        ]
-        content_lines: list[str] = []
-        for enc in encodings:
-            try:
-                with open(path, "r", encoding=enc, errors="strict") as f:
-                    content_lines = f.readlines()
-                break
-            except (OSError, UnicodeError):
-                # Try next encoding
-                content_lines = []
-                continue
 
-        if not content_lines:
-            # Best-effort fallback that ignores decode errors
-            try:
-                with open(path, "r", encoding="utf-8", errors="ignore") as f:
-                    content_lines = f.readlines()
-            except OSError:
-                # File not found or unreadable; nothing to load
-                content_lines = []
+def _read_lines(path: str) -> tuple[list[str], str]:
+    """Read a book's lines and say how they were decoded ("" when unread)."""
+    for encoding in (*_UNICODE_ENCODINGS, *_LEGACY_ENCODINGS, *_UTF16_ENCODINGS):
+        try:
+            with open(path, "r", encoding=encoding, errors="strict") as handle:
+                lines = handle.readlines()
+        except (OSError, UnicodeError):
+            continue
+        if lines:
+            return lines, encoding
+        break
+    # Best-effort fallback that ignores decode errors.
+    try:
+        with open(path, "r", encoding="utf-8", errors="ignore") as handle:
+            lines = handle.readlines()
+    except OSError:
+        return [], ""  # file not found or unreadable: nothing to load
+    return lines, (_LOSSY if lines else "")
 
-        return content_lines
 
-    def load_passwords(self, path: str, is_local: bool = False) -> None:
-        """Load passwords from a file 从文件加载密码"""
-        cleaned: list[str] = []
-        for line in self._read_lines(path):
-            token = self._password_token(line)  # skips empty and # comment lines
-            if token is not None:
-                cleaned.append(token)
+def _passwords_in(lines: list[str]) -> list[str]:
+    tokens = (_password_token(line) for line in lines)
+    return list(dict.fromkeys(token for token in tokens if token is not None))
 
-        if cleaned:
-            if is_local:
-                self.local_entries.extend(cleaned)
+
+@dataclass(frozen=True)
+class SaveReport:
+    """What a save did: the file written and the backup it made, if any."""
+
+    path: str
+    backup: Optional[str] = None
+
+
+class BookFile:
+    """One `passwords.txt`: its passwords in file order, safe from two threads."""
+
+    def __init__(self, path: Union[str, Path]) -> None:
+        self.path = Path(path)
+        self._lock = threading.RLock()
+        self._saved: list[str] = []  # as on disk at the last load or save
+        self._added: list[str] = []
+        self._removed: set[str] = set()
+        # Counts additions to the list; the work pool retries password-failed
+        # sets when it changes.
+        self.growth = 0
+        self.reload()
+
+    def reload(self) -> None:
+        with self._lock:
+            lines, _encoding = _read_lines(str(self.path))
+            self._saved = _passwords_in(lines)
+            self._added = []
+            self._removed = set()
+
+    def entries(self) -> list[str]:
+        with self._lock:
+            kept = [p for p in self._saved if p not in self._removed]
+            return kept + self._added
+
+    def add(self, password: str) -> bool:
+        """Add a password; False when it is empty or already in the book."""
+        with self._lock:
+            if not password or password in self.entries():
+                return False
+            if password in self._removed:
+                self._removed.discard(password)
             else:
-                self.dest_entries.extend(cleaned)
+                self._added.append(password)
+            self.growth += 1
+            return True
 
-        # make sure passwords are unique
-        self.local_entries = list(dict.fromkeys(self.local_entries))
-        self.dest_entries = list(dict.fromkeys(self.dest_entries))
-
-    def save_passwords(self, force: bool = False) -> None:
-        """Save passwords to local 将密码保存到本地"""
-        if not self._has_changes and not force:
-            return  # No changes to save
-
-        # Update the existing book in place so the user's comments, blank lines
-        # and ordering survive; removed passwords are dropped, new ones appended.
-        current = set(self.local_entries)
-        lines: list[str] = []
-        written: set[str] = set()
-        for line in self._read_lines(str(self.password_file)):
-            token = self._password_token(line)
-            if token is not None:
-                if token not in current:
-                    continue
-                written.add(token)
-            lines.append(line.rstrip("\r\n").lstrip(_BOM))
-        lines.extend(
-            self._password_line(entry)
-            for entry in self.local_entries
-            if entry not in written
-        )
-
-        with open(self.password_file, "w", encoding="utf-8") as f:
-            for line in lines:
-                f.write(f"{line}\n")
-
-        self._has_changes = False  # Reset change tracking after save
-
-    def get_passwords(self) -> list[str]:
-        """Get all passwords 获取所有密码"""
-        return list(dict.fromkeys(self.local_entries + self.dest_entries))
-
-    def add_password(self, password: str) -> None:
-        """Add a single password 添加单个密码"""
-        if password:
-            original_length = len(self.local_entries)
-            self.local_entries.append(password)
-            self.local_entries = list(dict.fromkeys(self.local_entries))
-
-            # Mark as changed only if a new password was actually added
-            if len(self.local_entries) > original_length:
-                self._has_changes = True
-
-    def add_passwords(self, passwords: list[str]) -> None:
-        """Add multiple passwords 添加多个密码"""
-        if passwords:
-            original_length = len(self.local_entries)
-            self.local_entries.extend(passwords)
-            self.local_entries = list(dict.fromkeys(self.local_entries))
-
-            # Mark as changed only if new passwords were actually added
-            if len(self.local_entries) > original_length:
-                self._has_changes = True
-
-    def remove_password(self, password: str) -> None:
-        """Remove a password 删除密码"""
-        if password in self.local_entries:
-            self.local_entries.remove(password)
-            self._has_changes = True
-        else:
-            raise ValueError(f"Password '{password}' not found in local entries.")
+    def remove(self, password: str) -> None:
+        with self._lock:
+            if password in self._added:
+                self._added.remove(password)
+            elif password in self._saved and password not in self._removed:
+                self._removed.add(password)
+            else:
+                raise ValueError(f"Password not found in {self.path}")
 
     def has_unsaved_changes(self) -> bool:
-        """Check if there are unsaved changes 检查是否有未保存的更改"""
-        return self._has_changes
+        with self._lock:
+            return bool(self._added or self._removed)
+
+    def save(self) -> Optional[SaveReport]:
+        """Merge the pending changes into the file; None when there are none.
+
+        The file is read again, so lines someone added by hand survive: only
+        passwords removed here are dropped, and passwords added here are
+        appended. Comments, blank lines and order are kept. The file is
+        replaced in one step; on failure nothing changes, here or on disk.
+        """
+        with self._lock:
+            if not self.has_unsaved_changes():
+                return None
+            path = str(self.path)
+            lines, encoding = _read_lines(path)
+
+            kept: list[str] = []
+            for line in lines:
+                token = _password_token(line)
+                if token is not None and token in self._removed:
+                    continue
+                kept.append(line.rstrip("\r\n").lstrip(_BOM))
+            present = set(_passwords_in(kept))
+            kept.extend(
+                _password_line(password)
+                for password in dict.fromkeys(self._added)
+                if password not in present
+            )
+
+            backup = self._back_up(encoding)
+            write_text_atomic(path, "".join(f"{line}\n" for line in kept))
+
+            before = set(self.entries())
+            self._saved = _passwords_in(kept)
+            self._added = []
+            self._removed = set()
+            if set(self._saved) - before:
+                self.growth += 1  # lines someone added to the file meanwhile
+            return SaveReport(path, backup)
+
+    def _back_up(self, encoding: str) -> Optional[str]:
+        """Keep the original bytes of a book that was decoded by guessing."""
+        if encoding not in _LEGACY_ENCODINGS and encoding != _LOSSY:
+            return None
+        backup = str(self.path) + BACKUP_SUFFIX
+        if os.path.exists(backup):
+            return None  # never overwrite an earlier backup
+        shutil.copyfile(str(self.path), backup)
+        return backup
+
+
+class PasswordBook:
+    """The passwords of one input root: the global book, then its folder book."""
+
+    def __init__(
+        self, global_file: BookFile, folder_file: Optional[BookFile] = None
+    ) -> None:
+        # Views come from `PasswordBooks.for_root`, which shares one object
+        # per file; a second object for the same file would lose updates.
+        self.global_file = global_file
+        # None when the root has no book of its own: it is the program folder.
+        self.folder_file = folder_file
+
+    @property
+    def password_file(self) -> Path:
+        """The global book's path."""
+        return self.global_file.path
+
+    @property
+    def growth(self) -> int:
+        folder = self.folder_file.growth if self.folder_file is not None else 0
+        return self.global_file.growth + folder
+
+    def files(self) -> list[BookFile]:
+        files = [self.global_file]
+        if self.folder_file is not None:
+            files.append(self.folder_file)
+        return files
+
+    # ---------- reading ----------
+
+    def global_passwords(self) -> list[str]:
+        return self.global_file.entries()
+
+    def folder_passwords(self) -> list[str]:
+        return self.folder_file.entries() if self.folder_file is not None else []
+
+    def get_passwords(self) -> list[str]:
+        """Global passwords, then folder passwords that are not also global."""
+        return list(dict.fromkeys(self.global_passwords() + self.folder_passwords()))
+
+    # ---------- the global book ----------
+
+    def add_password(self, password: str) -> None:
+        self.global_file.add(password)
+
+    def add_passwords(self, passwords: list[str]) -> None:
+        for password in passwords:
+            self.global_file.add(password)
+
+    def remove_password(self, password: str) -> None:
+        self.global_file.remove(password)
+
+    # ---------- the folder book ----------
+
+    def add_folder_password(self, password: str) -> None:
+        """Add to the folder book (to the global book when there is none)."""
+        target = self.folder_file or self.global_file
+        target.add(password)
+
+    def remove_folder_password(self, password: str) -> None:
+        if self.folder_file is None:
+            raise ValueError("This root has no folder book")
+        self.folder_file.remove(password)
+
+    def move_to_global(self, password: str) -> list[SaveReport]:
+        """Move a folder password to the global book and save both.
+
+        The global book is saved first, so a failure can leave the password
+        in both books and never in neither.
+        """
+        if self.folder_file is None or password not in self.folder_file.entries():
+            raise ValueError("Password not found in the folder book")
+        self.global_file.add(password)
+        reports = [self.global_file.save()]
+        self.folder_file.remove(password)
+        reports.append(self.folder_file.save())
+        return [report for report in reports if report is not None]
+
+    # ---------- saving ----------
+
+    def has_unsaved_changes(self) -> bool:
+        return any(file.has_unsaved_changes() for file in self.files())
+
+    def save_passwords(self) -> list[SaveReport]:
+        """Save every file of this view that has pending changes."""
+        reports = [file.save() for file in self.files()]
+        return [report for report in reports if report is not None]
+
+
+def _same_folder(first: Union[str, Path], second: Union[str, Path]) -> bool:
+    try:
+        return os.path.samefile(first, second)
+    except OSError:
+        return _path_key(first) == _path_key(second)
+
+
+def _path_key(path: Union[str, Path]) -> str:
+    return os.path.normcase(os.path.realpath(path))
+
+
+class PasswordBooks:
+    """All password books of one program: one object per file."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._files: dict[str, BookFile] = {}
+        self.program_folder = program_folder.program_folder()
+        self.global_file = self.file(self.program_folder / BOOK_FILENAME)
+
+    def file(self, path: Union[str, Path]) -> BookFile:
+        key = _path_key(path)
+        with self._lock:
+            if key not in self._files:
+                self._files[key] = BookFile(path)
+            return self._files[key]
+
+    def for_root(self, root: Union[str, Path]) -> PasswordBook:
+        """The view of an input root: its folder book is `<root>/passwords.txt`."""
+        if _same_folder(root, self.program_folder):
+            return PasswordBook(self.global_file, None)
+        return PasswordBook(self.global_file, self.file(Path(root) / BOOK_FILENAME))

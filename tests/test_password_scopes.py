@@ -1,0 +1,409 @@
+"""Global and folder password books: one view per input root."""
+
+from pathlib import Path
+
+import pytest
+
+import deepunzip.main as main
+from deepunzip.classes.ArchiveTypes import ArchivePasswordError
+from deepunzip.classes.PasswordBook import PasswordBooks
+from deepunzip.modules import const, file_utils, program_folder
+
+
+def _write(path: Path, text: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+@pytest.fixture
+def books(program_dir):
+    _write(program_dir / "passwords.txt", "g1\ng2\n")
+    return PasswordBooks()
+
+
+# ---------- the store and its views ----------
+
+
+def test_view_lists_global_then_folder_passwords(books, tmp_path):
+    root = tmp_path / "mods"
+    _write(root / "passwords.txt", "f1\ng2\nf2\n")
+
+    view = books.for_root(str(root))
+
+    assert view.global_passwords() == ["g1", "g2"]
+    assert view.folder_passwords() == ["f1", "g2", "f2"]
+    # A password in both books is tried once, at its global position.
+    assert view.get_passwords() == ["g1", "g2", "f1", "f2"]
+
+
+def test_one_object_per_file(books, tmp_path):
+    root = tmp_path / "mods"
+    root.mkdir()
+
+    first = books.for_root(str(root))
+    second = books.for_root(str(root) + "/")
+
+    assert first.folder_file is second.folder_file
+    assert first.global_file is second.global_file is books.global_file
+
+
+def test_root_without_a_book_has_an_empty_folder_book_and_no_file(books, tmp_path):
+    root = tmp_path / "plain"
+    root.mkdir()
+
+    view = books.for_root(str(root))
+
+    assert view.folder_passwords() == []
+    assert view.get_passwords() == ["g1", "g2"]
+    assert not (root / "passwords.txt").exists()
+
+
+def test_program_folder_as_root_has_no_separate_folder_book(books, program_dir):
+    view = books.for_root(str(program_dir))
+
+    assert view.folder_file is None
+    assert view.folder_passwords() == []
+    assert view.get_passwords() == ["g1", "g2"]
+    # A "folder" destination falls back to the global book there.
+    view.add_folder_password("new")
+    assert books.global_file.entries() == ["g1", "g2", "new"]
+
+
+def test_add_to_a_folder_book_creates_the_file(books, tmp_path):
+    root = tmp_path / "mods"
+    root.mkdir()
+    view = books.for_root(str(root))
+
+    view.add_folder_password("mods-2024")
+    view.save_passwords()
+
+    assert (root / "passwords.txt").read_text(encoding="utf-8") == "mods-2024\n"
+    assert (program_folder.program_folder() / "passwords.txt").read_text(
+        encoding="utf-8"
+    ) == "g1\ng2\n"
+
+
+def test_remove_from_a_folder_book(books, tmp_path):
+    root = tmp_path / "mods"
+    _write(root / "passwords.txt", "# note\nf1\nf2\n")
+    view = books.for_root(str(root))
+
+    view.remove_folder_password("f1")
+    view.save_passwords()
+
+    assert (root / "passwords.txt").read_text(encoding="utf-8") == "# note\nf2\n"
+
+
+def test_move_to_global(books, program_dir, tmp_path):
+    root = tmp_path / "mods"
+    _write(root / "passwords.txt", "f1\ng2\n")
+    view = books.for_root(str(root))
+
+    view.move_to_global("f1")
+    view.move_to_global("g2")  # already global: not written twice
+
+    assert (program_dir / "passwords.txt").read_text(encoding="utf-8") == (
+        "g1\ng2\nf1\n"
+    )
+    assert (root / "passwords.txt").read_text(encoding="utf-8") == ""
+    assert view.get_passwords() == ["g1", "g2", "f1"]
+
+
+def test_move_to_global_never_leaves_the_password_in_neither_book(
+    monkeypatch, books, program_dir, tmp_path
+):
+    root = tmp_path / "mods"
+    folder_book = _write(root / "passwords.txt", "f1\n")
+    view = books.for_root(str(root))
+    real_replace = main.os.replace
+
+    def fail_for_folder(src, dst):
+        if Path(dst) == folder_book:
+            raise PermissionError("Permission denied")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(main.os, "replace", fail_for_folder)
+    with pytest.raises(OSError):
+        view.move_to_global("f1")
+
+    assert "f1" in (program_dir / "passwords.txt").read_text(encoding="utf-8")
+    assert folder_book.read_text(encoding="utf-8") == "f1\n"
+
+
+def test_backup_file_is_never_scanned_as_input(tmp_path):
+    root = tmp_path / "mods"
+    _write(root / "passwords.txt.bak", "old\n")
+    _write(root / "passwords.txt", "new\n")
+    _write(root / "data.bin", "x")
+
+    assert "passwords.txt.bak" in const.IGNORED_FILES
+    assert [Path(p).name for p in file_utils.read_dir([str(root)])] == ["data.bin"]
+
+
+# ---------- extraction: each root uses its own view ----------
+
+
+@pytest.fixture
+def locked(monkeypatch):
+    """Fake 7-Zip in which every `<name>.7z` needs the password in `needs`."""
+    state = {"needs": {}, "tried": {}}
+    monkeypatch.setattr(main.archive_utils, "resolve_seven_zip_path", lambda: "7z")
+    monkeypatch.setattr(main.file_utils, "send2trash", lambda path: Path(path).unlink())
+    monkeypatch.setattr(
+        main.archive_utils,
+        "is_valid_archive",
+        lambda path, **kwargs: Path(path).name.endswith(".7z"),
+    )
+
+    def extract(archive_path, output_path, password="", **kwargs):
+        name = Path(archive_path).name
+        state["tried"].setdefault(name, []).append(password)
+        if password != state["needs"][name]:
+            raise ArchivePasswordError("Incorrect password")
+        (Path(output_path) / f"{name}.txt").write_text("ok", encoding="utf-8")
+        return True
+
+    monkeypatch.setattr(main.archive_utils, "extractArchiveWith7z", extract)
+    return state
+
+
+def _archive(folder: Path, name: str) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / name).write_bytes(b"encrypted fixture")
+
+
+def test_folder_book_is_not_tried_on_another_root(locked, program_dir, tmp_path):
+    _write(program_dir / "passwords.txt", "shared\n")
+    a, b = tmp_path / "a", tmp_path / "b"
+    _archive(a, "a.7z")
+    _archive(b, "b.7z")
+    _write(a / "passwords.txt", "only-a\n")
+    _write(b / "passwords.txt", "only-b\n")
+    locked["needs"] = {"a.7z": "only-a", "b.7z": "only-b"}
+
+    results = main.extract_files([str(a), str(b)], interactive=False)
+
+    assert [bool(r.unresolved) for r in results] == [False, False]
+    assert locked["tried"]["a.7z"] == ["", "shared", "only-a"]
+    assert locked["tried"]["b.7z"] == ["", "shared", "only-b"]
+
+
+def test_same_number_for_each_roots_own_folder_password(locked, program_dir, tmp_path):
+    _write(program_dir / "passwords.txt", "g1\ng2\n")
+    a, b = tmp_path / "a", tmp_path / "b"
+    _archive(a, "a.7z")
+    _archive(b, "b.7z")
+    _write(a / "passwords.txt", "only-a\n")
+    _write(b / "passwords.txt", "only-b\n")
+    locked["needs"] = {"a.7z": "only-a", "b.7z": "only-b"}
+
+    results = main.extract_files([str(a), str(b)], interactive=False)
+
+    refs = [
+        item.password_ref
+        for result in results
+        for item in result.items
+        if item.name.endswith(".7z")
+    ]
+    assert refs == [3, 3]
+
+
+def test_folder_book_of_a_merged_root_is_the_roots_file_only(
+    locked, program_dir, tmp_path
+):
+    outer = tmp_path / "a"
+    inner = outer / "sub"
+    _archive(inner, "deep.7z")
+    _write(inner / "passwords.txt", "inner\n")
+    locked["needs"] = {"deep.7z": "inner"}
+
+    results = main.extract_files([str(outer), str(inner)], interactive=False)
+
+    assert len(results) == 1
+    assert locked["tried"]["deep.7z"] == [""]
+    assert [item.reason for item in results[0].unresolved] == ["password"]
+
+
+def test_a_passed_file_uses_the_book_of_its_folder(locked, program_dir, tmp_path):
+    folder = tmp_path / "mods"
+    _archive(folder, "pack.7z")
+    _write(folder / "passwords.txt", "mods\n")
+    locked["needs"] = {"pack.7z": "mods"}
+
+    results = main.extract_files([str(folder / "pack.7z")], interactive=False)
+
+    assert not results[0].unresolved
+    assert locked["tried"]["pack.7z"] == ["", "mods"]
+
+
+def test_learned_password_reaches_the_next_root_even_if_it_cannot_be_saved(
+    monkeypatch, locked, program_dir, tmp_path
+):
+    a, b = tmp_path / "a", tmp_path / "b"
+    _archive(a, "a.7z")
+    _archive(b, "b.7z")
+    locked["needs"] = {"a.7z": "typed", "b.7z": "typed"}
+    monkeypatch.setattr(main, "_prompt_for_password", lambda path: "typed")
+    real_replace = main.os.replace
+
+    def deny_global(src, dst):
+        if Path(dst) == program_dir / "passwords.txt":
+            raise PermissionError("Permission denied")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(main.os, "replace", deny_global)
+
+    results = main.extract_files([str(a), str(b)], interactive=True)
+
+    assert [bool(r.unresolved) for r in results] == [False, False]
+    assert locked["tried"]["b.7z"] == ["", "typed"]
+    assert not (program_dir / "passwords.txt").exists()
+
+
+def test_caller_can_share_its_books_with_the_engine(locked, program_dir, tmp_path):
+    root = tmp_path / "mods"
+    _archive(root, "pack.7z")
+    locked["needs"] = {"pack.7z": "from-caller"}
+    books = PasswordBooks()
+    books.for_root(str(root)).add_folder_password("from-caller")
+
+    results = main.extract_files([str(root)], interactive=False, books=books)
+
+    assert not results[0].unresolved
+    # The run saved the caller's pending edit to the folder book.
+    assert (root / "passwords.txt").read_text(encoding="utf-8") == "from-caller\n"
+
+
+def test_password_added_by_the_caller_while_a_prompt_is_open_is_used(
+    monkeypatch, locked, program_dir, tmp_path
+):
+    """The pool is told about the books' growth, so a skipped prompt retries."""
+    root = tmp_path / "mods"
+    _archive(root, "pack.7z")
+    locked["needs"] = {"pack.7z": "added-meanwhile"}
+    books = PasswordBooks()
+
+    def prompt(path):
+        books.for_root(str(root)).add_folder_password("added-meanwhile")
+        return None  # the user skips the prompt
+
+    monkeypatch.setattr(main, "_prompt_for_password", prompt)
+
+    results = main.extract_files([str(root)], interactive=True, books=books)
+
+    assert not results[0].unresolved
+    assert (root / "passwords.txt").read_text(encoding="utf-8") == "added-meanwhile\n"
+
+
+def test_typed_password_goes_to_the_folder_book_when_the_caller_chooses_it(
+    monkeypatch, locked, program_dir, tmp_path
+):
+    a, b = tmp_path / "a", tmp_path / "b"
+    _archive(a, "a.7z")
+    _archive(b, "b.7z")
+    locked["needs"] = {"a.7z": "typed", "b.7z": "typed"}
+    answers = {"a.7z": "typed", "b.7z": None}
+    monkeypatch.setattr(
+        main, "_prompt_for_password", lambda path: answers[Path(path).name]
+    )
+
+    results = main.extract_files(
+        [str(a), str(b)], interactive=True, save_destination=lambda: "folder"
+    )
+
+    assert (a / "passwords.txt").read_text(encoding="utf-8") == "typed\n"
+    assert not (program_dir / "passwords.txt").exists()
+    # Saved to a's folder book only: it is not tried on b.
+    assert locked["tried"]["b.7z"] == [""]
+    assert [bool(r.unresolved) for r in results] == [False, True]
+
+
+def test_folder_numbers_shift_after_a_global_password_is_learned(
+    monkeypatch, locked, program_dir, tmp_path
+):
+    _write(program_dir / "passwords.txt", "g1\n")
+    root = tmp_path / "mods"
+    _archive(root, "a.7z")
+    _archive(root, "b.7z")
+    _write(root / "passwords.txt", "folder-pw\n")
+    locked["needs"] = {"a.7z": "typed", "b.7z": "folder-pw"}
+    monkeypatch.setattr(main, "_prompt_for_password", lambda path: "typed")
+
+    results = main.extract_files([str(root)], interactive=True)
+
+    refs = {item.name: item.password_ref for item in results[0].items}
+    assert refs["a.7z"] == "entered"
+    # g1, typed (learned, global), folder-pw: the folder password is now #3.
+    assert refs["b.7z"] == 3
+
+
+def test_read_only_folder_book_is_a_warning_and_the_run_continues(
+    monkeypatch, locked, program_dir, tmp_path
+):
+    root = tmp_path / "mods"
+    _archive(root, "pack.7z")
+    locked["needs"] = {"pack.7z": "pending"}
+    books = PasswordBooks()
+    books.for_root(str(root)).add_folder_password("pending")
+    real_replace = main.os.replace
+
+    def deny_folder_book(src, dst):
+        if Path(dst) == root / "passwords.txt":
+            raise PermissionError("Permission denied")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(main.os, "replace", deny_folder_book)
+    notices = []
+    main.events.set_sink(notices.append)
+    try:
+        results = main.extract_files([str(root)], interactive=False, books=books)
+    finally:
+        main.events.set_sink(None)
+
+    assert not results[0].unresolved  # the pending password was still tried
+    warnings = [
+        event
+        for event in notices
+        if isinstance(event, main.events.Notice) and event.level == "warning"
+    ]
+    assert [event.key for event in warnings] == ["summary.passwords_failed"]
+    assert Path(warnings[0].params["path"]) == root / "passwords.txt"
+    assert not (root / "passwords.txt").exists()
+
+
+def test_interrupted_save_leftover_is_never_scanned_as_input(tmp_path):
+    root = tmp_path / "mods"
+    _write(root / "passwords.txt.tmp", "half written\n")
+    _write(root / "data.bin", "x")
+
+    assert "passwords.txt.tmp" in const.IGNORED_FILES
+    assert [Path(p).name for p in file_utils.read_dir([str(root)])] == ["data.bin"]
+
+
+def test_run_says_when_it_backed_up_a_legacy_folder_book(locked, program_dir, tmp_path):
+    root = tmp_path / "mods"
+    _archive(root, "pack.7z")
+    original = "密码\n".encode("gbk")
+    (root / "passwords.txt").write_bytes(original)
+    locked["needs"] = {"pack.7z": "密码"}
+    books = PasswordBooks()
+    books.for_root(str(root)).add_folder_password("pending")
+    notices = []
+    main.events.set_sink(notices.append)
+    try:
+        results = main.extract_files([str(root)], interactive=False, books=books)
+    finally:
+        main.events.set_sink(None)
+
+    assert not results[0].unresolved
+    backups = [
+        event
+        for event in notices
+        if isinstance(event, main.events.Notice)
+        and event.key == "notice.passwords_backup"
+    ]
+    assert len(backups) == 1
+    assert Path(backups[0].params["path"]) == root / "passwords.txt.bak"
+    assert (root / "passwords.txt.bak").read_bytes() == original
+    assert (root / "passwords.txt").read_text(encoding="utf-8") == "密码\npending\n"

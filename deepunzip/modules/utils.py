@@ -155,3 +155,23 @@ def get_string_similarity(str1, str2):
         return 0.0
 
     return SequenceMatcher(None, str1.lower(), str2.lower()).ratio()
+
+
+def write_text_atomic(path: str, text: str) -> None:
+    """Write `text` as UTF-8 through a temporary file that replaces `path`.
+
+    A reader sees the old file or the new one, never half of it. On failure
+    the temporary file is removed and the error is raised.
+    """
+    tmp_path = path + ".tmp"
+    try:
+        with open(tmp_path, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.replace(tmp_path, path)
+    except OSError:
+        try:
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+        except OSError:
+            pass
+        raise

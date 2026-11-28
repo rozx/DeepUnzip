@@ -339,6 +339,13 @@ CATALOG: dict[str, dict[str, str]] = {
         "ja": "パスワードを保存できませんでした: {path}（{error}）。" "書き込み権限を確認してください。",
         "ko": "비밀번호를 저장하지 못했습니다: {path} ({error}). 쓰기 권한을 확인하세요.",
     },
+    "notice.passwords_backup": {
+        "en": "The password book was not UTF-8; its original is kept as {path}.",
+        "zh": "密码本原先不是 UTF-8 编码，原文件已另存为 {path}。",
+        "zh-TW": "密碼本原先不是 UTF-8 編碼，原始檔案已另存為 {path}。",
+        "ja": "パスワード帳は UTF-8 ではなかったため、元のファイルを {path} として残しました。",
+        "ko": "비밀번호 파일이 UTF-8이 아니어서 원본을 {path}(으)로 보관했습니다.",
+    },
     # ---------- unresolved reasons ----------
     "reason.password": {
         "en": "wrong or missing password",

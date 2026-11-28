@@ -145,9 +145,12 @@ This repo uses **OpenSpec**. Active specs live in `openspec/specs/`, proposed ch
 - Config-driven behavior (e.g., cloaked rules) should read from `config/`.
 
 ## Passwords handling
-- Password discovery sources (in this order):
-  1) Target directory: `passwords.txt` located in the directory you pass to the CLI.
-  2) Tool directory: `passwords.txt` beside `sys.executable` in frozen builds; repository root (next to `AGENTS.md`) in source runs. Never use CWD or `_MEIPASS` for the global book.
+- Two scopes, both files named `passwords.txt`:
+  1) Global book: in the program folder. Tried on every input root.
+  2) Folder book: in an input root's folder (a passed file uses its own folder). Tried on that root only. A root has exactly one folder book, `<root>/passwords.txt`; when a folder and a folder inside it are passed together they merge into one root and the inner folder's book is not read. A root that is the program folder has no separate folder book.
+- Try order per root: the empty password, the global passwords in file order, then the folder passwords in file order; a password in both books is tried once, at its global position. `password #N` is the position in that list at the time the archive opened, so it can shift when the global book grows.
+- The program folder is resolved by `modules/program_folder.py` and nowhere else: the executable's folder in a release package, the folder that holds the app bundle for a macOS app, the repository root (next to `AGENTS.md`) in source runs. Never use CWD or `_MEIPASS`. Tests get a temporary program folder from the autouse `program_dir` fixture.
+- Objects (`classes/PasswordBook.py`): `BookFile` is one file; `PasswordBooks` hands out exactly one `BookFile` per path; `PasswordBook` is the view of one root (global file + folder file). `extract_files(books=...)` lets a caller share its books with a run. These classes never print or emit; `main._save_passwords` reports what a save did.
 
 - File format: one password per line; blank lines and lines starting with `#` (after trimming) are ignored. A password that starts with `#` is escaped with a leading backslash (`\#abc` → `#abc`): loading removes one leading backslash before `#`, saving adds one, so learned passwords round-trip.
 
@@ -155,11 +158,16 @@ This repo uses **OpenSpec**. Active specs live in `openspec/specs/`, proposed ch
   - Tries multiple encodings automatically: `utf-8-sig`, `utf-8`, `gbk`, `gb2312`, `big5`, `utf-16`, `utf-16-le`, `utf-16-be`.
   - Falls back to UTF-8 with errors ignored if necessary.
   - Byte Order Marks (BOM) are handled/stripped.
+  - Known limitation: `gbk` is tried before `big5` and accepts most Big5 bytes, so a Big5 book can be read wrongly.
 
 - Saving behavior:
-  - A password typed during a run is saved to the local `passwords.txt` in UTF-8 as soon as it works (not at the end), so an interrupted run cannot lose it. Existing lines (comments, blanks, order) are kept; removed passwords are dropped and new ones appended.
-  - Save only occurs when there are actual changes.
-  - Save to the same tool-directory path used for loading; target-directory books are read-only sources unless they are the same file. If saving raises `OSError`, warn without interrupting rename-history finalization or CLI completion. Builds must not embed `passwords.txt`.
+  - A password typed during a run is saved in UTF-8 as soon as it works (not at the end), so an interrupted run cannot lose it. It goes to the global book unless the engine's `save_destination` callable says `folder` (the CLI never does).
+  - Both books can be written: add and remove on either, and move a folder password to the global book (`PasswordBook.move_to_global` saves the global file first, so a failure never leaves the password in neither).
+  - A save merges with the file on disk: it re-reads the file, drops only the passwords removed through the tool, appends the ones added through it, and keeps every other line (comments, blanks, order, lines someone added by hand meanwhile). It replaces the file in one step (`utils.write_text_atomic`).
+  - Save only occurs when there are actual changes. A folder book is created on the first add, never just by reading.
+  - Before the first rewrite of a book that was decoded with a legacy code page, the original is copied to `passwords.txt.bak` (never overwritten, never scanned as input).
+  - If saving raises `OSError`, warn without interrupting rename-history finalization or CLI completion; the pending password stays in the in-memory list and is still tried. Builds must not embed `passwords.txt`.
+- A password that enters a running root's list by any means (typed, or added by a caller that shares the books) is used from then on: the work pool compares the books' growth counter at each round, before each prompt and after a skipped prompt, and retries password-failed sets and the skipped archive.
 
 ## Single-file multipart inputs
 - `file_utils.read_dir` includes matching sibling volumes when a file is selected, using the same directory, exact archive name, and split convention. It must not pull in unrelated archives, subdirectories, or another split convention with the same base name.

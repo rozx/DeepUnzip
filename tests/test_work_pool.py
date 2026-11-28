@@ -893,3 +893,161 @@ def test_volume_stranded_in_an_assembly_folder_is_preserved_inside_the_output(
     output = os.path.join(str(tmp_path), "unzipped") + os.sep
     preserved = [os.path.normpath(i.output_path) for i in result.items if i.output_path]
     assert preserved and all(p.startswith(output) for p in preserved), preserved
+
+
+# ------------------------------
+# The password list grows during a run
+# ------------------------------
+
+
+class GrowingBook:
+    """A fake engine's password list that a caller can add to mid-run."""
+
+    def __init__(self, engine):
+        self.engine = engine
+        self.count = 0
+
+    def add(self, password):
+        self.engine.passwords.append(password)
+        self.count += 1
+
+    def growth(self):
+        return self.count
+
+
+def test_password_added_during_the_run_is_used_by_later_containers(tmp_path):
+    engine = FakeEngine()
+    book = GrowingBook(engine)
+    write(tmp_path / "a.7z", archive({"a.txt": "a"}))
+    write(tmp_path / "b.7z", archive({"b.txt": "b"}, password="late"))
+
+    def emit(event):
+        # The caller adds the password after the first archive has opened.
+        if isinstance(event, wp.ItemOpened) and event.item.name == "a.7z":
+            book.add("late")
+
+    result, _ = run_pool(
+        tmp_path, engine=engine, emit=emit, password_growth=book.growth
+    )
+
+    assert result.unresolved == []
+    assert output_files(tmp_path) == ["a.txt", "b.txt"]
+
+
+def test_set_is_retried_before_its_prompt_when_the_list_grew(tmp_path):
+    engine = FakeEngine()
+    book = GrowingBook(engine)
+    asked = []
+    write(tmp_path / "X.7z.001", volume("S", 1, 2, {"f": "f"}, password="s"))
+    write(tmp_path / "X.7z.002", volume("S", 2, 2, password="s"))
+
+    def emit(event):
+        # Round 1 tried the set and deferred it for its password; the caller
+        # adds the password before the pool would ask for it.
+        if isinstance(event, wp.RoundStarted) and event.number == 2:
+            book.add("s")
+
+    def prompt(path):
+        asked.append(os.path.basename(path))
+        return None
+
+    result, _ = run_pool(
+        tmp_path,
+        engine=engine,
+        emit=emit,
+        prompt=prompt,
+        password_growth=book.growth,
+    )
+
+    assert asked == []
+    assert result.unresolved == []
+    assert output_files(tmp_path) == ["f"]
+
+
+def test_set_gets_one_more_attempt_when_a_password_arrives_during_its_prompt(
+    tmp_path,
+):
+    engine = FakeEngine()
+    book = GrowingBook(engine)
+    asked = []
+    write(tmp_path / "X.7z.001", volume("S", 1, 2, {"f": "f"}, password="s"))
+    write(tmp_path / "X.7z.002", volume("S", 2, 2, password="s"))
+
+    def prompt(path):
+        asked.append(os.path.basename(path))
+        book.add("s")  # added in an editor while the prompt is open
+        return None  # ... and the prompt is then skipped
+
+    result, _ = run_pool(
+        tmp_path, engine=engine, prompt=prompt, password_growth=book.growth
+    )
+
+    assert asked == ["X.7z.001"]
+    assert result.unresolved == []
+    assert output_files(tmp_path) == ["f"]
+
+
+def test_container_skipped_at_its_prompt_is_retried_when_the_list_grew(tmp_path):
+    engine = FakeEngine()
+    book = GrowingBook(engine)
+    write(tmp_path / "locked.7z", archive({"in.txt": "x"}, password="late"))
+
+    def prompt(path):
+        book.add("late")
+        return None
+
+    result, _ = run_pool(
+        tmp_path, engine=engine, prompt=prompt, password_growth=book.growth
+    )
+
+    assert result.unresolved == []
+    assert output_files(tmp_path) == ["in.txt"]
+
+
+def test_skipped_prompt_without_growth_stays_unresolved(tmp_path):
+    engine = FakeEngine()
+    book = GrowingBook(engine)
+    write(tmp_path / "locked.7z", archive({"in.txt": "x"}, password="never"))
+
+    result, _ = run_pool(
+        tmp_path, engine=engine, prompt=lambda path: None, password_growth=book.growth
+    )
+
+    assert [item.reason for item in result.unresolved] == ["password"]
+
+
+def test_typed_password_is_not_mistaken_for_an_outside_addition(tmp_path):
+    """A typed password grows the list too. The pool must not see that growth
+    as news and try the next locked archive a second time for nothing."""
+
+    class CountingEngine(FakeEngine):
+        def __init__(self):
+            super().__init__()
+            self.count = 0
+            self.extractions = []
+
+        def remember(self, password):
+            super().remember(password)
+            self.count += 1
+
+        def extract(self, archive_path, dest, password=None):
+            self.extractions.append((os.path.basename(archive_path), password))
+            return super().extract(archive_path, dest, password)
+
+    engine = CountingEngine()
+    write(tmp_path / "a.7z", archive({"a.txt": "a"}, password="typed"))
+    write(tmp_path / "b.7z", archive({"b.txt": "b"}, password="other"))
+    answers = {"a.7z": "typed", "b.7z": None}
+
+    result, _ = run_pool(
+        tmp_path,
+        engine=engine,
+        prompt=lambda path: answers[os.path.basename(path)],
+        password_growth=lambda: engine.count,
+    )
+
+    assert [item.name for item in result.unresolved] == ["b.7z"]
+    # b.7z: one attempt with the book, then the prompt is skipped.
+    assert [call for call in engine.extractions if call[0] == "b.7z"] == [
+        ("b.7z", None)
+    ]

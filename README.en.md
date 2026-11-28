@@ -77,10 +77,12 @@ A folder is processed with everything in it. If you pass a single volume, the ot
 
 ### Passwords
 
-Write one password per line in `passwords.txt`. DeepUnzip reads two password books and merges them:
+Write one password per line in `passwords.txt`. There are two kinds of password book:
 
-- `passwords.txt` next to the program (the project root when running from source);
-- `passwords.txt` in the input folder (or the folder that holds the input file).
+- the global book: `passwords.txt` next to the program (the project root when running from source), used for every input folder;
+- a folder book: `passwords.txt` in the input folder (or the folder that holds the input file), used for that folder only.
+
+When several folders are processed in one run, each folder is tried with the global book and its own book; another folder's book is not used. Global passwords are tried first, then the folder's passwords.
 
 The empty password is always tried first. Lines starting with `#` are comments; write a password that starts with `#` as `\#abc`. The file may be UTF-8, GBK, Big5 or UTF-16.
 

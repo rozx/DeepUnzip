@@ -42,9 +42,7 @@ def generate_spec_content(project_root: Path, scripts_dir: Path) -> str:
     config_dir = project_root / "deepunzip" / "config"
     cloaked_rules_file = config_dir / "cloaked_file_rules.json"
     if cloaked_rules_file.exists():
-        data_files.append(
-            f'    (r"{cloaked_rules_file}", "deepunzip/config"),'
-        )
+        data_files.append(f'    (r"{cloaked_rules_file}", "deepunzip/config"),')
 
     data_files_str = "\n".join(data_files)
 
@@ -88,6 +86,7 @@ a = Analysis(
         'deepunzip.modules.seven_zip_progress',
         'deepunzip.modules.work_pool',
         'deepunzip.modules.pool_engine',
+        'deepunzip.modules.program_folder',
         'deepunzip.modules.const',
         'deepunzip.modules.utils',
         'deepunzip.modules.regex',

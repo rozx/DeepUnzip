@@ -24,7 +24,7 @@ from .modules import (
     password_util,
     work_pool,
 )
-from .classes.PasswordBook import PasswordBook
+from .classes.PasswordBook import PasswordBook, PasswordBooks
 from .modules.i18n import t
 from .modules.pool_engine import SevenZipEngine
 from .modules.rename_history import KIND_RELOCATION, RelocationLog, RenameHistory
@@ -336,29 +336,38 @@ def _remove_leftover_work_dirs(
 
 
 def _save_passwords(book: PasswordBook) -> None:
-    if not book.has_unsaved_changes():
-        return
-    try:
-        book.save_passwords()
-    except OSError as exc:
-        events.notice(
-            "warning", "summary.passwords_failed", path=book.password_file, error=exc
-        )
-    else:
-        events.notice("info", "summary.passwords_saved", path=book.password_file)
+    """Save the changed files of a root's books and say what happened."""
+    for file in book.files():
+        if not file.has_unsaved_changes():
+            continue
+        try:
+            report = file.save()
+        except OSError as exc:
+            events.notice(
+                "warning", "summary.passwords_failed", path=file.path, error=exc
+            )
+            continue
+        events.notice("info", "summary.passwords_saved", path=file.path)
+        if report is not None and report.backup is not None:
+            events.notice("info", "notice.passwords_backup", path=report.backup)
 
 
 def extract_files(
-    paths: List[str], use_recycle_bin: bool = True, interactive: bool = True
+    paths: List[str],
+    use_recycle_bin: bool = True,
+    interactive: bool = True,
+    books: Optional[PasswordBooks] = None,
+    save_destination: Optional[Callable[[], str]] = None,
 ) -> list[work_pool.PoolResult]:
-    """Run one work pool per input root; return the results in root order."""
-    password_book = password_util.load_all_passwords(paths)
-    # A password that worked is saved at once, so an interruption cannot lose it.
-    engine = SevenZipEngine(
-        password_book,
-        emit=events.emit,
-        on_learn=lambda: _save_passwords(password_book),
-    )
+    """Run one work pool per input root; return the results in root order.
+
+    Each root is tried with the global password book and its own folder book.
+    A caller may pass the `books` it holds, to share them with the run, and
+    `save_destination`, which says where a typed password that worked is
+    saved: "global" (the default) or "folder" (the root's own book).
+    """
+    if books is None:
+        books = password_util.open_books()
     detector = file_utils.create_cloaked_detector()
     results: list[work_pool.PoolResult] = []
 
@@ -366,6 +375,22 @@ def extract_files(
         work_pool.group_input_roots(paths), start=1
     ):
         events.emit(events.RootStarted(index, root))
+        password_book = books.for_root(root)
+
+        def save_books(book: PasswordBook = password_book) -> None:
+            _save_passwords(book)
+
+        def password_growth(book: PasswordBook = password_book) -> int:
+            return book.growth
+
+        # A password that worked is saved at once, so an interruption cannot
+        # lose it.
+        engine = SevenZipEngine(
+            password_book,
+            emit=events.emit,
+            on_learn=save_books,
+            save_destination=save_destination,
+        )
         leftovers = work_pool.leftover_work_dirs(root)
         stranded = _maybe_recover_pending_renames(root, interactive)
 
@@ -398,13 +423,14 @@ def extract_files(
             remove=remove,
             relocations=RelocationLog(history),
             emit=events.emit,
+            password_growth=password_growth,
         )
         result = pool.run()
         _reconcile_history(history, result)
         _remove_leftover_work_dirs(leftovers, result, history, remove, use_recycle_bin)
         results.append(result)
+        _save_passwords(password_book)
 
-    _save_passwords(password_book)
     return results
 
 

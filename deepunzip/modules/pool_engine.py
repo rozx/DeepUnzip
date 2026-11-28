@@ -69,12 +69,15 @@ class SevenZipEngine:
         seven_zip_path: Optional[str] = None,
         emit: Optional[Callable[[Event], None]] = None,
         on_learn: Optional[Callable[[], None]] = None,
+        save_destination: Optional[Callable[[], str]] = None,
     ) -> None:
         self.book = book
         self.seven_zip_path = seven_zip_path
         self.emit = emit
         # Called once a typed password that worked is in the book (to save it).
         self.on_learn = on_learn
+        # Says where a typed password goes: "global" (the default) or "folder".
+        self.save_destination = save_destination
 
     # ---------- helpers ----------
 
@@ -96,17 +99,24 @@ class SevenZipEngine:
 
         return report
 
-    def _candidates(self, password: Optional[str]) -> list[str]:
+    def _snapshot(self) -> list[str]:
+        """The book as it is now. One attempt takes its candidates and the
+        number of the password that worked from the same snapshot, so an edit
+        made meanwhile cannot change what is reported."""
+        return self.book.get_passwords()
+
+    @staticmethod
+    def _candidates(password: Optional[str], book: list[str]) -> list[str]:
         if password is not None:
             return [password]
-        return ["", *(p for p in self.book.get_passwords() if p)]
+        return ["", *(p for p in book if p)]
 
-    def _ref(self, password: str) -> PasswordRef:
+    @staticmethod
+    def _ref(password: str, book: list[str]) -> PasswordRef:
         if password == "":
             return 0
-        passwords = self.book.get_passwords()
-        if password in passwords:
-            return passwords.index(password) + 1
+        if password in book:
+            return book.index(password) + 1
         return "entered"
 
     # ---------- Engine ----------
@@ -132,7 +142,8 @@ class SevenZipEngine:
         saw_password = False
         # Sized once: every password attempt extracts the same volumes.
         total = _archive_bytes(archive) if self.emit is not None else None
-        for candidate in self._candidates(password):
+        book = self._snapshot()
+        for candidate in self._candidates(password, book):
             _reset_dir(dest)
             try:
                 extracted = archive_utils.extractArchiveWith7z(
@@ -159,13 +170,14 @@ class SevenZipEngine:
                     return Outcome("failed", detail=str(error))
                 continue
             if extracted:
-                return Outcome("ok", candidate, self._ref(candidate))
+                return Outcome("ok", candidate, self._ref(candidate, book))
         _reset_dir(dest)
         return Outcome("password" if saw_password else "failed")
 
     def probe(self, archive: str, password: Optional[str] = None) -> Outcome:
         saw_password = False
-        for candidate in self._candidates(password):
+        book = self._snapshot()
+        for candidate in self._candidates(password, book):
             try:
                 archive_type, _content, volumes = archive_utils._list_archive_with7z(
                     archive, password=candidate, seven_zip_path=self.seven_zip_path
@@ -194,10 +206,15 @@ class SevenZipEngine:
                 # Readable headers prove nothing about an encrypted payload:
                 # leave the password to extraction, which tries the book.
                 return Outcome("ok", None, None, volumes=volumes)
-            return Outcome("ok", candidate, self._ref(candidate), volumes=volumes)
+            return Outcome("ok", candidate, self._ref(candidate, book), volumes=volumes)
         return Outcome("password" if saw_password else "failed")
 
     def remember(self, password: str) -> None:
-        self.book.add_password(password)
+        destination = self.save_destination() if self.save_destination else "global"
+        add_to_folder = getattr(self.book, "add_folder_password", None)
+        if destination == "folder" and add_to_folder is not None:
+            add_to_folder(password)
+        else:
+            self.book.add_password(password)
         if self.on_learn is not None:
             self.on_learn()

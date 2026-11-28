@@ -13,6 +13,10 @@ IGNORED_FILES = {
     "thumbs.db",
     "desktop.ini",
     "passwords.txt",
+    # Kept before a book in a legacy code page is first rewritten as UTF-8.
+    "passwords.txt.bak",
+    # Left behind only when a save is interrupted before it replaces the book.
+    "passwords.txt.tmp",
     HISTORY_FILENAME,
 }
 

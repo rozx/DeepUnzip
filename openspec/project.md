@@ -209,16 +209,18 @@ poetry run pytest -v
 
 ### Password Management
 
-**Discovery Order**:
-1. Target directory: `passwords.txt` in the directory being processed
-2. Tool root directory: `passwords.txt` at repository root
+**Scopes and try order** (per input root):
+1. Global book: `passwords.txt` in the program folder (repository root in source runs), tried on every input root
+2. Folder book: `passwords.txt` in the input root's folder, tried on that root only
+
+One view per input root (`PasswordBooks.for_root`); another root's folder book is never used.
 
 **File Format**:
 - One password per line
 - Blank lines ignored
 - Encoding support: `utf-8-sig`, `utf-8`, `gbk`, `gb2312`, `big5`, `utf-16`, `utf-16-le`, `utf-16-be`
 - BOM handling: Stripped automatically
-- Saving: New passwords saved to local `passwords.txt` in UTF-8
+- Saving: both books can be written; a save merges with the file on disk and writes UTF-8 in one step; a typed password goes to the global book unless the caller chooses the folder book
 
 ### Nested Archive Handling
 

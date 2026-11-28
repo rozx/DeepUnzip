@@ -513,6 +513,7 @@ class WorkPool:
         mover: Optional[Callable[[str, str], object]] = None,
         emit: Optional[Callable[[Event], None]] = None,
         run_id: Optional[str] = None,
+        password_growth: Optional[Callable[[], int]] = None,
     ) -> None:
         self.root = os.path.abspath(root)
         self.sources = [os.path.abspath(s) for s in sources]
@@ -542,6 +543,11 @@ class WorkPool:
         # Bumped whenever a password is learned, so sets that failed on a
         # password are retried with it before anyone is prompted again.
         self._password_epoch = 0
+        # A counter of additions to the root's password list. Someone else may
+        # add a password while the pool runs (an editor on another thread);
+        # the pool then treats it like a learned password.
+        self._password_growth = password_growth
+        self._seen_growth = password_growth() if password_growth else 0
 
     # ---------- driver ----------
 
@@ -556,6 +562,7 @@ class WorkPool:
         while True:
             round_number += 1
             self.emit(RoundStarted(round_number, *self._archive_counts()))
+            self._sync_passwords()
             containers = self._pending(Kind.CONTAINER)
             if containers:
                 for item in sorted(containers, key=lambda i: i.path):
@@ -753,12 +760,20 @@ class WorkPool:
         outcome: Outcome,
         retry: Callable[[Optional[str]], Outcome],
     ) -> Outcome:
-        """Prompt for a password while the outcome is a password failure."""
+        """Prompt for a password while the outcome is a password failure.
+
+        A password that entered the list since the failed attempt is tried
+        first, before the user is asked and again after a skipped prompt
+        (it may have been added while the prompt was open).
+        """
         while (
             outcome.status == "password"
             and self.prompt is not None
             and not self._skip_all
         ):
+            if self._sync_passwords():
+                outcome = retry(None)
+                continue
             self.emit(PromptNeeded(name))
             answer = self.prompt(name)
             if isinstance(answer, _SkipAll):
@@ -770,12 +785,29 @@ class WorkPool:
             if outcome.ok:
                 self._learn(answer)
                 return Outcome("ok", answer, "entered", outcome.detail, outcome.volumes)
+        if outcome.status == "password" and self._sync_passwords():
+            outcome = retry(None)
         return outcome
 
     def _learn(self, password: str) -> None:
         """Remember a typed password and let password-failed sets retry."""
         self.engine.remember(password)
         self._password_epoch += 1
+        if self._password_growth is not None:
+            # Remembering grew the list; that growth is this epoch already.
+            self._seen_growth = self._password_growth()
+
+    def _sync_passwords(self) -> bool:
+        """True when the root's password list grew since the pool last looked;
+        password-failed sets are then due for a retry."""
+        if self._password_growth is None:
+            return False
+        growth = self._password_growth()
+        if growth == self._seen_growth:
+            return False
+        self._seen_growth = growth
+        self._password_epoch += 1
+        return True
 
     def _discard_derived(self, item: WorkItem) -> None:
         """Clean up a consumed derived file now; keep it as output if that fails."""
@@ -1058,13 +1090,17 @@ class WorkPool:
                 continue
             if state.password_failures == 0 or state.other_failures:
                 continue
+            if self._sync_passwords():
+                return True  # the list grew: retry the sets before asking
             state.prompted = True
             self.emit(PromptNeeded(primary.path))
             answer = self.prompt(primary.path)
             if isinstance(answer, _SkipAll):
                 self._skip_all = True
-                return False
+                return self._sync_passwords()
             if answer is None:
+                if self._sync_passwords():
+                    return True  # added while the prompt was open
                 continue
             if self._attempt_set(primary, state, answer):
                 self._learn(answer)
