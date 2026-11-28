@@ -20,6 +20,8 @@
 - [x] 1.14 `cloaked_file_rules.json` in an input root that is the program folder is not scanned as input.
 - [x] 1.15 Update the two tests in `tests/test_main.py` that replace `create_cloaked_detector`, and their fake detector, for the new call.
 
+- [x] 1.16 No rename produces a numbered volume zero: `11111.7z.00删1` becomes `.001` through the name repair, a name that only yields zero keeps its name, other volume numbers and `r00` / `z01` names are unchanged, and no rule list can produce volume zero.
+
 ## 2. Implementation
 
 - [x] 2.1 `cloaked_file_detector.py`: rule validation; build a detector from a rule list as well as from a file; tightened signature gate (content only); refuse `.auto` and out-of-folder results; add `.zipx` to the proper extensions.

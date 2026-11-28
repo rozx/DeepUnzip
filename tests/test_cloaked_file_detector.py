@@ -1328,3 +1328,70 @@ class TestResultsNoRuleCanProduce:
         assert detector.detect_cloaked_file(str(path)) is None
         assert detector.uncloak_file(str(path)) == str(path)
         assert sorted(p.name for p in tmp_path.rglob("*")) == ["in", "mystery"]
+
+
+# ---------------------------------------------------------------------------
+# Volume numbers start at 1: no rename may produce volume zero.
+# ---------------------------------------------------------------------------
+
+
+def _built_in_result(tmp_path, name):
+    from deepunzip.modules.file_utils import create_cloaked_detector
+
+    path = tmp_path / name
+    path.write_bytes(b"")
+    result = create_cloaked_detector().detect_cloaked_file(str(path))
+    return os.path.basename(result) if result else None
+
+
+@pytest.mark.parametrize(
+    "name, expected",
+    [
+        ("11111.7z.00删1", "11111.7z.001"),
+        ("x.rar.00删1", "x.rar.001"),
+        ("x.zip.00删1", "x.zip.001"),
+    ],
+)
+def test_digits_split_by_cloaking_are_not_cut_to_volume_zero(tmp_path, name, expected):
+    """`00删1` is volume 1 with junk inside its number. The suffix rule used to
+    capture only the leading `00` and rename the file to volume `000`."""
+    assert _built_in_result(tmp_path, name) == expected
+
+
+@pytest.mark.parametrize("name", ["x.7z.00删除", "x.7z.000删除"])
+def test_a_name_that_only_yields_volume_zero_is_left_alone(tmp_path, name):
+    assert _built_in_result(tmp_path, name) is None
+
+
+@pytest.mark.parametrize(
+    "name, expected",
+    [
+        ("Concert.7z.001删除", "Concert.7z.001"),
+        ("x.7z.01删除", "x.7z.001"),
+        ("x.7z.010删除", "x.7z.010"),
+        ("file.rar.r00删除", "file.rar.r00"),
+        ("archive.zip.z0隐藏1", "archive.zip.z01"),
+        ("12.7z.0删02", "12.7z.002"),
+    ],
+)
+def test_other_volume_numbers_are_unchanged_by_the_volume_zero_guard(
+    tmp_path, name, expected
+):
+    assert _built_in_result(tmp_path, name) == expected
+
+
+def test_no_rule_list_can_produce_volume_zero(tmp_path):
+    rule = {
+        "name": "cuts_the_number_short",
+        "filename_pattern": r"^(.+)\.(7z)$",
+        "ext_pattern": r"^(\d{2}).*$",
+        "priority": 100,
+        "matching_type": "both",
+        "type": "auto",
+    }
+    path = tmp_path / "pack.7z.00x"
+    path.write_bytes(b"")
+
+    decision = CloakedFileDetector.from_rules([rule]).detect_cloaked_file(str(path))
+
+    assert decision is None

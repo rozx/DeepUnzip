@@ -75,6 +75,16 @@ def _is_allowed_result(new_filename: str) -> bool:
     return new_filename not in ("", ".", "..")
 
 
+def _is_volume_zero(part_number: Optional[str]) -> bool:
+    """True for a numeric part number of zero. Numbered volumes start at 1, so
+    zero means a rule cut the number short: in `x.7z.00删1` the digits are
+    split by the cloaking and a pattern takes only the leading `00`. (RAR and
+    ZIP continuation names such as `r00` are not plain numbers.)"""
+    if not part_number:
+        return False
+    return part_number.isdigit() and int(part_number) == 0
+
+
 @dataclass
 class CloakedFileRule:
     """
@@ -489,6 +499,11 @@ class CloakedFileDetector:
 
                 # Skip if the file already has the target format
                 if self._is_already_proper_format(filename, rule.type):
+                    continue
+
+                # No rule may produce volume zero; the next rule, or the name
+                # repair below, may still read the number correctly.
+                if _is_volume_zero(part_number):
                     continue
 
                 # Generate new filename based on rule

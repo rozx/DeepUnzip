@@ -128,7 +128,7 @@ The system SHALL keep the following outside the rule set, and no rule list SHALL
 - a file whose name is already a proper archive or volume name SHALL NOT be renamed;
 - a rename decided by a rule SHALL, when the file's name does not contain `.7z`, `.rar` or `.zip`, be applied only if the file's content carries an archive signature; the file's name SHALL NOT count as that evidence;
 - a name with stray characters inside its archive extension or part number SHALL be repaired to a volume name when the result is unambiguous, whether or not any rule matches. This name repair does not ask for a signature, because a volume after the first carries none;
-- a rename SHALL NOT produce a name that ends in `.auto`, and SHALL NOT produce a path outside the folder the file is in; when a rule yields such a result the system SHALL refuse it and go on to the next rule.
+- a rename SHALL NOT produce a name that ends in `.auto`, SHALL NOT produce a path outside the folder the file is in, and SHALL NOT produce a numbered volume with the number zero, because numbered volumes start at 1; when a rule yields such a result the system SHALL refuse it and go on to the next rule, and then to the name repair.
 
 #### Scenario: Catch-all user rule
 - **GIVEN** a user rule that matches every file name
@@ -155,6 +155,16 @@ The system SHALL keep the following outside the rule set, and no rule list SHALL
 - **GIVEN** the built-in rules, and a text file named `backup.tar.1`
 - **WHEN** its folder is extracted
 - **THEN** `backup.tar.1` SHALL keep its name
+
+#### Scenario: A volume number split by the disguise
+- **GIVEN** the built-in rules, and a file named `11111.7z.00删1`
+- **WHEN** its folder is extracted
+- **THEN** the file SHALL be renamed to `11111.7z.001`, and never to `11111.7z.000`
+
+#### Scenario: A name that only yields volume zero
+- **GIVEN** the built-in rules, and a file named `x.7z.00删除`
+- **WHEN** its folder is extracted
+- **THEN** the file SHALL keep its name
 
 #### Scenario: Rule type with a path separator
 - **WHEN** a rule list holds a rule whose `type` is `7z/../x`

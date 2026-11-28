@@ -221,7 +221,7 @@ Safety guards (never rename these):
   - `.part1.rar`, `.part2.rar`
 - Files that already end with a proper single archive extension are left as-is, e.g.:
   - `.7z`, `.rar`, `.zip`, `.zipx`, `.tar`, `.tgz`, `.tbz2`, `.txz`, `.gz`, `.bz2`, `.xz`, `.arj`, `.cab`, `.lzh`, `.lha`, `.ace`, `.iso`, `.img`, `.bin`.
-- No rule result may end in `.auto` (a rule of type `auto` that found no archive type) or leave the file's folder; the detector refuses such a result and tries the next rule.
+- No rule result may end in `.auto` (a rule of type `auto` that found no archive type), leave the file's folder, or be a numbered volume zero (volumes start at 1; a zero means a pattern cut the number short, as with `11111.7z.00删1`); the detector refuses such a result and tries the next rule, then the name repair.
 - These guards, the signature gate and the name repair (see the resolution flow) are code, not rules: no rule list can turn them off.
 
 Rule schema (JSON):
@@ -249,7 +249,7 @@ Resolution flow:
 2) Iterate rules by `priority` (desc). If a rule matches, build the new filename:
    - Multipart part numbers are normalized to 3 digits (e.g., `1` -> `001`).
    - If `type` is `auto`, we try to detect via `archive_extension_utils.detect_archive_extension`.
-   - A result that ends in `.auto` or is not a plain file name is refused, and the next rule is tried.
+   - A result that ends in `.auto`, is not a plain file name, or has the volume number zero is refused, and the next rule is tried.
 3) Signature gate (`_verify_with_signature`): if the filename carries an explicit archive token — `.7z` / `.rar` / `.zip` (matched by `ARCHIVE_TOKEN_RE`) — the rename is trusted, because continuation parts (e.g. `name.7z.002删除`) legitimately carry no magic-byte signature. If there is NO such token, the type was only *guessed*, so the file's CONTENT must carry an archive signature (`archive_extension_utils.detect_archive_signature`) before renaming. The file name is not evidence: `photo.isolated.jpg` contains `iso` and `backup.tar_old` contains `tar`, and neither is renamed, whatever the rules say.
 4) Apply rename only if the new filename differs and passes the signature gate.
 5) Name repair: when no rule decided, a name with stray characters inside its archive extension or part number (`12.7z.0删02`, `1.part2.r删ar`) is rebuilt by `archive_extension_utils.uncloak_archive_filename` and accepted when the result is a multipart volume name. It runs with any rule list, including an empty one.
