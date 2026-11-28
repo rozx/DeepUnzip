@@ -42,7 +42,7 @@ Alternative considered: a per-user configuration folder. Rejected for now: the p
 ### D2. The user file replaces the built-ins, and remembers what it was based on
 When the user file is valid, its list is the whole active rule set. An editor always saves the complete list, starting from a copy of the built-ins, so "what you see is what runs".
 
-The saved file records a fingerprint of the built-in set it was derived from. The store can then tell three states apart: no user file; a user file based on the current built-ins; a user file based on an older built-in set. The third is reported once per engine call as a notice, and a graphical editor can offer the reset.
+Every save records a fingerprint of the built-in set that is current at that moment (a hash of the rule list, so line endings and indentation do not matter). The store tells four states apart: no user file; a user file saved with the current built-ins; a user file saved with other built-ins; a user file that is not valid. The third is reported once per engine call as a notice, and a graphical editor can offer the reset; saving again makes the file current. A file without a fingerprint, such as one written by hand, is never reported as stale: there is nothing to compare.
 
 Alternative considered: overlay by rule name. Rejected: deleting or disabling a built-in rule needs tombstones, and a rule added to the built-ins in a later release could silently change a user's tuned set.
 
@@ -56,15 +56,15 @@ A rule is valid when:
 | `name` | required, non-empty string, unique in the list |
 | `priority` | required, integer (a boolean is not an integer) |
 | `matching_type` | required, one of `both`, `filename`, `ext` |
-| `type` | required, letters and digits only |
+| `type` | required, ASCII letters and digits only |
 | `filename_pattern` | required string; non-empty and with at least one capturing group for `both` and `filename`; must compile |
 | `ext_pattern` | required string; non-empty for `ext`; may be empty for `both`, which then means "the name has no extension"; must compile |
 | `enabled` | optional boolean, default true |
 
-`{"rules": []}` is valid and means no rule. One bad rule makes the whole file invalid. The built-in file must pass the same validation, which a test enforces, and the build fails when the built-in file is missing.
+`{"rules": []}` is valid and means no rule. One bad rule makes the whole file invalid. The built-in file must pass the same validation, which a test enforces, and the build fails when the built-in file is missing. If it still cannot be loaded at run time, the engine reports one warning and applies no rule; the name repair keeps working.
 
 ### D4. One detector per engine call, from the store
-`extract_files` asks the store for the detector once per call and hands it to `read_dir` as well, so the preview and the renames use the same rules and the user file is read once. `uncloak_file_extension_for_groups` is removed. An invalid user file gives one warning per engine call.
+`extract_files` asks the store for the detector once per call and hands it to `read_dir` as well (a keyword argument; without it `read_dir` loads the active rules when a preview is first needed), so the preview and the renames use the same rules and the user file is read once. `uncloak_file_extension_for_groups` is removed. An invalid user file gives one warning per engine call.
 
 ### D5. The store returns problems, the engine reports them
 The store's functions return validation problems and save errors as values and never emit a notice themselves. Only the engine path turns "invalid user file" into the warning. A caller can therefore load, validate and test rules from another thread while an extraction runs, without writing into that run's output.
@@ -75,12 +75,14 @@ Save validates first, then writes through a temporary file that replaces the old
 ### D7. What stays in code, and one fix to it
 The proper-name skip, the signature gate and the embedded-cloak repair stay outside the rule set.
 
-The signature gate is tightened so that it does what its name says: when the name has no `.7z`, `.rar` or `.zip`, the file's content must carry an archive signature. A file name no longer counts as evidence. This changes results for files without an archive signature whose names contain another archive word; such files keep their names. Whether any existing test or real-world disguise relies on the looser check has not been established: the gate's unit tests replace `detect_archive_extension` with a mock and have to be rewritten for a content-only check, and task 1.10 starts by running the existing suite against the tightened gate and listing every test whose expectation changes.
+The signature gate applies to renames decided by a rule, and is tightened so that it does what its name says: when the name has no `.7z`, `.rar` or `.zip`, the file's content must carry an archive signature (`archive_extension_utils.detect_archive_signature`). A file name no longer counts as evidence. The embedded-cloak repair does not pass through the gate and never did: it accepts only a result that is a volume name, and it must keep working for later volumes, which carry no signature (`1.part2.r删ar`). Choosing the concrete type for a rule of type `auto` still looks at the name as before. This changes results for files without an archive signature whose names contain another archive word; such files keep their names. Whether any existing test or real-world disguise relies on the looser check has not been established: the gate's unit tests replace `detect_archive_extension` with a mock and have to be rewritten for a content-only check, and task 1.10 starts by running the existing suite against the tightened gate and listing every test whose expectation changes.
 
-A rename never produces a name that ends in `.auto` and never a path outside the file's folder; the detector refuses such a result.
+A rename never produces a name that ends in `.auto` and never a path outside the file's folder; the detector refuses such a result and goes on to the next rule.
+
+Measured on the built-in rules with files that carry no signature: none of the disguises named in the documentation or the tests changes its result. What changes is a name that contains `tar`, `gz`, `bz2`, `xz`, `arj`, `cab`, `lzh`, `ace` or `iso` and ends in `.1` or `.01`: `backup.tar.1` was renamed to `backup.tar.7z.001` on its name alone and now keeps its name, unless its content really is a first volume.
 
 ### D8. Testing a file
-The store can run a rule list against a real file and say what would happen: renamed by a named rule, renamed by the embedded-cloak repair, or not renamed. The name it reports is the target before collision handling. It reads the file when the gate needs its content and changes nothing.
+The store can run a rule list against a real file and say what would happen: renamed by a named rule, renamed by the embedded-cloak repair, or not renamed. A rule list that is not valid gives a fourth answer, its problems, without looking at the file. The name it reports is the target before collision handling. It reads the file when the gate needs its content and changes nothing.
 
 ## Risks / Trade-offs
 

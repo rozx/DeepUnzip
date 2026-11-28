@@ -3,7 +3,7 @@
 ### Requirement: Cancel a running extraction
 A caller SHALL be able to request cancellation of a running extraction at any time. After a request the system SHALL NOT start another archive, set, classification or prompt, SHALL terminate the 7-Zip process that is running, whether it is extracting, classifying or probing and whether or not it reports progress, and SHALL NOT try the answer of a prompt that was open when the request arrived. A run without a control object SHALL behave as if no cancellation was ever requested.
 
-A cancellation SHALL NOT be reported as a corrupt archive, a wrong password or an unsupported file, and SHALL NOT make the system try another password.
+A cancellation SHALL NOT be reported as a corrupt archive, a wrong password or an unsupported file, and SHALL NOT make the system try another password. An archive whose 7-Zip process ends at the moment of the request SHALL count as unfinished.
 
 The phases that do not run 7-Zip (scanning the root, recovery, hashing volumes, moving results to the output folder, source cleanup) SHALL complete the step in progress before the cancellation takes effect.
 
@@ -29,7 +29,8 @@ When an input root is cancelled, the system SHALL finish the root in an orderly 
 
 - source volumes that were moved for assembly SHALL be moved back;
 - every file that was extracted before the request SHALL be tracked, also when the request arrived while the files of an archive were being taken in;
-- every item that was not finished, including the archive being extracted or classified, SHALL be unresolved with reason `cancelled`; an item that already had another outcome SHALL keep it;
+- every item that was not finished, including the archive being extracted or classified and every source that was not yet classified, SHALL be unresolved with reason `cancelled`; an item that already had another outcome SHALL keep it;
+- a multipart set that was still waiting, whether for a volume or after its passwords failed, has no outcome yet and SHALL be `cancelled`; the remaining volumes of a set whose primary had already failed SHALL keep that set's outcome and SHALL be preserved together with it;
 - files that were already final SHALL be moved to the output folder;
 - an item that was extracted from an archive and is unresolved for any reason other than the cancellation SHALL be preserved in the output folder, as for any finished root;
 - an item that was extracted from an archive and is unresolved with reason `cancelled` SHALL be removed with the work directory and SHALL NOT be copied to the output folder; the result SHALL still list it, with the source that will produce it again;
@@ -77,6 +78,17 @@ The result of the root SHALL say that it was cancelled when the extraction loop 
 - **WHEN** the root is extracted again and finishes
 - **THEN** the output folder SHALL hold the files of `inner.7z` and no copy of `inner.7z` itself
 
+#### Scenario: A set that was waiting for a password
+- **GIVEN** the set `X.7z.001` + `X.7z.002` in the input folder failed with every known password and was waiting to be retried
+- **WHEN** the root is cancelled
+- **THEN** both volumes SHALL be reported with reason `cancelled`
+- **AND** both SHALL still be in the input folder
+
+#### Scenario: Cancel before a source was looked at
+- **GIVEN** the input folder holds `a.7z` and `readme.txt`, and cancellation is requested while `a.7z` is being classified
+- **WHEN** the root is finalized
+- **THEN** `readme.txt` SHALL be reported with reason `cancelled` and SHALL be untouched
+
 #### Scenario: Password failure known before the cancel
 - **GIVEN** `locked.7z` from inside `outer.7z` already failed for a password
 - **WHEN** the root is cancelled later
@@ -120,7 +132,7 @@ A caller SHALL be able to pause a running extraction and resume it. A pause SHAL
 - **THEN** the root SHALL be finished as a cancelled root
 
 ### Requirement: Report control state as events
-The system SHALL emit an event when a run has paused, when it has resumed, and when it leaves the extraction loop because of a cancellation, each naming the input root, from the thread that runs the extraction. Terminal, plain and JSON output SHALL ignore these events, and the JSON `schema_version` SHALL NOT change.
+The system SHALL emit an event when a run has paused, when it has resumed, and when it leaves the extraction loop because of a cancellation, each naming the input root, from the thread that runs the extraction. A pause between two input roots SHALL name the root that is about to start. A cancellation that arrives between two input roots leaves no extraction loop and SHALL emit no event. Terminal, plain and JSON output SHALL ignore these events, and the JSON `schema_version` SHALL NOT change.
 
 #### Scenario: Pause requested mid-archive
 - **WHEN** a pause is requested while an archive is extracting

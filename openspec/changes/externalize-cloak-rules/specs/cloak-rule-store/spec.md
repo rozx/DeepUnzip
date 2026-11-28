@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Built-in rules and a user rules file
-The system SHALL ship a built-in set of uncloaking rules that is always available. It SHALL also look for a user rules file named `cloaked_file_rules.json` in the program folder (see `cross-platform-runtime`), and SHALL NOT scan that file as input. When the user rules file exists and is valid, its rules SHALL be the complete active rule set and the built-in rules SHALL NOT be applied. When it does not exist, the built-in rules SHALL be the active rule set.
+The system SHALL ship a built-in set of uncloaking rules. It SHALL also look for a user rules file named `cloaked_file_rules.json` in the program folder (see `cross-platform-runtime`), and SHALL NOT scan that file, or a temporary file left by an interrupted save of it, as input. When the user rules file exists and is valid, its rules SHALL be the complete active rule set and the built-in rules SHALL NOT be applied. When it does not exist, the built-in rules SHALL be the active rule set. If the built-in rules themselves cannot be loaded, the system SHALL report one warning and apply no rule; the name repair described below SHALL still work.
 
 Active rules SHALL be applied in order of priority, highest first, rules of equal priority in file order, and a disabled rule SHALL NOT be applied. Every part of one extraction call, including the preview that finds the sibling volumes of a file passed as input, SHALL use the same active rule set, read once at the start of the call.
 
@@ -30,7 +30,7 @@ A user rules file SHALL be read as UTF-8, with or without a byte order mark. It 
 - `name` is a non-empty string that no other rule in the list has;
 - `priority` is an integer, and not a boolean;
 - `matching_type` is `both`, `filename` or `ext`;
-- `type` is a string of letters and digits;
+- `type` is a non-empty string of ASCII letters and digits;
 - `filename_pattern` and `ext_pattern` are strings that are valid regular expressions;
 - for `both` and `filename`, `filename_pattern` is not empty and has at least one capturing group;
 - for `ext`, `ext_pattern` is not empty; for `both`, `ext_pattern` may be empty, which means the file name has no extension;
@@ -104,7 +104,7 @@ The system SHALL be able to restore the built-in rules by removing the user rule
 - **AND** the user rules SHALL still be the active rule set
 
 ### Requirement: Tell the user when the built-in rules have changed
-A saved user rules file SHALL record which built-in rule set it was derived from. The system SHALL be able to report whether a user rules file is in effect, and whether the built-in rules have changed since that file was derived. When they have, an extraction call SHALL say so once, as a notice, and SHALL still use the user rules.
+A saved user rules file SHALL record which built-in rule set was current when it was saved. The system SHALL be able to report one of four states: no user rules file; a user rules file in effect that was saved with the current built-in rules; a user rules file in effect that was saved with other built-in rules; a user rules file that is not valid and is not used. In the third state an extraction call SHALL say so once, as a notice, and SHALL still use the user rules. A user rules file that records no built-in rule set, such as one written by hand, SHALL NOT be reported as saved with other built-in rules. Saving a rule list SHALL record the current built-in rule set.
 
 #### Scenario: Program upgraded
 - **GIVEN** a user rules file saved with an earlier version, and a new version whose built-in rules differ
@@ -112,13 +112,23 @@ A saved user rules file SHALL record which built-in rule set it was derived from
 - **THEN** the user rules SHALL be used
 - **AND** one notice SHALL say that the built-in rules have changed since the file was saved
 
+#### Scenario: File written by hand
+- **GIVEN** a valid user rules file that records no built-in rule set
+- **WHEN** a folder is extracted
+- **THEN** the user rules SHALL be used and no notice about changed built-in rules SHALL appear
+
+#### Scenario: Saving again
+- **GIVEN** a user rules file that was saved with other built-in rules
+- **WHEN** its rule list is saved again
+- **THEN** the state SHALL be "saved with the current built-in rules"
+
 ### Requirement: Behaviour that no rule list can change
 The system SHALL keep the following outside the rule set, and no rule list SHALL be able to turn them off:
 
 - a file whose name is already a proper archive or volume name SHALL NOT be renamed;
-- when a file's name does not contain `.7z`, `.rar` or `.zip`, the file SHALL be renamed only if its content carries an archive signature; the file's name SHALL NOT count as that evidence;
-- a name with stray characters inside its archive extension or part number SHALL be repaired to a volume name when the result is unambiguous, whether or not any rule matches;
-- a rename SHALL NOT produce a name that ends in `.auto`, and SHALL NOT produce a path outside the folder the file is in.
+- a rename decided by a rule SHALL, when the file's name does not contain `.7z`, `.rar` or `.zip`, be applied only if the file's content carries an archive signature; the file's name SHALL NOT count as that evidence;
+- a name with stray characters inside its archive extension or part number SHALL be repaired to a volume name when the result is unambiguous, whether or not any rule matches. This name repair does not ask for a signature, because a volume after the first carries none;
+- a rename SHALL NOT produce a name that ends in `.auto`, and SHALL NOT produce a path outside the folder the file is in; when a rule yields such a result the system SHALL refuse it and go on to the next rule.
 
 #### Scenario: Catch-all user rule
 - **GIVEN** a user rule that matches every file name
@@ -136,12 +146,22 @@ The system SHALL keep the following outside the rule set, and no rule list SHALL
 - **WHEN** a folder with `12.7z.0删02` is extracted
 - **THEN** the file SHALL be renamed to `12.7z.002`
 
+#### Scenario: Repair of a later volume without a signature
+- **GIVEN** a file named `1.part2.r删ar` whose content carries no archive signature
+- **WHEN** its folder is extracted
+- **THEN** the file SHALL be renamed to `1.part2.rar`
+
+#### Scenario: An archive word other than 7z, rar or zip
+- **GIVEN** the built-in rules, and a text file named `backup.tar.1`
+- **WHEN** its folder is extracted
+- **THEN** `backup.tar.1` SHALL keep its name
+
 #### Scenario: Rule type with a path separator
 - **WHEN** a rule list holds a rule whose `type` is `7z/../x`
 - **THEN** the list SHALL be invalid
 
 ### Requirement: Test a rule list against a real file
-The system SHALL be able to report, for a given file and a given rule list, what would happen to the file: that a named rule would rename it and to what name, that the name repair would rename it and to what name, or that it would not be renamed. The reported name SHALL be the name before collision handling. The answer SHALL include every behaviour above, so it SHALL read the file's content when needed, and it SHALL NOT rename or change the file.
+The system SHALL be able to report, for a given file and a given rule list, what would happen to the file: that a named rule would rename it and to what name, that the name repair would rename it and to what name, or that it would not be renamed. When the rule list itself is not valid, the answer SHALL be the list's problems instead, and the file SHALL NOT be examined. The reported name SHALL be the name before collision handling. The answer SHALL include every behaviour above, so it SHALL read the file's content when needed, and it SHALL NOT rename or change the file.
 
 #### Scenario: A disguised volume
 - **WHEN** `Concert.7z.001删除` is tested against the built-in rules
@@ -155,3 +175,7 @@ The system SHALL be able to report, for a given file and a given rule list, what
 #### Scenario: An ordinary file
 - **WHEN** `holiday.mp4` is tested against the built-in rules
 - **THEN** the answer SHALL be that it would not be renamed
+
+#### Scenario: An invalid rule list
+- **WHEN** a file is tested against a rule list in which two rules have the same name
+- **THEN** the answer SHALL be the duplicate-name problem

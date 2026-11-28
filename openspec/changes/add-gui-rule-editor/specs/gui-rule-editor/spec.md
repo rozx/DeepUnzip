@@ -62,7 +62,7 @@ The page SHALL let the user restore the built-in rules. It SHALL ask for confirm
 - **AND** no user rules file SHALL remain
 
 ### Requirement: Try a file
-The page SHALL let the user choose a real file and SHALL show, for the working copy of the rules, one of three answers: the name the file would get and the rule that decides it; the name the file would get from the built-in name repair, which no rule decides; or that the file would not be renamed. It SHALL NOT rename or change the file, and SHALL NOT add messages to a running entry. The page SHALL say that a real file is needed because a name without `.7z`, `.rar` or `.zip` is renamed only when the file's content is an archive.
+The page SHALL let the user choose a real file and SHALL show, for the working copy of the rules, one of three answers: the name the file would get and the rule that decides it; the name the file would get from the built-in name repair, which no rule decides; or that the file would not be renamed. While the working copy is not valid it SHALL show the working copy's problems instead of an answer. It SHALL NOT rename or change the file, and SHALL NOT add messages to a running entry. The page SHALL say that a real file is needed because a name without `.7z`, `.rar` or `.zip` is renamed only when the file's content is an archive.
 
 #### Scenario: Disguised volume
 - **WHEN** the user tries a file named `Concert.7z.001删除` with the built-in rules

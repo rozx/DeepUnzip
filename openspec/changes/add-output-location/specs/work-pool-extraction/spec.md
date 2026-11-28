@@ -7,11 +7,11 @@ A chosen output folder MAY be inside the input root or outside it, and SHALL be 
 
 - is the input root or a folder that contains the input root;
 - is, or contains, a path given as input;
-- is inside the input root in a folder whose name starts with `temp.deepunzip-`;
+- is, or is inside, a folder under the input root whose name starts with `temp.deepunzip-`;
 - is, or is inside, another input root of the same run, or is the output folder of another root;
 - cannot be written.
 
-Folders SHALL be compared as the same folder when they are the same place on disk, whatever spelling, letter case or symbolic link was used to name them. The command line SHALL accept `--output DIR` only when the run has exactly one input root. A refused output folder, or `--output` with several roots, SHALL end the run with exit code 2 and a reason before any input is changed; with `--json` the output SHALL still contain `start`, an `error` with a machine-readable code, and `summary`.
+Folders SHALL be compared as the same folder when they are the same place on disk, whatever spelling, letter case or symbolic link was used to name them; a folder that exists and one that does not SHALL NOT be treated as the same folder. The command line SHALL accept `--output DIR` only when the run has exactly one input root. A refused output folder, or `--output` with several roots, SHALL end the run with exit code 2 and a reason before any input is changed; with `--json` the output SHALL still contain `start`, an `error` with a machine-readable code, and `summary`.
 
 Human output SHALL show the real output folder. In JSON output, a location inside an output folder that is outside the input root SHALL be an absolute path.
 

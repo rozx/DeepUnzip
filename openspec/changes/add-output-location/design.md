@@ -25,13 +25,20 @@
 ## Decisions
 
 ### D1. One validator, a reason for every refusal
-A pure function takes the input roots, the paths given for each root, and the chosen output folder per root, and returns either the resolved folders or one refusal with a machine-readable code. It compares folders with `os.path.samefile` where both exist and on resolved, case-folded paths otherwise. A chosen folder is refused when it:
+A function without side effects (`output_location.resolve_output_dirs`) takes the input roots, the paths given for each root, and the chosen output folder per root. It returns the folder to use for each root, or raises `OutputRefused`, which carries a machine-readable code, the folder, the root and, where there is one, the other root or path involved. An exception rather than a return value keeps the caller's happy path simple; `main.run` catches it before its general handler.
 
-- is the input root, or an ancestor of it (an archive whose top folder has the root's name would otherwise write into the root);
-- equals or contains a path given as input;
-- lies inside the root in a folder whose name starts with `temp.deepunzip-` (it would be removed as a leftover);
-- is, or lies inside, another input root of the same call, or is the output folder of another root;
-- cannot be used: its nearest existing ancestor is not a writable directory.
+Two folders are the same place when `os.path.samefile` says so, if both exist; when neither exists, when their resolved, case-folded paths are equal; and never when only one of them exists (otherwise an existing `/data/Movies` and a not yet existing `/data/movies` would be called the same folder on a case-sensitive file system). A chosen folder inside the root is returned spelled below the root, whatever link or letter case named it, so the scan and the output can tell that it is inside.
+
+A chosen folder is refused, with the first code that applies in this order, when it:
+
+- is the input root (`output_is_root`), or an ancestor of it (`output_contains_root`; an archive whose top folder has the root's name would otherwise write into the root);
+- is, or lies inside, another input root of the same call (`output_in_other_root`);
+- equals or contains a path given as input (`output_contains_input`);
+- is, or lies inside, a folder under the root whose name starts with `temp.deepunzip-`, at any depth and in any letter case (`output_in_work_dir`; it would be removed as a leftover);
+- is the output folder of another root (`output_shared`);
+- cannot be used: its name is empty, or its nearest existing ancestor is not a writable directory (`output_not_writable`).
+
+Two more codes come from the callers: `output_conflict` when two paths of one merged root name different folders, and `output_multiple_roots` when the command line gives `--output` for more than one root. These nine codes are the `code` of the JSON `error` event and are part of the output contract.
 
 It does not create the folder. The pool creates it when the first file arrives, as today, so a run that extracts nothing leaves no empty folder.
 
@@ -41,21 +48,23 @@ The option is long form only (`--output DIR`); a short `-o` would turn a mistype
 Alternative considered: `<DIR>/<root folder name>/` per root. Rejected: two roots can share a folder name, and the rule is harder to explain than "one folder, one root".
 
 ### D3. Passing the folder to the engine
-`extract_files` takes `output_dirs`, a mapping from an input path to the output folder of the root that path belongs to. After grouping, a root takes the folder of any of its paths; two different folders for one root is a refusal. The function runs the validator itself, so a caller cannot skip it.
+`extract_files` takes `output_dirs`, a mapping from an input path, spelled as in `paths`, to the output folder of the root that path belongs to. After grouping, a root takes the folder of any of its paths; two different folders for one root is a refusal. A key that is not one of the given paths is a programming error and raises `ValueError`. The function runs the validator itself, so a caller cannot skip it.
 
 ### D4. Scan exclusion by path
 `read_dir` receives the resolved output folder of the root and skips it wherever it meets it, including when it is the folder being walked. The name-based skip of `unzipped` stays. A folder chosen in an earlier run is an ordinary folder to a later run that does not choose it again; the README says so.
 
 ### D5. Locations in output
-Human output shows an item's location as `<output folder name>/<relative path>` when the folder is inside the input root, and as the full path otherwise. JSON `preserved_to` stays relative to the root when the folder is inside the root and is an absolute path otherwise; `output_dirs` already carries the real folders.
+Human output shows an item's location as `<output folder name>/<relative path>` when the folder is inside the input root, and as the full path otherwise. The name is the folder's own name, so a nested `<root>/a/done` is shown as `done/...`. JSON `preserved_to` stays relative to the root when the folder is inside the root and is an absolute path otherwise; `output_dirs` already carries the real folders.
 
 ### D6. Moves to another volume
-When the destination is on another volume the pool copies to a temporary name in the destination folder and renames it into place, and removes the temporary file when the copy fails. A failed move never leaves a partial file under the final name, so the next run's "identical file" check cannot be fooled by one.
+The pool first tries to rename, which is what happens on one volume. Only when that fails, which is how another volume shows itself, it copies to a temporary name (`.deepunzip-part-<random>`) in the destination folder, renames the copy into place, and removes the temporary file when the copy fails. A failed move never leaves a partial file under the final name, so the next run's "identical file" check cannot be fooled by one.
 
 ## Risks / Trade-offs
 
 - [Users expect a chosen folder on another drive to relieve a full download drive] → it does not, because of the work directory; the README states the free-space need.
 - [A chosen folder that already holds unrelated files] → existing collision and identical-file rules apply; nothing is overwritten.
+- [After a copy to another volume succeeded, the file in the work directory cannot be removed] → the item is still reported as "move failed" although the output file is complete, as before this change.
+- [A killed process can leave a `.deepunzip-part-*` file in the output folder] → it never has a final name; the user can delete it.
 - [Finalization to another volume takes as long as a full copy] → reported as the existing finalization phase; see `add-run-control` for what a cancel waits for.
 
 ## Migration Plan

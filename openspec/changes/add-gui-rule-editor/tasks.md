@@ -16,7 +16,7 @@
 - [ ] 1.10 Leaving with unsaved edits asks to save or discard.
 - [ ] 1.11 Field help and enabled fields follow the matching type (`both`, `both` with an empty extension pattern, `filename`, `ext`).
 - [ ] 1.12 The "built-in rules changed" note appears for a user file based on older built-ins and disappears after a save.
-- [ ] 1.13 Try a file shows each of the three answers; calling it while an entry runs adds no message to that entry.
+- [ ] 1.13 Try a file shows each of the three answers, and the working copy's problems while it is not valid; calling it while an entry runs adds no message to that entry.
 - [ ] 1.14 Restore always asks for the recycle bin; a failed removal shows the error and keeps the list.
 - [ ] 1.15 The broad-rule hint appears when no pattern of an enabled rule names an archive type.
 

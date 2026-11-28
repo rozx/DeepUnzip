@@ -4,7 +4,7 @@
 
 What a pattern is matched against depends on the matching type. For `both`, the name is split at its last dot: `filename_pattern` is matched against the part before it and `ext_pattern` against the part after it; with an empty `ext_pattern` the rule applies only to names without an extension and `filename_pattern` is matched against the whole name. For `filename`, `filename_pattern` is matched against the whole name. For `ext`, `ext_pattern` is matched against the part after the last dot. The capturing groups of a pattern supply the base name, and depending on the rule the original extension and the part number.
 
-The store returns problems as values and emits nothing, so the page can call it on the interface thread while an extraction runs. The store reports three states: no user file, a user file based on the current built-in rules, and a user file based on older built-in rules. Testing a file has three outcomes: renamed by a named rule, renamed by the built-in name repair, not renamed.
+The store returns problems as values and emits nothing, so the page can call it on the interface thread while an extraction runs. The store reports four states: no user file, a user file saved with the current built-in rules, a user file saved with other built-in rules, and a user file that is not valid and not used. Testing a file has four outcomes: renamed by a named rule, renamed by the built-in name repair, not renamed, and "the rule list is not valid" with its problems.
 
 Renames of files that came out of archives are not recorded and are final; only renames of source files are reverted when the source is kept.
 
