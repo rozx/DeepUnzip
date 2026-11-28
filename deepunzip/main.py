@@ -12,7 +12,7 @@ import os
 import platform
 import sys
 import time
-from typing import Annotated, Callable, List, Optional, TextIO
+from typing import Annotated, Callable, List, Mapping, Optional, TextIO
 
 import typer
 
@@ -21,6 +21,7 @@ from .modules import (
     archive_utils,
     events,
     file_utils,
+    output_location,
     password_util,
     work_pool,
 )
@@ -210,6 +211,10 @@ def main_callback(
         False, "--permanent-delete", "-pd", help=t("cli.permanent_delete")
     ),
     json_mode: bool = typer.Option(False, "--json", help=t("cli.json")),
+    # Long form only: a short -o would turn a mistyped `-old.zip` into an option.
+    output: Optional[str] = typer.Option(
+        None, "--output", metavar="DIR", help=t("cli.output"), show_default=False
+    ),
 ) -> None:
     if version:
         typer.echo(_version_text())
@@ -228,7 +233,12 @@ def main_callback(
         typer.echo(ctx.get_help())
         _ask_for_user_input_and_exit(EXIT_OK)
         return
-    code = run(paths, use_recycle_bin=not permanent_delete, json_mode=json_mode)
+    code = run(
+        paths,
+        use_recycle_bin=not permanent_delete,
+        json_mode=json_mode,
+        output=output,
+    )
     _ask_for_user_input_and_exit(code, json_mode)
 
 
@@ -243,8 +253,35 @@ def version_command() -> None:
 # ------------------------------
 
 
-def run(paths: List[str], use_recycle_bin: bool = True, json_mode: bool = False) -> int:
-    """Extract `paths` with the renderer for this terminal; return the exit code."""
+def _output_dirs(
+    roots: list[tuple[str, list[str]]], output: Optional[str]
+) -> Optional[dict[str, str]]:
+    """Give the `--output` folder to the run's one input root.
+
+    Raises OutputRefused when the run has several roots (one folder cannot be
+    the output of several roots without mixing their files) or when the
+    folder cannot be used.
+    """
+    if output is None:
+        return None
+    if len(roots) != 1:
+        raise output_location.OutputRefused(output_location.MULTIPLE_ROOTS, output)
+    output_dirs = {path: output for _root, paths in roots for path in paths}
+    output_location.resolve_output_dirs(roots, output_dirs)
+    return output_dirs
+
+
+def run(
+    paths: List[str],
+    use_recycle_bin: bool = True,
+    json_mode: bool = False,
+    output: Optional[str] = None,
+) -> int:
+    """Extract `paths` with the renderer for this terminal; return the exit code.
+
+    `output` is the folder of `--output`: where the one input root's files go
+    instead of `<root>/unzipped/`.
+    """
     interactive = not json_mode and _stdin_is_terminal()
     renderer = create_renderer(json_mode, recycle_bin=use_recycle_bin)
     events.set_sink(renderer)
@@ -266,11 +303,18 @@ def run(paths: List[str], use_recycle_bin: bool = True, json_mode: bool = False)
                     )
                 )
             else:
-                # The engine is checked before anything touches the inputs.
+                # The output folder, then the engine, are checked before
+                # anything touches the inputs.
+                output_dirs = _output_dirs(roots, output)
                 archive_utils.resolve_seven_zip_path()
-                results = extract_files(existing, use_recycle_bin, interactive)
+                results = extract_files(
+                    existing, use_recycle_bin, interactive, output_dirs=output_dirs
+                )
                 unresolved = any(result.unresolved for result in results)
                 code = EXIT_UNRESOLVED if unresolved else EXIT_OK
+        except output_location.OutputRefused as refused:
+            detail = t(f"error.{refused.code}", **refused.params)
+            events.emit(events.RunFailed(refused.code, detail))
         except archive_utils.SevenZipNotFoundError as exc:
             events.emit(
                 events.RunFailed("engine_missing", t("error.engine", detail=exc))
@@ -358,6 +402,7 @@ def extract_files(
     interactive: bool = True,
     books: Optional[PasswordBooks] = None,
     save_destination: Optional[Callable[[], str]] = None,
+    output_dirs: Optional[Mapping[str, str]] = None,
 ) -> list[work_pool.PoolResult]:
     """Run one work pool per input root; return the results in root order.
 
@@ -365,7 +410,15 @@ def extract_files(
     A caller may pass the `books` it holds, to share them with the run, and
     `save_destination`, which says where a typed password that worked is
     saved: "global" (the default) or "folder" (the root's own book).
+
+    `output_dirs` maps an input path, as given in `paths`, to the output
+    folder chosen for the root that path belongs to; a root without one
+    writes to `<root>/unzipped/`. Every chosen folder is checked before any
+    root is touched: `output_location.OutputRefused` says why one is refused.
     """
+    chosen_output = output_location.resolve_output_dirs(
+        work_pool.group_input_roots(paths), output_dirs or {}
+    )
     if books is None:
         books = password_util.open_books()
     detector = file_utils.create_cloaked_detector()
@@ -398,7 +451,7 @@ def extract_files(
         for entry in stranded:
             # Retried by _reconcile_history once this run finishes.
             history.record(entry["original"], entry["renamed"], kind=KIND_RELOCATION)
-        sources = file_utils.read_dir(root_paths)
+        sources = file_utils.read_dir(root_paths, output_dir=chosen_output.get(root))
 
         def uncloak(
             path: str, is_source: bool, history: RenameHistory = history
@@ -421,6 +474,7 @@ def extract_files(
             prompt=_prompt_for_password if interactive else None,
             uncloak=uncloak,
             remove=remove,
+            output_dir=chosen_output.get(root),
             relocations=RelocationLog(history),
             emit=events.emit,
             password_growth=password_growth,

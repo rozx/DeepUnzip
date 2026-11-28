@@ -158,9 +158,32 @@ def _multipart_input_key(filename: str) -> tuple[str, str] | None:
     return None
 
 
-def read_dir(file_paths: list[str]) -> list[str]:
-    """Read directory contents 读取目录内容"""
+class _SameFolder:
+    """Tests whether a path is `folder`, by its place on disk, not its spelling."""
+
+    def __init__(self, folder: str | None) -> None:
+        try:
+            self._target = os.stat(folder) if folder else None
+        except OSError:
+            self._target = None  # it does not exist, so nothing is in it
+
+    def __call__(self, path: str) -> bool:
+        if self._target is None:
+            return False
+        try:
+            return os.path.samestat(os.stat(path), self._target)
+        except OSError:
+            return False
+
+
+def read_dir(file_paths: list[str], *, output_dir: str | None = None) -> list[str]:
+    """Read directory contents 读取目录内容
+
+    `output_dir`, the output folder chosen for the input root, is skipped by
+    path wherever it is met, also when it is the folder being walked.
+    """
     result = []
+    is_output_dir = _SameFolder(output_dir)
     detector: CloakedFileDetector | None = None
 
     def multipart_key(path: str) -> tuple[str, str] | None:
@@ -184,13 +207,17 @@ def read_dir(file_paths: list[str]) -> list[str]:
     # Use ignored files from constants
     for path in file_paths:
         if os.path.isdir(path):
+            if is_output_dir(path):
+                continue
             # Read files from directory
             for root, dirs, files in os.walk(path):
                 # Skip the output folder and run work directories (with contents)
                 dirs[:] = [
                     d
                     for d in dirs
-                    if d != OUTPUT_FOLDER and not d.startswith(WORK_DIR_PREFIX)
+                    if d != OUTPUT_FOLDER
+                    and not d.startswith(WORK_DIR_PREFIX)
+                    and not is_output_dir(os.path.join(root, d))
                 ]
 
                 for filename in files:

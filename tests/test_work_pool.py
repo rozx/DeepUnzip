@@ -883,10 +883,10 @@ def test_volume_stranded_in_an_assembly_folder_is_preserved_inside_the_output(
     write(tmp_path / "B.7z", archive({"X.7z.002": volume("S", 2, 2, password="?")}))
     real_move = wp.shutil.move
 
-    def move(src, dst):
+    def move(src, dst, **kwargs):
         if ".assemble" in str(src) and os.path.basename(src) == "X.7z.001":
             raise PermissionError("locked")
-        return real_move(src, dst)
+        return real_move(src, dst, **kwargs)
 
     monkeypatch.setattr(wp.shutil, "move", move)
     result, _ = run_pool(tmp_path)

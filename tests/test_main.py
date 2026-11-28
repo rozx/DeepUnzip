@@ -281,10 +281,10 @@ def test_leftover_is_kept_when_this_run_keeps_its_work_directory(
     fake_7z["contents"]["A.7z"] = {"movie.mp4": "m"}
     real_move = shutil.move
 
-    def move(src, dst):
+    def move(src, dst, **kwargs):
         if src.endswith("movie.mp4"):
             raise OSError("path too long")
-        return real_move(src, dst)
+        return real_move(src, dst, **kwargs)
 
     monkeypatch.setattr(main.work_pool.shutil, "move", move)
 
@@ -459,7 +459,7 @@ def _capture_cli_extract(monkeypatch) -> list:
     """Stub out the real extraction so CLI parsing can be observed in isolation."""
     calls: list = []
 
-    def run(paths, use_recycle_bin=True, json_mode=False):
+    def run(paths, use_recycle_bin=True, json_mode=False, **options):
         calls.append((paths, use_recycle_bin))
         return 0
 

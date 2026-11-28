@@ -489,6 +489,36 @@ def _default_remove(path: str) -> bool:
         return False
 
 
+# A file being copied to an output folder on another volume has this name
+# prefix until it is complete.
+PARTIAL_PREFIX = ".deepunzip-part-"
+
+
+def _copy_complete(source: str, destination: str) -> None:
+    """Copy a file so that `destination` exists only once it is complete."""
+    folder = os.path.dirname(destination)
+    partial = os.path.join(folder, PARTIAL_PREFIX + uuid.uuid4().hex[:8])
+    try:
+        shutil.copy2(source, partial)
+        os.replace(partial, destination)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.remove(partial)
+        raise
+
+
+def move_file(source: str, destination: str) -> None:
+    """Move a file to the output; it is under its final name only when complete.
+
+    On the same volume the move is a rename. A rename cannot reach another
+    volume: the file is then copied under a temporary name in the destination
+    folder and renamed when the copy is complete, and a failed copy removes
+    the temporary file. A partial file under the final name would pass for a
+    different file of that name in the next run.
+    """
+    shutil.move(source, destination, copy_function=_copy_complete)
+
+
 # ------------------------------
 # The pool
 # ------------------------------
@@ -528,7 +558,7 @@ class WorkPool:
         self.uncloak = uncloak or (lambda path, _is_source: path)
         self.remove = remove or _default_remove
         self.relocations: RelocationLog = relocations or MemoryRelocationLog()
-        self.mover = mover or shutil.move
+        self.mover = mover or move_file
         self.emit = emit or (lambda _event: None)
 
         self.items: list[WorkItem] = []

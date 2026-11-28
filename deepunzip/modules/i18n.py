@@ -130,6 +130,85 @@ CATALOG: dict[str, dict[str, str]] = {
         "ja": "キャンセルしました。",
         "ko": "취소했습니다.",
     },
+    # ---------- chosen output folder ----------
+    "cli.output": {
+        "en": "Write the extracted files to this folder instead of unzipped/ "
+        "in the input folder; only with one input folder",
+        "zh": "把解出的文件写到这个文件夹，而不是输入文件夹里的 unzipped/；" "只能用于一个输入文件夹",
+        "zh-TW": "把解出的檔案寫到這個資料夾，而不是輸入資料夾裡的 unzipped/；" "只能用於一個輸入資料夾",
+        "ja": "展開したファイルを入力フォルダー内の unzipped/ ではなく" "このフォルダーに出力（入力フォルダーが 1 つのときのみ）",
+        "ko": "압축을 푼 파일을 입력 폴더의 unzipped/ 대신 이 폴더에 저장 " "(입력 폴더가 하나일 때만)",
+    },
+    "error.output_multiple_roots": {
+        "en": "--output needs exactly one input folder, but this run has "
+        "several. Output folder: {folder}",
+        "zh": "--output 只能用于一个输入文件夹，这次运行有多个。输出文件夹：{folder}",
+        "zh-TW": "--output 只能用於一個輸入資料夾，這次執行有多個。輸出資料夾：{folder}",
+        "ja": "--output は入力フォルダーが 1 つのときだけ使えますが、" "今回は複数あります。出力フォルダー: {folder}",
+        "ko": "--output은 입력 폴더가 하나일 때만 쓸 수 있는데, 이번 실행에는 " "여러 개가 있습니다. 출력 폴더: {folder}",
+    },
+    "error.output_is_root": {
+        "en": "The output folder is the input folder itself: {folder}",
+        "zh": "输出文件夹就是输入文件夹本身：{folder}",
+        "zh-TW": "輸出資料夾就是輸入資料夾本身：{folder}",
+        "ja": "出力フォルダーが入力フォルダーそのものです: {folder}",
+        "ko": "출력 폴더가 입력 폴더 자체입니다: {folder}",
+    },
+    "error.output_contains_root": {
+        "en": "The output folder {folder} contains the input folder {root}",
+        "zh": "输出文件夹 {folder} 包含了输入文件夹 {root}",
+        "zh-TW": "輸出資料夾 {folder} 包含了輸入資料夾 {root}",
+        "ja": "出力フォルダー {folder} の中に入力フォルダー {root} があります",
+        "ko": "출력 폴더 {folder} 안에 입력 폴더 {root}이(가) 있습니다",
+    },
+    "error.output_in_other_root": {
+        "en": "The output folder {folder} is, or is inside, another input "
+        "folder: {other}",
+        "zh": "输出文件夹 {folder} 是另一个输入文件夹，或在它里面：{other}",
+        "zh-TW": "輸出資料夾 {folder} 是另一個輸入資料夾，或在它裡面：{other}",
+        "ja": "出力フォルダー {folder} は別の入力フォルダーそのもの、" "またはその中にあります: {other}",
+        "ko": "출력 폴더 {folder}이(가) 다른 입력 폴더이거나 그 안에 있습니다: {other}",
+    },
+    "error.output_contains_input": {
+        "en": "The output folder {folder} is, or contains, an input path: {other}",
+        "zh": "输出文件夹 {folder} 就是输入路径，或包含了输入路径：{other}",
+        "zh-TW": "輸出資料夾 {folder} 就是輸入路徑，或包含了輸入路徑：{other}",
+        "ja": "出力フォルダー {folder} は入力パスそのもの、" "または入力パスを含んでいます: {other}",
+        "ko": "출력 폴더 {folder}이(가) 입력 경로이거나 입력 경로를 포함합니다: {other}",
+    },
+    "error.output_in_work_dir": {
+        "en": "The output folder is inside a work folder (temp.deepunzip-*) of "
+        "the input folder, which is removed after a run: {folder}",
+        "zh": "输出文件夹在输入文件夹的工作目录（temp.deepunzip-*）里，" "这类目录会在运行后被清理：{folder}",
+        "zh-TW": "輸出資料夾在輸入資料夾的工作資料夾（temp.deepunzip-*）裡，" "這類資料夾會在執行後被清理：{folder}",
+        "ja": "出力フォルダーが入力フォルダーの作業フォルダー（temp.deepunzip-*）の"
+        "中にあります。作業フォルダーは実行後に削除されます: {folder}",
+        "ko": "출력 폴더가 입력 폴더의 작업 폴더(temp.deepunzip-*) 안에 있습니다. "
+        "작업 폴더는 실행 후 삭제됩니다: {folder}",
+    },
+    "error.output_shared": {
+        "en": "Two input folders have the same output folder {folder}: "
+        "{root} and {other}",
+        "zh": "两个输入文件夹用了同一个输出文件夹 {folder}：{root} 和 {other}",
+        "zh-TW": "兩個輸入資料夾用了同一個輸出資料夾 {folder}：{root} 和 {other}",
+        "ja": "2 つの入力フォルダーが同じ出力フォルダー {folder} を使っています: " "{root} と {other}",
+        "ko": "입력 폴더 두 개가 같은 출력 폴더 {folder}을(를) 씁니다: {root}, {other}",
+    },
+    "error.output_conflict": {
+        "en": "The input folder {root} was given two output folders: "
+        "{folder} and {other}",
+        "zh": "输入文件夹 {root} 被指定了两个输出文件夹：{folder} 和 {other}",
+        "zh-TW": "輸入資料夾 {root} 被指定了兩個輸出資料夾：{folder} 和 {other}",
+        "ja": "入力フォルダー {root} に出力フォルダーが 2 つ指定されています: " "{folder} と {other}",
+        "ko": "입력 폴더 {root}에 출력 폴더가 두 개 지정되었습니다: {folder}, {other}",
+    },
+    "error.output_not_writable": {
+        "en": "The output folder cannot be created or written to: {folder}",
+        "zh": "无法创建或写入输出文件夹：{folder}",
+        "zh-TW": "無法建立或寫入輸出資料夾：{folder}",
+        "ja": "出力フォルダーを作成できないか、書き込めません: {folder}",
+        "ko": "출력 폴더를 만들거나 쓸 수 없습니다: {folder}",
+    },
     # ---------- counted nouns ----------
     "count.files": {
         "en": "{count} files",

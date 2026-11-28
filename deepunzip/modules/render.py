@@ -31,7 +31,6 @@ from rich.table import Table
 from rich.text import Text
 
 from deepunzip.modules import events as ev
-from deepunzip.modules.const import OUTPUT_FOLDER
 from deepunzip.modules.i18n import CATALOG, t
 from deepunzip.modules.work_pool import (
     PasswordRef,
@@ -144,6 +143,26 @@ def volume_label(item: WorkItem) -> str:
 
 def _find(result: PoolResult, item_id: int) -> Optional[WorkItem]:
     return next((i for i in result.items if i.id == item_id), None)
+
+
+def output_inside_root(result: PoolResult) -> bool:
+    """True if the root's output folder is inside the input root."""
+    try:
+        relative = os.path.relpath(result.output_dir, result.root)
+    except ValueError:  # another drive
+        return False
+    return relative != os.pardir and not relative.startswith(os.pardir + os.sep)
+
+
+def output_location(result: PoolResult, path: str) -> str:
+    """Where an output file is, for people: `<output folder name>/<path in
+    it>` when the output folder is inside the input root, otherwise the full
+    path."""
+    if not output_inside_root(result):
+        return path
+    folder = os.path.basename(result.output_dir)
+    relative = os.path.relpath(path, result.output_dir)
+    return os.path.join(folder, relative).replace(os.sep, "/")
 
 
 # ------------------------------
@@ -335,8 +354,7 @@ class HumanRenderer(_Dispatcher):
             self._print(Text(f"  {t('line.more', count=more)}", style="dim"))
         for item in result.unresolved[:TREE_CHILD_LIMIT]:
             if item.output_path:
-                relative = os.path.relpath(item.output_path, result.output_dir)
-                location = os.path.join(OUTPUT_FOLDER, relative).replace(os.sep, "/")
+                location = output_location(result, item.output_path)
             else:
                 location = t("tree.in_place")
             text = t(
@@ -636,6 +654,8 @@ class JsonRenderer(_Dispatcher):
 
     def _on_RootFinished(self, event: ev.RootFinished) -> None:
         result = event.result
+        # A location in an output folder outside the input root is absolute.
+        inside = output_inside_root(result)
         for item in result.items:
             if item.is_source and item.state is State.KEPT:
                 self._write(
@@ -654,8 +674,8 @@ class JsonRenderer(_Dispatcher):
                 reason=item.reason,
                 preserved_to=(
                     self._rel(item.output_path, result.root)
-                    if item.output_path
-                    else None
+                    if item.output_path and inside
+                    else item.output_path
                 ),
             )
 

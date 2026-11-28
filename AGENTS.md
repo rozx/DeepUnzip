@@ -175,6 +175,15 @@ This repo uses **OpenSpec**. Active specs live in `openspec/specs/`, proposed ch
 - The work pool deletes all discovered parts after the set extracts successfully, and retains them all on extraction or password failure.
 - Regression coverage: `tests/test_multipart_file_input.py`; real source/frozen coverage: `scripts/smoke_test.py`.
 
+## Output folder
+- Each input root has one output folder: `<root>/unzipped/` by default, or the folder chosen for it. The command line chooses with `--output DIR` (long form only, one input root per run). Other callers pass `extract_files(output_dirs=...)`, a mapping from an input path to the folder of the root that path belongs to. The work directory always stays inside the input root, so extraction needs free space there wherever the output goes.
+- `modules/output_location.py` `resolve_output_dirs` is the only check of a chosen folder. `extract_files` runs it for every root before it touches any root, and `run` runs it before the engine check. It raises `OutputRefused` with a machine-readable `code`, which is the `code` of the JSON `error` event; the text is the catalog entry `error.<code>`. Codes: `output_is_root`, `output_contains_root`, `output_in_other_root`, `output_contains_input`, `output_in_work_dir`, `output_shared` (two roots, one folder), `output_conflict` (one merged root, two folders), `output_not_writable`, and from `run` `output_multiple_roots` (`--output` with several roots). A refusal ends the run with exit code 2.
+- Folders are compared by their place on disk (`os.path.samefile`), never by spelling: a symbolic link to the root, or another letter case of it, is the root. The check creates nothing: it asks `os.access` about the nearest existing ancestor. The pool creates the folder when the first file arrives, so a run that extracts nothing leaves no folder.
+- A chosen folder inside the root is returned spelled below the root. `read_dir(output_dir=...)` skips it by path, also when it is the walked folder; the name-based skip of `unzipped/` and `temp.deepunzip-*` stays. A later run that does not choose the folder again scans it like any folder.
+- Output names the real folder (`render.output_location`): `<folder name>/<path>` when the folder is inside the root, the full path otherwise. JSON `preserved_to` is relative to the root in the first case and absolute in the second.
+- `work_pool.move_file` moves a file to the output. On the same volume it renames. To another volume it copies under a `.deepunzip-part-*` name in the destination folder, renames when the copy is complete, and removes the copy when it fails, so no file is ever half-written under its final name.
+- Tests: `tests/test_output_location.py`.
+
 ## User-facing text and output
 - Every user-facing string lives in `deepunzip/modules/i18n.py` `CATALOG` with an entry in each of the five output languages (`en`, `zh`, `zh-TW`, `ja`, `ko`, matching the five READMEs) that use the same placeholders; code calls `t(key, **params)`. Add new keys in all five languages. Never write inline user-facing strings, and never inline bilingual ones (`"Wrong password 密码错误"`). Each run uses one language: `DEEPUNZIP_LANG` (`en`, `zh`, `zh-TW`, `ja`, `ko`), else the system UI language, else English.
 - Library code does not print. It emits events (`modules/events.py`); warnings use `events.notice("warning", key, **params)`. Exactly one renderer (`modules/render.py`) writes the output: terminal view, plain lines when redirected, or JSON lines with `--json`.
@@ -263,7 +272,7 @@ Uncloaking renames source files *in place*. If a file is kept, the user must sti
   - no descendant is unresolved (password failure, missing volume, error, empty archive, failed move).
 
   Regular files in the input root are `kept` and never touched. Deletion defaults to the Recycle Bin (`send2trash`); `--permanent-delete` overrides.
-- **Nothing is lost.** Before the work directory is removed, every unresolved derived item is moved to `<root>/unzipped/`, and a failed set's volumes are kept together. A failed move keeps the work directory and its sources.
+- **Nothing is lost.** Before the work directory is removed, every unresolved derived item is moved to the root's output folder (`<root>/unzipped/`, or the chosen one), and a failed set's volumes are kept together. A failed move keeps the work directory and its sources.
 - **Multipart retention on failure.** A failed set never deletes or moves away source volumes. Volumes moved for an attempt always return home.
 
 ## Multipart sets across containers

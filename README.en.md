@@ -66,14 +66,24 @@ Extracted files end up in `unzipped/` inside the folder you passed in.
 deepunzip [options] <file or folder>...
 ```
 
-A folder is processed with everything in it. If you pass a single volume, the other volumes of its set in the same folder come along, including renamed ones. Output goes to `unzipped/` in the input folder (or the folder that holds the input file).
+A folder is processed with everything in it. If you pass a single volume, the other volumes of its set in the same folder come along, including renamed ones. Output goes to `unzipped/` in the input folder (or the folder that holds the input file), unless you choose another folder with `--output`.
 
 | Option | Effect |
 | --- | --- |
 | `--permanent-delete`, `-pd` | Delete extracted originals instead of moving them to the recycle bin |
 | `--json` | Write JSON lines for programs and never ask anything |
+| `--output DIR` | Write the extracted files to `DIR` instead of `unzipped/`; only with one input folder |
 | `--version`, `-v` | Show the version |
 | `--help` | Show help |
+
+### Output folder
+
+By default the extracted files go to `unzipped/` in the input folder. `--output DIR` sends them to another folder, inside the input folder or anywhere else, such as another drive. The folder is created when the first file is written to it.
+
+- `--output` works with one input folder per run. With several input folders the run ends with exit code 2, because their files would be mixed in one folder.
+- The folder is refused before anything is touched, and the run ends with exit code 2, when it is the input folder or contains it, is or contains one of the given paths, lies in a work folder whose name starts with `temp.deepunzip-`, or cannot be written. Another spelling, letter case or symbolic link of a folder is the same folder.
+- Extraction still needs free space on the drive of the input folder: files are extracted into a work folder there and moved to the output folder at the end. An output folder on another drive does not relieve a full input drive.
+- An output folder inside the input folder is left out of the input only in a run that names it with `--output`. A later run without the option treats it as an ordinary folder and extracts the archives in it.
 
 ### Passwords
 
@@ -98,7 +108,7 @@ The output is available in English, Simplified Chinese, Traditional Chinese, Jap
 | --- | --- |
 | `0` | Everything was extracted, or there was nothing to do |
 | `1` | The run finished, but some items could not be extracted; their originals are kept |
-| `2` | Could not run: 7-Zip is missing, none of the given paths exists, or an error occurred |
+| `2` | Could not run: 7-Zip is missing, none of the given paths exists, the output folder cannot be used, or an error occurred |
 
 ### Scripting
 
@@ -116,7 +126,7 @@ In `--json` mode DeepUnzip never asks for a password and never waits for Enter a
 2. Work in rounds. Each round opens one more level of every archive it can, and the extracted files join the next round.
 3. Once the outer archives are open, assemble multipart sets. DeepUnzip first looks for the other volumes in the folder of the first volume, then widens the search to the enclosing folders, up to the input folder. Each candidate combination is screened by file sizes and 7z headers before 7-Zip checks it.
 4. A password typed during the run is used for the archives that follow, and multipart sets that failed on a password are retried with it.
-5. The run ends when a round makes no progress. Extracted files move to `unzipped/`. Anything extracted from an archive but not usable (an inner archive that won't open, an incomplete set of volumes) goes there as well; files that were already in the input folder stay where they are.
+5. The run ends when a round makes no progress. Extracted files move to `unzipped/` (or the folder chosen with `--output`). Anything extracted from an archive but not usable (an inner archive that won't open, an incomplete set of volumes) goes there as well; files that were already in the input folder stay where they are.
 6. An original is deleted only when everything extracted from it succeeded.
 
 If a run is interrupted, the next run puts moved volumes back where they were, asks whether to undo the previous run's renames, and extracts again. Identical files already in `unzipped/` are not copied twice, and the interrupted run's work folder is cleaned up when the new run finishes.
