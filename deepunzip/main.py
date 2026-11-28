@@ -19,6 +19,7 @@ import typer
 from . import __version__
 from .modules import (
     archive_utils,
+    cloak_rule_store,
     events,
     file_utils,
     output_location,
@@ -396,6 +397,27 @@ def _save_passwords(book: PasswordBook) -> None:
             events.notice("info", "notice.passwords_backup", path=report.backup)
 
 
+def _report_rules(active: cloak_rule_store.ActiveRules) -> None:
+    """Say, once per call, that the user's uncloaking rules are not used, or
+    that the built-in rules have changed since they were saved."""
+    if active.builtin_problem is not None:
+        events.notice(
+            "warning",
+            "notice.rules_failed",
+            path=active.builtin_path,
+            error=active.builtin_problem.message(),
+        )
+    if active.problem is not None:
+        events.notice(
+            "warning",
+            "notice.rules_invalid",
+            path=active.user_path,
+            problem=active.problem.message(),
+        )
+    elif active.builtin_changed:
+        events.notice("info", "notice.rules_builtin_changed", path=active.user_path)
+
+
 def extract_files(
     paths: List[str],
     use_recycle_bin: bool = True,
@@ -421,7 +443,11 @@ def extract_files(
     )
     if books is None:
         books = password_util.open_books()
-    detector = file_utils.create_cloaked_detector()
+    # One rule set for the whole call: the user rules file is read once, and
+    # the sibling preview in read_dir uses the detector that renames.
+    active_rules = cloak_rule_store.load_active()
+    _report_rules(active_rules)
+    detector = file_utils.create_cloaked_detector(active_rules)
     results: list[work_pool.PoolResult] = []
 
     for index, (root, root_paths) in enumerate(
@@ -451,7 +477,9 @@ def extract_files(
         for entry in stranded:
             # Retried by _reconcile_history once this run finishes.
             history.record(entry["original"], entry["renamed"], kind=KIND_RELOCATION)
-        sources = file_utils.read_dir(root_paths, output_dir=chosen_output.get(root))
+        sources = file_utils.read_dir(
+            root_paths, output_dir=chosen_output.get(root), detector=detector
+        )
 
         def uncloak(
             path: str, is_source: bool, history: RenameHistory = history

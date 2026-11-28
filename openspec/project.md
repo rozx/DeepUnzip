@@ -70,7 +70,8 @@ deepunzip/
 │   ├── archive_extension_utils.py  # Archive type detection
 │   ├── file_utils.py          # File operations
 │   ├── password_util.py       # Password file handling
-│   ├── cloaked_file_detector.py  # Filename uncloaking
+│   ├── cloaked_file_detector.py  # Filename uncloaking, rule validation
+│   ├── cloak_rule_store.py    # Built-in rules and the user rules file
 │   ├── const.py               # Constants
 │   ├── regex.py               # Regex patterns
 │   ├── events.py              # Run events and the event sink
@@ -79,7 +80,7 @@ deepunzip/
 │   ├── seven_zip_progress.py  # 7-Zip progress stream parser
 │   └── utils.py               # General utilities
 └── config/              # Configuration files
-    └── cloaked_file_rules.json  # Cloaked file detection rules
+    └── cloaked_file_rules.json  # Built-in cloaked file detection rules
 ```
 
 **Design Principles**:
@@ -87,7 +88,7 @@ deepunzip/
 - **Single Responsibility**: Each module has a clear, focused purpose
 - **Error Handling**: Raise domain exceptions from `classes/ArchiveExceptions.py`
 - **Path Handling**: Prefer `pathlib.Path` over string paths
-- **Configuration-Driven**: Cloaked file rules in JSON config file
+- **Configuration-Driven**: Cloaked file rules are JSON: built-in rules in `config/`, replaced by a user rules file in the program folder when it is valid
 - **Dependency Injection**: Pass dependencies as callables (e.g. the work pool's engine, prompt, uncloaker and remover)
 
 **Key Patterns**:
@@ -301,7 +302,8 @@ One view per input root (`PasswordBooks.for_root`); another root's folder book i
 - **poetry.lock**: Locked dependency versions
 - **.flake8**: Flake8 configuration
 - **.bumpversion.cfg**: Bump2version configuration
-- **cloaked_file_rules.json**: Cloaked file detection rules (in `deepunzip/config/`)
+- **cloaked_file_rules.json**: Built-in cloaked file detection rules (in `deepunzip/config/`, read-only, bundled into a release package)
+- **cloaked_file_rules.json** (program folder): the user's rule list; replaces the built-in rules when valid, otherwise the run warns and uses the built-ins
 
 ### Entry Points
 - **CLI Entry**: `deepunzip/__main__.py` and `deepunzip/main.py`
@@ -344,7 +346,8 @@ poetry run mypy deepunzip/
 
 ### Key File Locations
 - **7-Zip Binary**: See `7z/README.md` for the native platform paths
-- **Config**: `deepunzip/config/cloaked_file_rules.json`
+- **Built-in uncloaking rules**: `deepunzip/config/cloaked_file_rules.json`
+- **User uncloaking rules**: `cloaked_file_rules.json` in the program folder, through `deepunzip/modules/cloak_rule_store.py`
 - **CLI Entry**: `deepunzip/__main__.py`
 - **Main Logic**: `deepunzip/main.py`
 - **Core Modules**: `deepunzip/modules/`

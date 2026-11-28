@@ -39,7 +39,7 @@
 
 ## 功能
 
-- 依規則還原被改壞的檔名，規則寫在 `config/cloaked_file_rules.json`，可以自行新增。如果檔案最後沒能解開，原本的檔名會被改回來。
+- 依規則還原被改壞的檔名。規則可以自己改：在程式旁邊（從原始碼執行時是專案根目錄）放一個 `cloaked_file_rules.json`，它會整個取代內建規則。如果檔案最後沒能解開，原本的檔名會被改回來。
 - 支援 `.7z.001`、`.part1.rar`、`.rar` + `.r00`、`.zip` + `.z01` 等分卷格式。分卷可以散落在不同資料夾，也可以藏在別的壓縮檔裡。
 - 依序嘗試 `passwords.txt` 裡的密碼。執行中手動輸入的密碼會用於之後的壓縮檔，確認能解開檔案後立即儲存。
 - 逐層解開巢狀的壓縮檔，直到沒有新東西可解。
@@ -161,7 +161,7 @@ deepunzip [選項] <檔案或資料夾>...
 
 ### 檔名被改成了規則沒涵蓋的樣子
 
-在 `config/cloaked_file_rules.json` 裡加一條規則，格式見 [AGENTS.md](AGENTS.md) 的「Renaming/Uncloaking rules」一節。歡迎把新規則提交回來。
+把內建規則 [`deepunzip/config/cloaked_file_rules.json`](deepunzip/config/cloaked_file_rules.json) 複製到程式旁邊（從原始碼執行時是專案根目錄），檔名仍叫 `cloaked_file_rules.json`，再在裡面加一條規則，格式見 [AGENTS.md](AGENTS.md) 的「Renaming/Uncloaking rules」一節。這個檔案會整個取代內建規則，升級程式也不會遺失；如果寫錯了，程式會提出警告並改用內建規則。檔名裡沒有 `.7z`、`.rar` 或 `.zip` 的檔案，只有內容確實是壓縮檔時才會被改名。歡迎把新規則提交回來。
 
 ### 資料夾裡出現了 `temp.deepunzip-` 開頭的資料夾
 

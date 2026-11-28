@@ -89,7 +89,8 @@ The project bundles 7-Zip 26.03 for each supported platform. Use `modules/seven_
 - Core modules:
   - `modules/archive_utils.py`, `modules/archive_extension_utils.py`
   - `modules/file_utils.py`, `modules/password_util.py`
-  - `modules/cloaked_file_detector.py` (uses `config/cloaked_file_rules.json`)
+  - `modules/cloaked_file_detector.py` (rule validation, the detector, the signature gate)
+  - `modules/cloak_rule_store.py` (built-in rules in `config/cloaked_file_rules.json`, the user rules file in the program folder, save / reset / state / test a file)
 - Domain classes under `classes/`: archive types, groups, password book.
 - Icons for packaging: `icons/`.
 - Tests in `tests/` cover archives, cloaked file detection, file utilities.
@@ -142,7 +143,7 @@ This repo uses **OpenSpec**. Active specs live in `openspec/specs/`, proposed ch
 - Error handling: raise domain exceptions under `classes/ArchiveExceptions.py` when appropriate.
 - Paths: prefer using `pathlib` and utilities in `modules/file_utils.py`.
 - Archive ops: centralize in `archive_utils.py` and `archive_extension_utils.py`.
-- Config-driven behavior (e.g., cloaked rules) should read from `config/`.
+- Config-driven behavior ships its defaults in `config/` (the built-in cloaked rules). A file the user owns and edits lives in the program folder, never in `config/`: a release package unpacks `config/` to a temporary folder on every start.
 
 ## Passwords handling
 - Two scopes, both files named `passwords.txt`:
@@ -171,7 +172,7 @@ This repo uses **OpenSpec**. Active specs live in `openspec/specs/`, proposed ch
 
 ## Single-file multipart inputs
 - `file_utils.read_dir` includes matching sibling volumes when a file is selected, using the same directory, exact archive name, and split convention. It must not pull in unrelated archives, subdirectories, or another split convention with the same base name.
-- Discovery previews the configured uncloaking rules without renaming files. The work pool's intake still owns all renames and recovery history. If sibling scanning raises `OSError`, retain explicitly selected inputs.
+- Discovery previews the active uncloaking rules without renaming files: `extract_files` hands `read_dir` the detector it renames with (`read_dir(paths, detector=...)`), so the preview and the renames use the same rules and the user rules file is read once per call. The work pool's intake still owns all renames and recovery history. If sibling scanning raises `OSError`, retain explicitly selected inputs.
 - The work pool deletes all discovered parts after the set extracts successfully, and retains them all on extraction or password failure.
 - Regression coverage: `tests/test_multipart_file_input.py`; real source/frozen coverage: `scripts/smoke_test.py`.
 
@@ -198,7 +199,13 @@ This repo uses **OpenSpec**. Active specs live in `openspec/specs/`, proposed ch
 ## Renaming/Uncloaking rules
 The tool normalizes “cloaked” filenames before classifying and grouping them. The work pool's intake uncloaks every new item, both scanned sources and files extracted at any depth. Only renames of sources are recorded in rename history.
 
-- Engine: `CloakedFileDetector` using rules from `deepunzip/config/cloaked_file_rules.json`.
+- Engine: `CloakedFileDetector`, built by `cloak_rule_store` from the active rule set.
+- Active rule set: the user rules file when it exists and is valid, otherwise the built-in rules.
+  - Built-in rules: `deepunzip/config/cloaked_file_rules.json`. Read-only, bundled into a release package (the build fails when the file is missing), and must pass the same validation as a user file (a test enforces it).
+  - User rules file: `cloaked_file_rules.json` in the program folder (see "Passwords handling" for where that is). It is the complete rule list and replaces the built-ins; nothing is merged. `{"rules": []}` is valid and means no rule.
+  - A user file that cannot be read or is not valid is never changed: the run uses the built-in rules and `extract_files` reports one warning per call that names the file and the first problem.
+  - A file saved by the program records the fingerprint of the built-in rules it was saved with (`based_on_builtin`). When the built-ins differ later, `extract_files` says so once per call as a notice and still uses the user rules. A file written by hand records nothing and is not called outdated.
+  - The name `cloaked_file_rules.json` (and its `.tmp`, left by an interrupted save) is never scanned as input.
 - Goal: Convert disguised names (with trailing junk/suffixes) into proper archive names, including multipart suffixes.
 
 Safety guards (never rename these):
@@ -213,7 +220,9 @@ Safety guards (never rename these):
   - `.tar.gz.001`, `.tar.bz2.001`, `.tar.xz.001`
   - `.part1.rar`, `.part2.rar`
 - Files that already end with a proper single archive extension are left as-is, e.g.:
-  - `.7z`, `.rar`, `.zip`, `.tar`, `.tgz`, `.tbz2`, `.txz`, `.gz`, `.bz2`, `.xz`, `.arj`, `.cab`, `.lzh`, `.lha`, `.ace`, `.iso`, `.img`, `.bin`.
+  - `.7z`, `.rar`, `.zip`, `.zipx`, `.tar`, `.tgz`, `.tbz2`, `.txz`, `.gz`, `.bz2`, `.xz`, `.arj`, `.cab`, `.lzh`, `.lha`, `.ace`, `.iso`, `.img`, `.bin`.
+- No rule result may end in `.auto` (a rule of type `auto` that found no archive type) or leave the file's folder; the detector refuses such a result and tries the next rule.
+- These guards, the signature gate and the name repair (see the resolution flow) are code, not rules: no rule list can turn them off.
 
 Rule schema (JSON):
 - `name`: identifier for the rule.
@@ -224,15 +233,26 @@ Rule schema (JSON):
 - `filename_pattern` / `ext_pattern`: regexes; capture groups feed the new name.
 - `priority`: larger values run first.
 - `type`: archive type hint (`7z`, `rar`, `zip`, `auto`, etc.).
-- `enabled`: toggle rule on/off.
+- `enabled`: toggle rule on/off (optional, default `true`).
+
+A rule list is valid as a whole or not at all (`cloaked_file_detector.validate_rules`):
+- `name`: non-empty string, unique in the list.
+- `priority`: an integer (a boolean is not an integer). Rules of equal priority apply in file order.
+- `matching_type`: `both`, `filename` or `ext`.
+- `type`: ASCII letters and digits only (it becomes part of the new file name).
+- `filename_pattern` and `ext_pattern`: both keys are required and must compile. `filename_pattern` must be non-empty and have at least one capturing group for `both` and `filename`; `ext_pattern` must be non-empty for `ext` and may be empty for `both`.
+- `enabled`, when present: a boolean.
+- The file is UTF-8, with or without a byte order mark, and holds a JSON object with a `rules` list. Keys the program does not know, in a rule or at the top level, are allowed and survive a save.
 
 Resolution flow:
 1) Skip if filename is already proper (see “Safety guards”).
 2) Iterate rules by `priority` (desc). If a rule matches, build the new filename:
    - Multipart part numbers are normalized to 3 digits (e.g., `1` -> `001`).
    - If `type` is `auto`, we try to detect via `archive_extension_utils.detect_archive_extension`.
-3) Signature gate (`_verify_with_signature`): if the filename carries an explicit archive token — `.7z` / `.rar` / `.zip` (matched by `ARCHIVE_TOKEN_RE`) — the rename is trusted, because continuation parts (e.g. `name.7z.002删除`) legitimately carry no magic-byte signature. If there is NO such token, the type was only *guessed* from a trailing number, so a real archive signature (`archive_extension_utils.detect_archive_extension`) is required before renaming — this stops ordinary files from being turned into fake parts.
+   - A result that ends in `.auto` or is not a plain file name is refused, and the next rule is tried.
+3) Signature gate (`_verify_with_signature`): if the filename carries an explicit archive token — `.7z` / `.rar` / `.zip` (matched by `ARCHIVE_TOKEN_RE`) — the rename is trusted, because continuation parts (e.g. `name.7z.002删除`) legitimately carry no magic-byte signature. If there is NO such token, the type was only *guessed*, so the file's CONTENT must carry an archive signature (`archive_extension_utils.detect_archive_signature`) before renaming. The file name is not evidence: `photo.isolated.jpg` contains `iso` and `backup.tar_old` contains `tar`, and neither is renamed, whatever the rules say.
 4) Apply rename only if the new filename differs and passes the signature gate.
+5) Name repair: when no rule decided, a name with stray characters inside its archive extension or part number (`12.7z.0删02`, `1.part2.r删ar`) is rebuilt by `archive_extension_utils.uncloak_archive_filename` and accepted when the result is a multipart volume name. It runs with any rule list, including an empty one.
 
 Examples (intended outcomes):
 - `11111.7z删除` -> `11111.7z`
@@ -241,12 +261,14 @@ Examples (intended outcomes):
 - `file.rar.r00删除` -> `file.rar.r00`
 
 Where to change rules:
-- Edit `deepunzip/config/cloaked_file_rules.json`.
+- A user: copy the built-in file to `cloaked_file_rules.json` in the program folder and edit the copy (the README FAQ says how).
+- The project's defaults: edit `deepunzip/config/cloaked_file_rules.json`. A changed built-in set changes its fingerprint, so users with a saved rules file are told once per run.
+- Code (and the planned rule editor) goes through `modules/cloak_rule_store.py`: `load_active()`, `validate()`, `save()`, `reset()`, `state()`, `preview_file()`. These return problems and errors as values and never emit a notice, so they can run while an extraction does; only `main.extract_files` reports. `save()` validates first and replaces the file in one step; `reset()` removes the user file (recycle bin or permanently) and tells a failed removal from "there was no file"; `preview_file()` says what a rule list would do with a real file (renamed by a named rule, renamed by the name repair, or not renamed) and changes nothing.
 - Use `priority` to order more specific rules above generic ones.
 - Set `enabled: false` to disable a rule without removing it.
 
 Testing:
-- See `tests/test_cloaked_file_detector.py` for unit tests covering rule matching and safety guards.
+- See `tests/test_cloaked_file_detector.py` for unit tests covering rule matching, rule validation and safety guards, and `tests/test_cloak_rule_store.py` for the user rules file. The autouse `program_dir` fixture keeps tests away from a real user rules file.
 - Run tests with `poetry run pytest -q`.
 
 ## Rename history (revert-on-failure)
@@ -325,7 +347,8 @@ The tool treats every file as a potential archive by default. During nested extr
 
 ## Common Local Paths
 - 7-Zip: `./7z/windows-x64/7z.exe` + `7z.dll` (Windows), `./7z/macos/7zz`, `./7z/linux-x64/7zzs`, or `./7z/linux-arm64/7zzs`; each platform directory also contains its `License.txt`.
-- Config: `deepunzip/config/cloaked_file_rules.json`
+- Built-in uncloaking rules: `deepunzip/config/cloaked_file_rules.json`
+- User uncloaking rules: `cloaked_file_rules.json` in the program folder (the repository root in a source run; ignored by git)
 - CLI Entrypoint: `deepunzip/__main__.py`
 
 ## PR Template (suggested)

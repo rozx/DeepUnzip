@@ -39,7 +39,7 @@ Doing this by hand means opening archives one by one, trying passwords, moving v
 
 ## Features
 
-- Restores mangled file names using rules in `config/cloaked_file_rules.json`, which you can extend. If a file ends up not extracting, its original name is put back.
+- Restores mangled file names using rules you can change: a `cloaked_file_rules.json` next to the program (the project root when running from source) replaces the built-in rules. If a file ends up not extracting, its original name is put back.
 - Handles `.7z.001`, `.part1.rar`, `.rar` + `.r00`, `.zip` + `.z01` and other multipart formats. Volumes may be spread over different folders or hidden inside other archives.
 - Tries the passwords in `passwords.txt` in order. A password you type during a run is used for the archives that follow and saved as soon as it opens a file.
 - Opens nested archives level by level until there is nothing new to extract.
@@ -161,7 +161,7 @@ The program is not notarized. Run `xattr -d com.apple.quarantine ./deepunzip` in
 
 ### File names are mangled in a way the rules don't cover
 
-Add a rule to `config/cloaked_file_rules.json`; the format is described in the "Renaming/Uncloaking rules" section of [AGENTS.md](AGENTS.md). New rules are welcome as contributions.
+Copy the built-in rules, [`deepunzip/config/cloaked_file_rules.json`](deepunzip/config/cloaked_file_rules.json), next to the program (the project root when running from source), keep the name `cloaked_file_rules.json`, and add a rule to the copy; the format is described in the "Renaming/Uncloaking rules" section of [AGENTS.md](AGENTS.md). That file replaces the built-in rules as a whole and survives an upgrade; if it has a mistake, DeepUnzip warns and uses the built-in rules. A file without `.7z`, `.rar` or `.zip` in its name is renamed only when its content really is an archive. New rules are welcome as contributions.
 
 ### A folder starting with `temp.deepunzip-` showed up
 

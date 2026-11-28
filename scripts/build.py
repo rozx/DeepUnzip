@@ -17,6 +17,10 @@ from deepunzip.modules.seven_zip_runtime import (
 )
 
 
+class BuiltInRulesNotFoundError(FileNotFoundError):
+    """`deepunzip/config/cloaked_file_rules.json` is missing."""
+
+
 def generate_spec_content(project_root: Path, scripts_dir: Path) -> str:
     """Generate the PyInstaller spec file content dynamically."""
 
@@ -38,11 +42,16 @@ def generate_spec_content(project_root: Path, scripts_dir: Path) -> str:
         raise SevenZipNotFoundError(f"7-Zip license not found at: {license_file}")
     data_files.append(f"    ({str(license_file)!r}, {destination!r}),")
 
-    # Add config files
+    # The built-in uncloaking rules. A package without them would restore no
+    # disguised name, so a missing file fails the build. The user's own rules
+    # file (in the program folder) is never bundled.
     config_dir = project_root / "deepunzip" / "config"
     cloaked_rules_file = config_dir / "cloaked_file_rules.json"
-    if cloaked_rules_file.exists():
-        data_files.append(f'    (r"{cloaked_rules_file}", "deepunzip/config"),')
+    if not cloaked_rules_file.is_file():
+        raise BuiltInRulesNotFoundError(
+            f"Built-in uncloaking rules not found at: {cloaked_rules_file}"
+        )
+    data_files.append(f'    (r"{cloaked_rules_file}", "deepunzip/config"),')
 
     data_files_str = "\n".join(data_files)
 
@@ -139,7 +148,7 @@ def main() -> int:
     # Validate native assets before removing any previous build output.
     try:
         spec_content = generate_spec_content(project_root, scripts_dir)
-    except SevenZipNotFoundError as exc:
+    except (SevenZipNotFoundError, BuiltInRulesNotFoundError) as exc:
         print(f"❌ Error: {exc}")
         return 1
 

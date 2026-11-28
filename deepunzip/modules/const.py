@@ -17,6 +17,10 @@ IGNORED_FILES = {
     "passwords.txt.bak",
     # Left behind only when a save is interrupted before it replaces the book.
     "passwords.txt.tmp",
+    # The user's uncloaking rules, when the program folder is an input root.
+    "cloaked_file_rules.json",
+    # Left behind only when saving the rules is interrupted.
+    "cloaked_file_rules.json.tmp",
     HISTORY_FILENAME,
 }
 

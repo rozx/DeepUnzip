@@ -1,3 +1,4 @@
+import json
 import pytest
 import os
 from pathlib import Path
@@ -5,6 +6,7 @@ from typer.testing import CliRunner
 
 import deepunzip.main as main
 
+from deepunzip.modules.cloaked_file_detector import CloakedFileDetector
 from deepunzip.modules.file_utils import read_dir
 
 
@@ -32,6 +34,52 @@ def test_file_input_discovers_cloaked_siblings_without_renaming(tmp_path, primar
         str(tmp_path / name) for name in names
     }
     assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == before
+
+
+def test_file_input_previews_with_the_detector_it_is_given(tmp_path):
+    """`read_dir` asks the detector it is handed, so a file passed as input
+    finds siblings whose disguise only that detector's rules restore."""
+    rule = {
+        "name": "p_of_n",
+        "filename_pattern": r"^(.+)\.7z\.p(\d)of\d$",
+        "ext_pattern": "",
+        "priority": 100,
+        "matching_type": "filename",
+        "type": "7z",
+    }
+    names = ["show.7z.p1of2", "show.7z.p2of2"]
+    for name in names + ["other.7z.p2of2", "notes.txt"]:
+        (tmp_path / name).write_bytes(b"fixture")
+    selected = str(tmp_path / names[0])
+    before = sorted(p.name for p in tmp_path.iterdir())
+
+    with_rule = read_dir([selected], detector=CloakedFileDetector.from_rules([rule]))
+
+    assert set(with_rule) == {str(tmp_path / name) for name in names}
+    # The built-in rules, used when no detector is given, do not cover it.
+    assert read_dir([selected]) == [selected]
+    assert sorted(p.name for p in tmp_path.iterdir()) == before
+
+
+def test_file_input_without_a_detector_uses_the_active_rules(program_dir, tmp_path):
+    rule = {
+        "name": "p_of_n",
+        "filename_pattern": r"^(.+)\.7z\.p(\d)of\d$",
+        "ext_pattern": "",
+        "priority": 100,
+        "matching_type": "filename",
+        "type": "7z",
+    }
+    (program_dir / "cloaked_file_rules.json").write_text(
+        json.dumps({"rules": [rule]}), encoding="utf-8"
+    )
+    names = ["show.7z.p1of2", "show.7z.p2of2"]
+    for name in names:
+        (tmp_path / name).write_bytes(b"fixture")
+
+    found = read_dir([str(tmp_path / names[0])])
+
+    assert set(found) == {str(tmp_path / name) for name in names}
 
 
 @pytest.mark.parametrize("error", [PermissionError, FileNotFoundError])

@@ -11,6 +11,7 @@ from deepunzip.modules.const import (
 )
 from deepunzip.classes.ArchiveGroup import ArchiveGroup
 from deepunzip.modules.utils import get_string_similarity
+from deepunzip.modules import cloak_rule_store
 from deepunzip.modules.cloaked_file_detector import CloakedFileDetector
 from deepunzip.modules.regex import multipart_regex
 from deepunzip.modules.i18n import t
@@ -176,15 +177,24 @@ class _SameFolder:
             return False
 
 
-def read_dir(file_paths: list[str], *, output_dir: str | None = None) -> list[str]:
+def read_dir(
+    file_paths: list[str],
+    *,
+    output_dir: str | None = None,
+    detector: CloakedFileDetector | None = None,
+) -> list[str]:
     """Read directory contents 读取目录内容
 
     `output_dir`, the output folder chosen for the input root, is skipped by
     path wherever it is met, also when it is the folder being walked.
+
+    `detector` previews disguised names, to find the sibling volumes of a file
+    passed as input. A run passes the detector it renames with, so the preview
+    and the renames use the same rules; without one the active rules are loaded
+    when a preview is first needed.
     """
     result = []
     is_output_dir = _SameFolder(output_dir)
-    detector: CloakedFileDetector | None = None
 
     def multipart_key(path: str) -> tuple[str, str] | None:
         nonlocal detector
@@ -192,12 +202,7 @@ def read_dir(file_paths: list[str], *, output_dir: str | None = None) -> list[st
         if key is not None:
             return key
         if detector is None:
-            rules = os.path.join(
-                os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                "config",
-                "cloaked_file_rules.json",
-            )
-            detector = CloakedFileDetector(rules)
+            detector = create_cloaked_detector()
         # Preview only. Step 4 owns actual renames and their recovery history.
         normalized = detector.detect_cloaked_file(path)
         return (
@@ -283,7 +288,8 @@ def safe_remove(
 
     Args:
         file_path (str): Path to the file or folder to remove
-        use_recycle_bin (bool): If True, move to recycle bin; if False, permanently delete
+        use_recycle_bin (bool): If True, move to recycle bin; if False,
+            permanently delete
         error_callback: Optional callback function to handle errors
 
     Returns:
@@ -313,7 +319,8 @@ def _should_group_files(
 ) -> bool:
     """
     Improved logic to determine if two files should be grouped together.
-    This addresses the issue of unrelated files being grouped due to high similarity scores.
+    This addresses the issue of unrelated files being grouped due to high
+    similarity scores.
     改进的逻辑来确定两个文件是否应该分组在一起。
     这解决了不相关文件因高相似度分数而被分组的问题。
     """
@@ -329,7 +336,8 @@ def _should_group_files(
         return True
 
     # Second check: Exact base name match (for files like 1.rar, 1.r00, 1.r01)
-    # But only if they're in the same directory (to avoid grouping identical files from different folders)
+    # But only if they're in the same directory (to avoid grouping identical
+    # files from different folders)
     if base1 == base2 and ext1 == ext2:
         # Check if they're in the same directory
         dir1 = os.path.dirname(file_path1)
@@ -429,55 +437,17 @@ def create_groups_by_name(file_paths: list[str]) -> list[ArchiveGroup]:
     return groups
 
 
-def uncloak_file_extension_for_groups(
-    groups: list[ArchiveGroup],
-    rules_file_path: str = None,
-    warning_callback=None,
-    history=None,
-) -> None:
+def create_cloaked_detector(
+    active: cloak_rule_store.ActiveRules | None = None,
+) -> CloakedFileDetector:
+    """A detector for the active uncloaking rules: the user rules file when it
+    is valid, otherwise the built-in rules (see `cloak_rule_store`).
+
+    A caller that has loaded the active rules passes them, so the user file is
+    read once. Nothing is reported here; `main.extract_files` reports a user
+    file that is not used.
     """
-    Uncloak file extensions for groups using rule-based detection.
-    使用基于规则的检测为组揭示文件扩展名。
-
-    Args:
-        groups: List of ArchiveGroup objects to process
-        rules_file_path: Path to JSON rules file (optional, uses default if not provided)
-        warning_callback: Optional callback function to handle warnings
-    """
-    # Use default rules file if not provided
-    if rules_file_path is None:
-        current_dir = os.path.dirname(os.path.abspath(__file__))
-        config_dir = os.path.join(os.path.dirname(current_dir), "config")
-        rules_file_path = os.path.join(config_dir, "cloaked_file_rules.json")
-
-    # Initialize the detector
-    detector = CloakedFileDetector(rules_file_path)
-
-    for group in groups:
-        for i, file in enumerate(group.files):
-            original_file = file
-            new_path = detector.uncloak_file(file, history=history)
-
-            if new_path != original_file:
-                if os.path.exists(new_path):
-                    group.files[i] = new_path
-                    if group.mainArchiveFile == original_file:
-                        group.mainArchiveFile = new_path
-                else:
-                    warning_msg = t(
-                        "file.group_rename_missing", old=original_file, new=new_path
-                    )
-                    if warning_callback:
-                        warning_callback(warning_msg)
-
-
-def create_cloaked_detector(rules_file_path: str | None = None) -> CloakedFileDetector:
-    """Create a cloaked-file detector with the default (or given) rules file."""
-    if rules_file_path is None:
-        current_dir = os.path.dirname(os.path.abspath(__file__))
-        config_dir = os.path.join(os.path.dirname(current_dir), "config")
-        rules_file_path = os.path.join(config_dir, "cloaked_file_rules.json")
-    return CloakedFileDetector(rules_file_path)
+    return cloak_rule_store.create_detector(active)
 
 
 def move_files_preserving_structure(

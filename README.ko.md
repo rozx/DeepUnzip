@@ -39,7 +39,7 @@ DeepUnzip은 중첩되고, 암호가 걸리고, 분할되고, 이름이 위장�
 
 ## 기능
 
-- `config/cloaked_file_rules.json`의 규칙에 따라 망가진 파일 이름을 되돌립니다. 규칙은 직접 추가할 수 있습니다. 끝내 풀지 못한 파일은 원래 이름으로 되돌립니다.
+- 규칙에 따라 망가진 파일 이름을 되돌립니다. 규칙은 직접 바꿀 수 있습니다. 프로그램과 같은 위치(소스에서 실행할 때는 프로젝트 루트)에 `cloaked_file_rules.json`을 두면 기본 규칙 전체를 대신합니다. 끝내 풀지 못한 파일은 원래 이름으로 되돌립니다.
 - `.7z.001`, `.part1.rar`, `.rar` + `.r00`, `.zip` + `.z01` 등의 분할 형식을 지원합니다. 볼륨이 여러 폴더에 흩어져 있거나 다른 압축 파일 안에 들어 있어도 됩니다.
 - `passwords.txt`의 비밀번호를 순서대로 시도합니다. 실행 중에 입력한 비밀번호는 이후 압축 파일에도 쓰고, 파일을 여는 데 성공하면 바로 저장합니다.
 - 더 풀 것이 없을 때까지 중첩된 압축 파일을 한 단계씩 엽니다.
@@ -161,7 +161,7 @@ deepunzip [옵션] <파일 또는 폴더>...
 
 ### 규칙에 없는 방식으로 파일 이름이 망가져 있습니다
 
-`config/cloaked_file_rules.json`에 규칙을 추가하세요. 형식은 [AGENTS.md](AGENTS.md)의 "Renaming/Uncloaking rules" 절에 있습니다. 새 규칙 기여도 환영합니다.
+기본 규칙 [`deepunzip/config/cloaked_file_rules.json`](deepunzip/config/cloaked_file_rules.json)을 프로그램과 같은 위치(소스에서 실행할 때는 프로젝트 루트)에 `cloaked_file_rules.json`이라는 이름 그대로 복사하고 거기에 규칙을 추가하세요. 형식은 [AGENTS.md](AGENTS.md)의 "Renaming/Uncloaking rules" 절에 있습니다. 이 파일은 기본 규칙 전체를 대신하며 프로그램을 업그레이드해도 남습니다. 내용에 오류가 있으면 경고를 표시하고 기본 규칙을 사용합니다. 이름에 `.7z`, `.rar`, `.zip`이 없는 파일은 내용이 실제로 압축 파일일 때만 이름을 바꿉니다. 새 규칙 기여도 환영합니다.
 
 ### `temp.deepunzip-`로 시작하는 폴더가 생겼습니다
 

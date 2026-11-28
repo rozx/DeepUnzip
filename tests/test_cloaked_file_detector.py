@@ -10,6 +10,8 @@ from unittest.mock import patch, mock_open
 from deepunzip.modules.cloaked_file_detector import (
     CloakedFileDetector,
     CloakedFileRule,
+    validate_rule_document,
+    validate_rules,
 )
 
 
@@ -212,7 +214,7 @@ class TestCloakedFileDetector:
     def test_chinese_suffix_digits_in_ext(
         self, mock_verify, mock_exists, detector_with_real_config
     ):
-        """Filenames like 'missedyou.7z.001删除' should normalize to 'missedyou.7z.001'."""
+        """'missedyou.7z.001删除' should normalize to 'missedyou.7z.001'."""
         mock_exists.return_value = True
         mock_verify.return_value = True
         result = detector_with_real_config.detect_cloaked_file(
@@ -226,7 +228,7 @@ class TestCloakedFileDetector:
     def test_chinese_suffix_other_parts(
         self, mock_verify, mock_exists, detector_with_real_config
     ):
-        """Filenames like 'missedyou.7z.002删除' should normalize to 'missedyou.7z.002'."""
+        """'missedyou.7z.002删除' should normalize to 'missedyou.7z.002'."""
         mock_exists.return_value = True
         mock_verify.return_value = True
         result = detector_with_real_config.detect_cloaked_file(
@@ -405,34 +407,8 @@ class TestCloakedFileDetector:
         finally:
             os.unlink(temp_path)
 
-    @patch("deepunzip.modules.cloaked_file_detector.detect_archive_extension")
-    def test_verify_with_signature_valid(self, mock_detect, detector):
-        """Test signature verification with valid archive."""
-        mock_detect.return_value = "7z"
-        result = detector._verify_with_signature("test.file", "7z")
-        assert result is True
-
-    @patch("deepunzip.modules.cloaked_file_detector.detect_archive_extension")
-    def test_verify_with_signature_no_detection(self, mock_detect, detector):
-        """No archive token in the name and no signature -> reject the guess.
-
-        'test.file' carries no .7z/.rar/.zip token, so the archive type would be
-        a pure guess. Without a real signature it must be rejected, otherwise
-        ordinary files get renamed into bogus multipart parts (e.g. data loss
-        bug where '2382' became '2.7z.382').
-        """
-        mock_detect.return_value = None
-        result = detector._verify_with_signature("test.file", "7z")
-        assert result is False
-
-    @patch("deepunzip.modules.cloaked_file_detector.detect_archive_extension")
-    @patch("deepunzip.modules.cloaked_file_detector.notice")
-    def test_verify_with_signature_exception(self, mock_warning, mock_detect, detector):
-        """On verification error, be conservative and do not rename."""
-        mock_detect.side_effect = Exception("Test error")
-        result = detector._verify_with_signature("test.file", "7z")
-        assert result is False  # Conservative: skip rename when verification fails
-        mock_warning.assert_called_once()
+    # The signature gate reads the file's content: see
+    # TestContentOnlySignatureGate below.
 
     @patch("os.path.exists")
     def test_detect_cloaked_file_not_exists(self, mock_exists, detector):
@@ -909,3 +885,446 @@ class TestCloakedFileDetectorEdgeCases:
             result = minimal_detector.detect_cloaked_file(f"/test/{filename}")
             # Should handle Unicode gracefully
             assert result is None or isinstance(result, str)
+
+
+# ---------------------------------------------------------------------------
+# Rule lists: what is valid, and a detector built from a list
+# ---------------------------------------------------------------------------
+
+BUILT_IN_RULES_FILE = os.path.join(
+    os.path.dirname(os.path.dirname(__file__)),
+    "deepunzip",
+    "config",
+    "cloaked_file_rules.json",
+)
+SEVEN_ZIP_CONTENT = b"7z\xbc\xaf\x27\x1c" + b"\x00" * 32
+JPEG_CONTENT = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+
+
+def _rule(**changes):
+    rule = {
+        "name": "sample",
+        "filename_pattern": r"^(.+)\.7z.+$",
+        "ext_pattern": r"^(\d{3})$",
+        "priority": 100,
+        "matching_type": "both",
+        "type": "7z",
+        "enabled": True,
+    }
+    rule.update(changes)
+    return rule
+
+
+def _without(key):
+    rule = _rule()
+    del rule[key]
+    return rule
+
+
+# A rule that matches every file name, in each of the three matching types.
+CATCH_ALL = {
+    "filename": _rule(
+        name="catch_all", matching_type="filename", filename_pattern="^(.+)$"
+    ),
+    "both": _rule(
+        name="catch_all",
+        matching_type="both",
+        filename_pattern="^(.+)$",
+        ext_pattern="^(.*)$",
+    ),
+    "ext": _rule(name="catch_all", matching_type="ext", ext_pattern="^(.*)$"),
+}
+
+
+def _built_in_document():
+    with open(BUILT_IN_RULES_FILE, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+class TestRuleValidation:
+    def test_built_in_rules_are_valid(self):
+        assert validate_rule_document(_built_in_document()) == []
+
+    def test_built_in_rule_with_an_empty_ext_pattern_is_valid(self):
+        rules = _built_in_document()["rules"]
+        extensionless = [
+            rule
+            for rule in rules
+            if rule["matching_type"] == "both" and rule["ext_pattern"] == ""
+        ]
+        assert extensionless and validate_rules(extensionless) == []
+
+    def test_empty_list_is_valid(self):
+        assert validate_rules([]) == []
+        assert validate_rule_document({"rules": []}) == []
+
+    def test_unknown_keys_are_allowed(self):
+        assert validate_rules([_rule(note="mine")]) == []
+        assert validate_rule_document({"rules": [_rule()], "comment": "x"}) == []
+
+    def test_enabled_is_optional(self):
+        assert validate_rules([_without("enabled")]) == []
+
+    @pytest.mark.parametrize("document", [[], "rules", None, {}, {"rules": {}}])
+    def test_document_without_a_rules_list(self, document):
+        (problem,) = validate_rule_document(document)
+        assert problem.code == "no_rules_list"
+
+    @pytest.mark.parametrize(
+        "rule, code, field",
+        [
+            ("not an object", "not_an_object", None),
+            (_without("name"), "name", "name"),
+            (_rule(name=""), "name", "name"),
+            (_rule(name=7), "name", "name"),
+            (_without("priority"), "priority", "priority"),
+            (_rule(priority=True), "priority", "priority"),
+            (_rule(priority=1.5), "priority", "priority"),
+            (_rule(priority="100"), "priority", "priority"),
+            (_rule(matching_type="name"), "matching_type", "matching_type"),
+            (_without("matching_type"), "matching_type", "matching_type"),
+            (_rule(type="7z/../x"), "type", "type"),
+            (_rule(type=""), "type", "type"),
+            (_rule(type="7z.001"), "type", "type"),
+            (_rule(type="７ｚ"), "type", "type"),
+            (_without("type"), "type", "type"),
+            (_without("filename_pattern"), "pattern_missing", "filename_pattern"),
+            (_without("ext_pattern"), "pattern_missing", "ext_pattern"),
+            (_rule(ext_pattern=None), "pattern_missing", "ext_pattern"),
+            (_rule(filename_pattern="^(.+"), "pattern_invalid", "filename_pattern"),
+            (_rule(ext_pattern="[0-9"), "pattern_invalid", "ext_pattern"),
+            (_rule(filename_pattern=""), "pattern_empty", "filename_pattern"),
+            (
+                _rule(matching_type="filename", filename_pattern=""),
+                "pattern_empty",
+                "filename_pattern",
+            ),
+            (_rule(filename_pattern=r"^.+\.7z.+$"), "no_group", "filename_pattern"),
+            (
+                _rule(matching_type="filename", filename_pattern="^.+$"),
+                "no_group",
+                "filename_pattern",
+            ),
+            (
+                _rule(matching_type="ext", ext_pattern=""),
+                "pattern_empty",
+                "ext_pattern",
+            ),
+            (_rule(enabled="yes"), "enabled", "enabled"),
+            (_rule(enabled=1), "enabled", "enabled"),
+        ],
+    )
+    def test_invalid_rule(self, rule, code, field):
+        problems = validate_rules([_rule(name="fine"), rule])
+        assert [(p.code, p.field, p.index) for p in problems] == [(code, field, 1)]
+
+    def test_empty_patterns_are_allowed_where_they_are_not_used(self):
+        rules = [
+            _rule(name="a", matching_type="both", ext_pattern=""),
+            _rule(name="b", matching_type="filename", ext_pattern=""),
+            _rule(name="c", matching_type="ext", filename_pattern=""),
+        ]
+        assert validate_rules(rules) == []
+
+    def test_duplicate_name_is_reported_on_the_second_rule(self):
+        (problem,) = validate_rules([_rule(), _rule(priority=1)])
+        assert (problem.code, problem.rule, problem.index) == (
+            "duplicate_name",
+            "sample",
+            1,
+        )
+        assert "sample" in problem.message()
+
+    def test_missing_group_problem_names_the_rule(self):
+        rule = _rule(name="mine", matching_type="filename", filename_pattern="^.+$")
+        (problem,) = validate_rules([rule])
+        assert problem.rule == "mine"
+        assert "mine" in problem.message() and "group" in problem.message()
+
+    def test_broken_pattern_problem_names_the_rule_and_the_error(self):
+        (problem,) = validate_rules([_rule(name="mine", filename_pattern="^(.+")])
+        assert problem.rule == "mine" and problem.detail
+        assert "mine" in problem.message() and problem.detail in problem.message()
+
+    def test_a_rule_without_a_name_is_named_by_its_position(self):
+        (problem,) = validate_rules([_rule(name="a"), _without("name")])
+        assert problem.rule is None
+        assert "#2" in problem.message()
+
+    def test_every_problem_of_a_list_is_returned(self):
+        problems = validate_rules([_rule(priority="x", enabled=0)])
+        assert [p.code for p in problems] == ["priority", "enabled"]
+
+    def test_problem_messages_are_translated(self):
+        from deepunzip.modules import i18n
+
+        (problem,) = validate_rules([_rule(priority=True)])
+        english = problem.message()
+        i18n.set_language("zh")
+        assert problem.message() != english
+
+
+class TestDetectorFromRules:
+    def test_rules_apply_by_priority_then_file_order(self):
+        rules = [
+            _rule(name="low", priority=1),
+            _rule(name="first", priority=5),
+            _rule(name="second", priority=5),
+        ]
+        detector = CloakedFileDetector.from_rules(rules)
+        assert [rule.name for rule in detector.rules] == ["first", "second", "low"]
+
+    def test_enabled_defaults_to_true_and_a_disabled_rule_is_not_applied(
+        self, tmp_path
+    ):
+        path = tmp_path / "movie.7z删.001"
+        path.write_bytes(b"data")
+        enabled = CloakedFileDetector.from_rules([_without("enabled")])
+        disabled = CloakedFileDetector.from_rules([_rule(enabled=False)])
+        assert enabled.explain(str(path)).rule == "sample"
+        # The name repair still restores the name; the disabled rule does not.
+        assert disabled.explain(str(path)).rule is None
+
+    def test_an_invalid_list_is_refused(self):
+        with pytest.raises(ValueError, match="sample"):
+            CloakedFileDetector.from_rules([_rule(filename_pattern="^(.+")])
+
+    def test_the_name_repair_works_without_any_rule(self, tmp_path):
+        path = tmp_path / "12.7z.0删02"
+        path.write_bytes(b"\x00" * 16)
+        detector = CloakedFileDetector.from_rules([])
+        assert os.path.basename(detector.detect_cloaked_file(str(path))) == (
+            "12.7z.002"
+        )
+
+    def test_a_list_given_to_the_detector_is_not_changed(self):
+        rules = [_rule(note="mine")]
+        CloakedFileDetector.from_rules(rules)
+        assert rules == [_rule(note="mine")]
+
+
+class TestExplain:
+    """`explain` says which rule decided, and never reports anything."""
+
+    @pytest.fixture
+    def detector(self):
+        return CloakedFileDetector.from_rules(_built_in_document()["rules"])
+
+    def test_renamed_by_a_named_rule(self, detector, tmp_path):
+        path = tmp_path / "Concert.7z.001删除"
+        path.write_bytes(b"volume")
+        decision = detector.explain(str(path))
+        assert os.path.basename(decision.new_path) == "Concert.7z.001"
+        assert decision.rule == "cloaked_multipart_ext_digits_with_suffix"
+        assert not decision.repaired
+        assert path.exists()
+
+    def test_renamed_by_the_name_repair(self, detector, tmp_path):
+        path = tmp_path / "12.7z.0删02"
+        path.write_bytes(b"volume")
+        decision = detector.explain(str(path))
+        assert os.path.basename(decision.new_path) == "12.7z.002"
+        assert decision.rule is None and decision.repaired
+
+    def test_not_renamed(self, detector, tmp_path):
+        path = tmp_path / "holiday.mp4"
+        path.write_bytes(b"\x00\x00\x00\x18ftypmp42")
+        decision = detector.explain(str(path))
+        assert decision.new_path is None
+        assert decision.rule is None and not decision.repaired
+
+    def test_explain_reports_nothing_when_the_content_cannot_be_checked(
+        self, detector, tmp_path
+    ):
+        path = tmp_path / "secret001"
+        path.write_bytes(SEVEN_ZIP_CONTENT)
+        with patch(
+            "deepunzip.modules.cloaked_file_detector.detect_archive_signature",
+            side_effect=RuntimeError("unreadable"),
+        ), patch("deepunzip.modules.cloaked_file_detector.notice") as mock_notice:
+            assert detector.explain(str(path)).new_path is None
+            mock_notice.assert_not_called()
+            assert detector.detect_cloaked_file(str(path)) is None
+            mock_notice.assert_called()
+
+
+class TestContentOnlySignatureGate:
+    """Without `.7z` / `.rar` / `.zip` in the name, only the file's content
+    counts as evidence of an archive; a name that merely contains another
+    archive word (`.iso`, `.tar`, ...) does not."""
+
+    # pylint: disable=protected-access
+    @pytest.fixture
+    def catch_all(self):
+        return CloakedFileDetector.from_rules([CATCH_ALL["filename"]])
+
+    def test_a_jpeg_whose_name_contains_iso_keeps_its_name(self, catch_all, tmp_path):
+        path = tmp_path / "photo.isolated.jpg"
+        path.write_bytes(JPEG_CONTENT)
+        assert catch_all.detect_cloaked_file(str(path)) is None
+        assert catch_all.uncloak_file(str(path)) == str(path)
+        assert path.exists()
+
+    def test_a_text_file_whose_name_contains_tar_keeps_its_name(
+        self, catch_all, tmp_path
+    ):
+        path = tmp_path / "backup.tar_old"
+        path.write_text("notes about the old backup\n", encoding="utf-8")
+        assert catch_all.detect_cloaked_file(str(path)) is None
+        assert catch_all.uncloak_file(str(path)) == str(path)
+
+    def test_a_real_archive_without_an_archive_word_is_still_renamed(
+        self, catch_all, tmp_path
+    ):
+        path = tmp_path / "holiday_2024.dat"
+        path.write_bytes(SEVEN_ZIP_CONTENT)
+        result = catch_all.detect_cloaked_file(str(path))
+        assert result is not None
+        assert os.path.basename(result) == "holiday_2024.dat.7z"
+
+    def test_catch_all_rule_leaves_ordinary_files_and_proper_archives(
+        self, catch_all, tmp_path
+    ):
+        video = tmp_path / "holiday.mp4"
+        video.write_bytes(b"\x00\x00\x00\x18ftypmp42")
+        archive = tmp_path / "notes.7z"
+        archive.write_bytes(SEVEN_ZIP_CONTENT)
+        assert catch_all.detect_cloaked_file(str(video)) is None
+        assert catch_all.detect_cloaked_file(str(archive)) is None
+
+    @pytest.mark.parametrize(
+        "name", ["backup.tar.1", "movie.iso.01", "logs.gz.1", "notes.isolated.1"]
+    )
+    def test_built_in_rules_no_longer_rename_on_an_archive_word_alone(
+        self, tmp_path, name
+    ):
+        """The one result the tightened gate changes with the built-in rules:
+        `backup.tar.1` used to become `backup.tar.7z.001` on its name alone."""
+        detector = CloakedFileDetector.from_rules(_built_in_document()["rules"])
+        ordinary = tmp_path / name
+        ordinary.write_bytes(b"ordinary data, no archive signature\n")
+        assert detector.detect_cloaked_file(str(ordinary)) is None
+
+        ordinary.write_bytes(SEVEN_ZIP_CONTENT)  # a real first volume still is
+        assert os.path.basename(detector.detect_cloaked_file(str(ordinary))) == (
+            f"{name.rsplit('.', 1)[0]}.7z.001"
+        )
+
+    def test_the_name_is_not_evidence(self, catch_all, tmp_path):
+        path = tmp_path / "disk.iso_backup"
+        path.write_bytes(b"plain bytes, no archive signature\n")
+        assert catch_all._verify_with_signature(str(path), "7z") is False
+
+    def test_an_explicit_archive_token_is_still_trusted(self, catch_all, tmp_path):
+        path = tmp_path / "movie.7z.002删除"
+        path.write_bytes(b"continuation volume, no signature")
+        assert catch_all._verify_with_signature(str(path), "7z") is True
+
+    def test_content_with_a_signature_passes(self, catch_all, tmp_path):
+        path = tmp_path / "test.file"
+        path.write_bytes(SEVEN_ZIP_CONTENT)
+        assert catch_all._verify_with_signature(str(path), "7z") is True
+
+    def test_content_without_a_signature_is_rejected(self, catch_all, tmp_path):
+        """No archive token in the name and no signature -> reject the guess.
+
+        Otherwise ordinary files get renamed into bogus multipart parts (the
+        data loss bug where '2382' became '2.7z.382').
+        """
+        path = tmp_path / "test.file"
+        path.write_bytes(b"ordinary data")
+        assert catch_all._verify_with_signature(str(path), "7z") is False
+
+    @patch("deepunzip.modules.cloaked_file_detector.detect_archive_signature")
+    @patch("deepunzip.modules.cloaked_file_detector.notice")
+    def test_a_failed_check_does_not_rename(self, mock_warning, mock_detect, catch_all):
+        """On verification error, be conservative and do not rename."""
+        mock_detect.side_effect = Exception("Test error")
+        assert catch_all._verify_with_signature("test.file", "7z") is False
+        mock_warning.assert_called_once()
+
+
+class TestResultsNoRuleCanProduce:
+    @pytest.mark.parametrize("matching_type", ["filename", "both", "ext"])
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "notes.7z",
+            "notes.rar",
+            "set.7z.001",
+            "set.part1.rar",
+            "set.r00",
+            "set.z01",
+            "set.iso.002",
+            "bundle.tar.gz",
+            "data.zipx",
+        ],
+    )
+    def test_a_proper_archive_name_is_never_renamed(
+        self, tmp_path, matching_type, name
+    ):
+        path = tmp_path / name
+        path.write_bytes(SEVEN_ZIP_CONTENT)
+        detector = CloakedFileDetector.from_rules([CATCH_ALL[matching_type]])
+        assert detector.detect_cloaked_file(str(path)) is None
+
+    def test_zipx_keeps_its_name(self, tmp_path):
+        path = tmp_path / "data.zipx"
+        path.write_bytes(b"PK\x03\x04" + b"\x00" * 32)
+        detector = CloakedFileDetector.from_rules([CATCH_ALL["filename"]])
+        assert detector.uncloak_file(str(path)) == str(path)
+
+    def test_a_result_ending_in_auto_is_refused(self, tmp_path):
+        path = tmp_path / "mystery"
+        path.write_bytes(SEVEN_ZIP_CONTENT)
+        rule = _rule(matching_type="filename", filename_pattern="^(.+)$", type="auto")
+        detector = CloakedFileDetector.from_rules([rule])
+        assert detector.detect_cloaked_file(str(path)) is None
+        assert detector.uncloak_file(str(path)) == str(path)
+        assert not (tmp_path / "mystery.auto").exists()
+
+    def test_a_refused_result_lets_the_next_rule_decide(self, tmp_path):
+        path = tmp_path / "mystery"
+        path.write_bytes(SEVEN_ZIP_CONTENT)
+        rules = [
+            _rule(
+                name="auto",
+                matching_type="filename",
+                filename_pattern="^(.+)$",
+                type="auto",
+                priority=9,
+            ),
+            _rule(
+                name="plain",
+                matching_type="filename",
+                filename_pattern="^(.+)$",
+                priority=1,
+            ),
+        ]
+        decision = CloakedFileDetector.from_rules(rules).explain(str(path))
+        assert os.path.basename(decision.new_path) == "mystery.7z"
+        assert decision.rule == "plain"
+
+    @pytest.mark.parametrize("rule_type", ["7z/../x", "../x", "x/7z"])
+    def test_a_result_outside_the_folder_is_refused(self, tmp_path, rule_type):
+        folder = tmp_path / "in"
+        folder.mkdir()
+        path = folder / "mystery"
+        path.write_bytes(SEVEN_ZIP_CONTENT)
+        detector = CloakedFileDetector.from_rules([])
+        # A rule list is validated before it reaches a detector; this rule is
+        # put in directly to show the detector does not rely on that.
+        detector.rules = [
+            CloakedFileRule(
+                name="escape",
+                filename_pattern="^(.+)$",
+                ext_pattern="",
+                priority=1,
+                matching_type="filename",
+                type=rule_type,
+                enabled=True,
+            )
+        ]
+        assert detector.detect_cloaked_file(str(path)) is None
+        assert detector.uncloak_file(str(path)) == str(path)
+        assert sorted(p.name for p in tmp_path.rglob("*")) == ["in", "mystery"]

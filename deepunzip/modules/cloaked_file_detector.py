@@ -7,12 +7,14 @@ import json
 import os
 import re
 import uuid
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 from dataclasses import dataclass
 
 from deepunzip.modules.events import notice
+from deepunzip.modules.i18n import t
 from deepunzip.modules.archive_extension_utils import (
     detect_archive_extension,
+    detect_archive_signature,
     uncloak_archive_filename,
 )
 from deepunzip.modules.regex import multipart_regex
@@ -21,14 +23,56 @@ from deepunzip.modules.regex import multipart_regex
 # user deliberately named the file as that archive type; the surrounding garbage
 # is just cloaking. Such renames are trustworthy even for continuation parts that
 # carry no signature. When NO token is present, the archive type is only a guess
-# from a trailing numeric suffix and must be confirmed by the file's signature.
+# and must be confirmed by a signature in the file's CONTENT; another archive
+# word in the name (.iso, .tar, ...) is not evidence.
 # 文件名中显式带有归档标记(.7z/.rar/.zip)说明用户有意将其命名为该归档类型，
 # 周围的内容只是伪装；此类改名即使对无签名的续卷也是可信的。若没有该标记，
-# 归档类型只是根据尾部数字猜测得到，必须由文件签名确认。
+# 归档类型只是猜测，必须由文件内容中的签名确认；文件名里出现其他归档字样
+# （.iso、.tar 等）不算证据。
 ARCHIVE_TOKEN_RE = re.compile(
     r"\.(?:7z|rar|zip)(?:\.|$|[^0-9A-Za-z])",
     re.IGNORECASE,
 )
+
+# A name that already ends like this is a proper single archive and is never
+# renamed, whatever the rules say.
+# 已经以这些扩展名结尾的文件名是正常的单个压缩包，任何规则都不会改它。
+PROPER_SINGLE_EXTENSIONS = (
+    ".7z",
+    ".rar",
+    ".zip",
+    ".zipx",
+    ".tar",
+    ".tar.gz",
+    ".tgz",
+    ".tar.bz2",
+    ".tbz2",
+    ".tar.xz",
+    ".txz",
+    ".gz",
+    ".bz2",
+    ".xz",
+    ".arj",
+    ".cab",
+    ".lzh",
+    ".lha",
+    ".ace",
+    ".iso",
+    ".img",
+    ".bin",
+)
+
+
+def _is_allowed_result(new_filename: str) -> bool:
+    """False for a name no rename may produce: one that ends in `.auto` (a
+    rule of type `auto` that found no archive type), or one that is not a
+    plain file name and so would leave the file's folder."""
+    if new_filename.lower().endswith(".auto"):
+        return False
+    separators = {"/", "\\", os.sep, os.altsep}
+    if any(sep and sep in new_filename for sep in separators):
+        return False
+    return new_filename not in ("", ".", "..")
 
 
 @dataclass
@@ -55,7 +99,8 @@ class CloakedFileRule:
             not self.filename_pattern or self.ext_pattern is None
         ):
             raise ValueError(
-                "filename_pattern and ext_pattern (can be empty string) required for matching_type 'both'"
+                "filename_pattern and ext_pattern (can be empty string) "
+                "required for matching_type 'both'"
             )
 
         if self.matching_type == "filename" and not self.filename_pattern:
@@ -65,50 +110,211 @@ class CloakedFileRule:
             raise ValueError("ext_pattern required for matching_type 'ext'")
 
 
+MATCHING_TYPES = ("both", "filename", "ext")
+_RULE_TYPE_RE = re.compile(r"[A-Za-z0-9]+")
+_PATTERN_KEYS = ("filename_pattern", "ext_pattern")
+
+
+@dataclass(frozen=True)
+class RuleProblem:
+    """
+    One reason a rule list is not valid.
+    规则列表无效的一个原因。
+
+    `code` is machine-readable. `index` is the rule's position in the list and
+    `rule` its name, when it has a usable one. `field` is the JSON key at
+    fault, and `detail` an error text such as the regular-expression error.
+    """
+
+    code: str
+    index: Optional[int] = None
+    rule: Optional[str] = None
+    field: Optional[str] = None
+    detail: str = ""
+
+    def message(self) -> str:
+        """The problem in the current language, naming the rule."""
+        if self.rule is not None:
+            label = self.rule
+        elif self.index is not None:
+            label = f"#{self.index + 1}"
+        else:
+            label = ""
+        return t(
+            f"rules.problem.{self.code}",
+            rule=label,
+            field=self.field or "",
+            detail=self.detail,
+        )
+
+
+def _rule_problems(index: int, rule: object, seen: set[str]) -> List[RuleProblem]:
+    if not isinstance(rule, dict):
+        return [RuleProblem("not_an_object", index)]
+    found: List[RuleProblem] = []
+    name = rule.get("name")
+    known = name if isinstance(name, str) and name else None
+
+    def problem(code: str, field: str, detail: str = "") -> None:
+        found.append(RuleProblem(code, index, known, field, detail))
+
+    if known is None:
+        problem("name", "name")
+    elif known in seen:
+        problem("duplicate_name", "name")
+    else:
+        seen.add(known)
+
+    priority = rule.get("priority")
+    if isinstance(priority, bool) or not isinstance(priority, int):
+        problem("priority", "priority")
+
+    matching_type = rule.get("matching_type")
+    if not isinstance(matching_type, str) or matching_type not in MATCHING_TYPES:
+        problem("matching_type", "matching_type")
+
+    rule_type = rule.get("type")
+    if not isinstance(rule_type, str) or not _RULE_TYPE_RE.fullmatch(rule_type):
+        problem("type", "type")
+
+    for key in _PATTERN_KEYS:
+        pattern = rule.get(key)
+        if not isinstance(pattern, str):
+            problem("pattern_missing", key)
+            continue
+        try:
+            groups = re.compile(pattern).groups
+        except (re.error, OverflowError, RecursionError) as exc:
+            problem("pattern_invalid", key, str(exc))
+            continue
+        if key == "filename_pattern" and matching_type in ("both", "filename"):
+            if not pattern:
+                problem("pattern_empty", key)
+            elif groups < 1:
+                # The first group is the base name of the restored file.
+                problem("no_group", key)
+        if key == "ext_pattern" and matching_type == "ext" and not pattern:
+            problem("pattern_empty", key)
+
+    if "enabled" in rule and not isinstance(rule["enabled"], bool):
+        problem("enabled", "enabled")
+    return found
+
+
+def validate_rules(rules: object) -> List[RuleProblem]:
+    """
+    Every problem of a rule list; an empty result means the list is valid.
+    规则列表的全部问题；返回空列表表示有效。
+
+    A list is valid as a whole or not at all. Each rule is a JSON object with
+    `name` (non-empty, unique), `priority` (an integer, not a boolean),
+    `matching_type` (`both`, `filename` or `ext`), `type` (letters and digits),
+    `filename_pattern` and `ext_pattern` (regular expressions), and optionally
+    `enabled` (a boolean). `filename_pattern` needs a capturing group for
+    `both` and `filename`; `ext_pattern` may be empty except for `ext`. Keys
+    the program does not know are allowed.
+    """
+    if not isinstance(rules, list):
+        return [RuleProblem("no_rules_list")]
+    problems: List[RuleProblem] = []
+    seen: set[str] = set()
+    for index, rule in enumerate(rules):
+        problems.extend(_rule_problems(index, rule, seen))
+    return problems
+
+
+def validate_rule_document(document: object) -> List[RuleProblem]:
+    """Every problem of a rules file's content: an object with a `rules` list."""
+    if not isinstance(document, dict):
+        return [RuleProblem("no_rules_list")]
+    return validate_rules(document.get("rules"))
+
+
+@dataclass(frozen=True)
+class CloakDecision:
+    """
+    What the detector would do with one file.
+    检测器对一个文件的处理结果。
+
+    `new_path` is None when the file keeps its name. Otherwise `rule` names
+    the rule that decided, or `repaired` says that no rule did and the name
+    repair (stray characters inside the extension or part number) decided.
+    """
+
+    new_path: Optional[str] = None
+    rule: Optional[str] = None
+    repaired: bool = False
+
+
 class CloakedFileDetector:
     """
     Rule-based cloaked file detector and renamer.
     基于规则的隐藏文件检测器和重命名器。
     """
 
-    def __init__(self, rules_file_path: str):
+    def __init__(self, rules_file_path: Optional[str] = None) -> None:
         """
-        Initialize the detector with rules from a JSON file.
-        使用JSON文件中的规则初始化检测器。
+        Initialize the detector, with rules from a JSON file when one is given.
+        初始化检测器；给出 JSON 文件时从中加载规则。
 
         Args:
             rules_file_path: Path to the JSON file containing rules
         """
         self.rules: List[CloakedFileRule] = []
-        self.load_rules(rules_file_path)
+        if rules_file_path is not None:
+            self.load_rules(rules_file_path)
+
+    @classmethod
+    def from_rules(cls, rules: List[Dict[str, Any]]) -> "CloakedFileDetector":
+        """
+        A detector for a rule list (JSON objects, see `validate_rules`).
+        用规则列表（JSON 对象）创建检测器。
+
+        Reports nothing. Raises ValueError for a list that is not valid.
+        """
+        problems = validate_rules(rules)
+        if problems:
+            raise ValueError(problems[0].message())
+        detector = cls()
+        detector._set_rules(rules)
+        return detector
+
+    def _set_rules(self, rules: List[Dict[str, Any]]) -> None:
+        built = [
+            CloakedFileRule(
+                name=rule_data["name"],
+                filename_pattern=rule_data["filename_pattern"],
+                ext_pattern=rule_data["ext_pattern"],
+                priority=rule_data["priority"],
+                matching_type=rule_data["matching_type"],
+                type=rule_data["type"],
+                enabled=rule_data.get("enabled", True),
+            )
+            for rule_data in rules
+        ]
+        # Higher priority first; the sort is stable, so rules of equal
+        # priority keep their order in the list.
+        built.sort(key=lambda r: r.priority, reverse=True)
+        self.rules = built
 
     def load_rules(self, rules_file_path: str) -> None:
         """
         Load rules from a JSON configuration file.
         从JSON配置文件加载规则。
 
+        Any error is reported as a warning and leaves the detector without
+        rules. An extraction does not load its rules this way: it asks
+        `cloak_rule_store`, which validates the list and falls back to the
+        built-in rules.
+
         Args:
             rules_file_path: Path to the JSON rules file
         """
         try:
-            with open(rules_file_path, "r", encoding="utf-8") as f:
+            with open(rules_file_path, "r", encoding="utf-8-sig") as f:
                 data = json.load(f)
 
-            self.rules = []
-            for rule_data in data.get("rules", []):
-                rule = CloakedFileRule(
-                    name=rule_data["name"],
-                    filename_pattern=rule_data["filename_pattern"],
-                    ext_pattern=rule_data["ext_pattern"],
-                    priority=rule_data["priority"],
-                    matching_type=rule_data["matching_type"],
-                    type=rule_data["type"],
-                    enabled=rule_data.get("enabled", True),
-                )
-                self.rules.append(rule)
-
-            # Sort rules by priority (higher priority first)
-            self.rules.sort(key=lambda r: r.priority, reverse=True)
+            self._set_rules(data.get("rules", []))
 
         except Exception as e:
             notice("warning", "notice.rules_failed", path=rules_file_path, error=e)
@@ -143,7 +349,8 @@ class CloakedFileDetector:
 
         if rule.matching_type == "both":
             # For 'both' type, we need to be careful about what we match against
-            # If the rule expects no extension (empty ext_pattern), match against full filename
+            # If the rule expects no extension (empty ext_pattern), match
+            # against full filename
             # Otherwise, match filename_pattern against name_part only
             if rule.ext_pattern == "":
                 # Rule expects no extension, so match pattern against full filename
@@ -159,7 +366,8 @@ class CloakedFileDetector:
                 if len(groups) >= 1:
                     base_name = groups[0]
 
-                # For empty ext_pattern, the part number should come from filename groups
+                # For empty ext_pattern, the part number should come from
+                # filename groups
                 if rule.ext_pattern == "":
                     if len(groups) >= 2:
                         part_number = groups[1]  # Part number from filename pattern
@@ -189,7 +397,8 @@ class CloakedFileDetector:
                     potential_ext = groups[1].strip() if groups[1] else ""
                     potential_part = groups[2].strip() if groups[2] else ""
 
-                    # Validate archive type (should be alphanumeric, 2-4 chars typically)
+                    # Validate archive type (should be alphanumeric, 2-4
+                    # chars typically)
                     if potential_ext and re.match(r"^[a-zA-Z0-9]{2,4}$", potential_ext):
                         original_ext = potential_ext
                     else:
@@ -245,41 +454,32 @@ class CloakedFileDetector:
         Returns:
             New filename with proper extension, or None if no changes needed
         """
+        return self._decide(file_path, quiet=False).new_path
+
+    def explain(self, file_path: str) -> CloakDecision:
+        """
+        Decide like `detect_cloaked_file` and say what decided.
+        与 `detect_cloaked_file` 同样判断，并说明由谁决定。
+
+        Reads the file when the signature gate needs its content, changes
+        nothing and reports nothing. The path is the target before collision
+        handling.
+        """
+        return self._decide(file_path, quiet=True)
+
+    def _decide(self, file_path: str, quiet: bool) -> CloakDecision:
         filename = os.path.basename(file_path)
         dirname = os.path.dirname(file_path)
 
         # Fast-path: skip already proper archive names to avoid unnecessary renames
-        # 1) Proper multipart formats like: .7z.001, .rar.r00, .zip.z01, .tar.gz.001, .part1.rar
+        # 1) Proper multipart formats like: .7z.001, .rar.r00, .zip.z01,
+        #    .tar.gz.001, .part1.rar
         if re.search(multipart_regex, filename, re.IGNORECASE):
-            return None
+            return CloakDecision()
 
         # 2) Proper single archive extensions (no cloaking suffixes)
-        proper_single_exts = [
-            ".7z",
-            ".rar",
-            ".zip",
-            ".tar",
-            ".tar.gz",
-            ".tgz",
-            ".tar.bz2",
-            ".tbz2",
-            ".tar.xz",
-            ".txz",
-            ".gz",
-            ".bz2",
-            ".xz",
-            ".arj",
-            ".cab",
-            ".lzh",
-            ".lha",
-            ".ace",
-            ".iso",
-            ".img",
-            ".bin",
-        ]
-        lower_name = filename.lower()
-        if any(lower_name.endswith(ext) for ext in proper_single_exts):
-            return None
+        if filename.lower().endswith(PROPER_SINGLE_EXTENSIONS):
+            return CloakDecision()
 
         for rule in self.rules:
             match_result = self._match_rule(filename, rule)
@@ -297,11 +497,17 @@ class CloakedFileDetector:
                 )
 
                 if new_filename and new_filename != filename:
+                    # No rule may name a file `*.auto` or move it out of its
+                    # folder; such a result is refused and the next rule tried.
+                    if not _is_allowed_result(new_filename):
+                        continue
                     new_path = os.path.join(dirname, new_filename)
 
                     # Verify the detection with file signature if available
-                    if self._verify_with_signature(file_path, rule.type, part_number):
-                        return new_path
+                    if self._verify_with_signature(
+                        file_path, rule.type, part_number, quiet
+                    ):
+                        return CloakDecision(new_path, rule=rule.name)
 
                     # If signature verification fails, continue to next rule
                     continue
@@ -318,9 +524,9 @@ class CloakedFileDetector:
             and embedded != filename
             and re.search(multipart_regex, embedded, re.IGNORECASE)
         ):
-            return os.path.join(dirname, embedded)
+            return CloakDecision(os.path.join(dirname, embedded), repaired=True)
 
-        return None
+        return CloakDecision()
 
     def _is_already_proper_format(self, filename: str, archive_type: str) -> bool:
         """
@@ -394,7 +600,11 @@ class CloakedFileDetector:
         return new_filename
 
     def _verify_with_signature(
-        self, file_path: str, expected_type: str, part_number: str = None
+        self,
+        file_path: str,
+        expected_type: str,
+        part_number: Optional[str] = None,
+        quiet: bool = False,
     ) -> bool:
         """
         Verify the detected archive type with file signature.
@@ -404,6 +614,7 @@ class CloakedFileDetector:
             file_path: Path to the file
             expected_type: Expected archive type
             part_number: Part number if this is a multipart archive (e.g., "001", "002")
+            quiet: Do not report a check that failed with an error
 
         Returns:
             True if there is real evidence the file is an archive, False otherwise.
@@ -417,10 +628,12 @@ class CloakedFileDetector:
             if ARCHIVE_TOKEN_RE.search(filename):
                 return True
 
-            # No archive token in the name: the type was only guessed from a
-            # trailing numeric suffix (e.g. "2382" -> "2.7z.382"). Require a real
-            # archive signature so ordinary files are never mistaken for parts.
-            detected_type = detect_archive_extension(file_path)
+            # No archive token in the name: the type was only guessed (e.g.
+            # "2382" -> "2.7z.382"). Require a real archive signature in the
+            # file's content so ordinary files are never mistaken for parts.
+            # The name is not evidence: "photo.isolated.jpg" contains "iso"
+            # and "backup.tar_old" contains "tar", and neither is an archive.
+            detected_type = detect_archive_signature(file_path)
             if not detected_type:
                 return False
 
@@ -439,12 +652,13 @@ class CloakedFileDetector:
             return True
 
         except Exception as e:
-            notice(
-                "warning",
-                "notice.signature_failed",
-                name=os.path.basename(file_path),
-                error=e,
-            )
+            if not quiet:
+                notice(
+                    "warning",
+                    "notice.signature_failed",
+                    name=os.path.basename(file_path),
+                    error=e,
+                )
             return False  # Be conservative: do not rename on verification failure
 
     def _build_collision_path(self, file_path: str, normalized_path: str | None) -> str:

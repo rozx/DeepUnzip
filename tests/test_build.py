@@ -51,6 +51,11 @@ def test_spec_packages_only_native_engine(monkeypatch, system, machine, files):
         "datas"
     ]
     assert bool(executable["icon"]) == (system == "Windows")
+    # The built-in uncloaking rules travel inside the package.
+    assert (
+        str(root / "deepunzip" / "config" / "cloaked_file_rules.json"),
+        "deepunzip/config",
+    ) in analysis["datas"]
 
 
 @pytest.mark.parametrize("missing", ["engine", "library", "license"])
@@ -73,13 +78,48 @@ def test_missing_assets_keep_previous_build(monkeypatch, tmp_path, capsys, missi
     assert previous.read_bytes() == b"previous build"
 
 
-def test_build_does_not_embed_personal_passwords(monkeypatch, tmp_path):
+def _macos_project(monkeypatch, tmp_path, with_rules=True):
+    """A project tree with the macOS engine, and the built-in rules if asked."""
     monkeypatch.setattr(platform, "system", lambda: "Darwin")
     monkeypatch.setattr(platform, "machine", lambda: "arm64")
     engine_dir = tmp_path / "7z" / "macos"
     engine_dir.mkdir(parents=True)
     (engine_dir / "7zz").touch(mode=0o755)
     (engine_dir / "License.txt").touch()
+    rules = tmp_path / "deepunzip" / "config" / "cloaked_file_rules.json"
+    if with_rules:
+        rules.parent.mkdir(parents=True)
+        rules.write_text('{"rules": []}', encoding="utf-8")
+    return rules
+
+
+def test_build_does_not_embed_personal_passwords(monkeypatch, tmp_path):
+    _macos_project(monkeypatch, tmp_path)
     (tmp_path / "passwords.txt").write_text("private-password", encoding="utf-8")
     spec = build.generate_spec_content(tmp_path, tmp_path / "scripts")
     assert "passwords.txt" not in spec
+
+
+def test_build_does_not_embed_the_user_rules_file(monkeypatch, tmp_path):
+    built_in = _macos_project(monkeypatch, tmp_path)
+    user_file = tmp_path / "cloaked_file_rules.json"
+    user_file.write_text('{"rules": []}', encoding="utf-8")
+    spec = build.generate_spec_content(tmp_path, tmp_path / "scripts")
+    assert str(built_in) in spec
+    assert repr(str(user_file)) not in spec and f'"{user_file}"' not in spec
+
+
+def test_missing_built_in_rules_fail_the_build_and_keep_the_previous_one(
+    monkeypatch, tmp_path, capsys
+):
+    rules = _macos_project(monkeypatch, tmp_path, with_rules=False)
+    monkeypatch.setattr(build, "__file__", str(tmp_path / "scripts" / "build.py"))
+    (tmp_path / "scripts").mkdir()
+    previous = tmp_path / "dist" / "previous"
+    previous.parent.mkdir()
+    previous.write_bytes(b"previous build")
+
+    assert build.main() == 1
+
+    assert str(rules) in capsys.readouterr().out
+    assert previous.read_bytes() == b"previous build"

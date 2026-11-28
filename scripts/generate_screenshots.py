@@ -31,9 +31,10 @@ from rich.console import Console
 
 from deepunzip import __version__
 from deepunzip.modules import events as ev
-from deepunzip.modules import file_utils, i18n
+from deepunzip.modules import cloak_rule_store, i18n
 from deepunzip.modules import multipart_assembly as ma
 from deepunzip.modules import work_pool as wp
+from deepunzip.modules.cloaked_file_detector import CloakedFileDetector
 from deepunzip.modules.pool_engine import SevenZipEngine
 from deepunzip.modules.render import PlainRenderer
 
@@ -183,6 +184,11 @@ class _DemoBook:
         self.passwords.append(password)
 
 
+def built_in_detector() -> CloakedFileDetector:
+    """The shipped uncloaking rules, whatever rules file the developer has."""
+    return CloakedFileDetector.from_rules(cloak_rule_store.builtin_rules())
+
+
 def record(demo: Path, fixture: Path = FIXTURE) -> int:
     """Run the pool on a copy of `demo`; store its events; return the count."""
     with tempfile.TemporaryDirectory(prefix="deepunzip-record-") as temporary:
@@ -203,7 +209,7 @@ def record(demo: Path, fixture: Path = FIXTURE) -> int:
                 recorded.append(data)
 
         engine = SevenZipEngine(_DemoBook(passwords), emit=sink)
-        detector = file_utils.create_cloaked_detector()
+        detector = built_in_detector()
         sources = sorted(
             os.path.join(root, name)
             for name in os.listdir(root)

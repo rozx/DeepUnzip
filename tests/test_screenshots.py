@@ -27,3 +27,13 @@ def test_screenshots_never_show_the_recording_machine():
     for language in i18n.LANGUAGES:
         svg = screenshots.render_svg(language)
         assert "temp.deepunzip-" not in svg and "AppData" not in svg
+
+
+def test_recording_uses_the_built_in_rules_not_the_user_rules_file(program_dir):
+    """The screenshots show what the program does out of the box."""
+    (program_dir / "cloaked_file_rules.json").write_text(
+        '{"rules": []}', encoding="utf-8"
+    )
+    detector = screenshots.built_in_detector()
+    assert len(detector.rules) == 8
+    assert "cloaked_7z_multipart" in {rule.name for rule in detector.rules}
