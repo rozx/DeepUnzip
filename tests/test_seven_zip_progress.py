@@ -1,7 +1,11 @@
 """7-Zip progress: parsing the -bsp2 stream and turning it into Progress events."""
 
 import os
+import signal
+import subprocess
 import sys
+import threading
+import time
 
 import pytest
 
@@ -10,6 +14,7 @@ from deepunzip.modules import archive_utils as au
 from deepunzip.modules import events as ev
 from deepunzip.modules import pool_engine
 from deepunzip.modules import seven_zip_progress as szp
+from deepunzip.modules.run_control import ExtractionCancelled, RunControl
 
 # Recorded from the bundled 7-Zip 26.03 on Windows: `7z x … -bsp2 big.7z.001`
 # with stderr redirected (only the scanned folder is shortened).
@@ -208,3 +213,168 @@ def test_engine_restarts_progress_for_each_password(tmp_path, monkeypatch):
     assert engine.extract(archive, str(tmp_path / "out")).password_ref == 1
     assert [event.percent for event in emitted] == [30, 30]
     assert os.path.basename(emitted[0].path) == "a.7z"
+
+
+# ------------------------------
+# Cancellable runner (a real, harmless child process; never 7-Zip)
+# ------------------------------
+
+WAIT = 30  # seconds; generous, only reached when a test fails
+SLEEP_FOREVER = "import time; time.sleep(600)"
+
+
+@pytest.fixture
+def spawned(monkeypatch):
+    """Record the processes the runner starts."""
+    state = {"processes": [], "started": threading.Event()}
+    real_popen = subprocess.Popen
+
+    def spy(*args, **kwargs):
+        process = real_popen(*args, **kwargs)
+        state["processes"].append(process)
+        state["started"].set()
+        return process
+
+    monkeypatch.setattr(szp.subprocess, "Popen", spy)
+    yield state
+    for process in state["processes"]:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+
+
+def _cancel_when(control, ready):
+    """Request a cancel from another thread once `ready()` is true."""
+
+    def cancel():
+        deadline = time.monotonic() + WAIT
+        while not ready() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        control.request_cancel()
+
+    thread = threading.Thread(target=cancel, daemon=True)
+    thread.start()
+    return thread
+
+
+def test_cancellable_runner_returns_what_the_plain_runner_returns():
+    script = (
+        "import sys;"
+        "sys.stderr.write('ERROR: boom\\r\\n');"
+        "sys.stdout.write('Everything is Ok\\n' * 20000);"
+        "sys.exit(2)"
+    )
+    stdout, stderr, code = szp.run_cancellable(
+        [sys.executable, "-c", script], RunControl()
+    )
+    assert stdout.count(b"Everything is Ok") == 20000
+    assert stderr.strip() == b"ERROR: boom"
+    assert code == 2
+
+
+def test_cancellable_runner_reports_progress_on_the_calling_thread():
+    script = (
+        "import sys;"
+        "sys.stderr.write('  0%\\r 55% - a\\r');"
+        "sys.stderr.write('ERROR: boom\\r\\n');"
+        "sys.stdout.write('Everything is Ok\\n' * 20000);"
+        "sys.exit(2)"
+    )
+    seen = []
+    stdout, stderr, code = szp.run_cancellable(
+        [sys.executable, "-c", script],
+        RunControl(),
+        lambda percent: seen.append((percent, threading.get_ident())),
+    )
+    assert seen == [(0, threading.get_ident()), (55, threading.get_ident())]
+    assert stderr == b"ERROR: boom"
+    assert stdout.count(b"Everything is Ok") == 20000
+    assert code == 2
+
+
+def test_cancel_ends_a_process_that_prints_nothing(spawned):
+    control = RunControl()
+    canceller = _cancel_when(control, spawned["started"].is_set)
+    started = time.monotonic()
+
+    with pytest.raises(ExtractionCancelled):
+        szp.run_cancellable([sys.executable, "-c", SLEEP_FOREVER], control)
+
+    canceller.join(WAIT)
+    (process,) = spawned["processes"]
+    assert process.returncode is not None  # ended and reaped
+    assert time.monotonic() - started < WAIT
+
+
+def test_cancel_ends_a_process_that_reports_progress(spawned):
+    script = (
+        "import sys, time;"
+        "sys.stderr.write(' 10% - big.bin\\r'); sys.stderr.flush();"
+        "time.sleep(600)"
+    )
+    control = RunControl()
+    seen = []
+
+    def on_progress(percent):
+        seen.append(percent)
+        control.request_cancel()  # mid-archive
+
+    started = time.monotonic()
+    with pytest.raises(ExtractionCancelled):
+        szp.run_cancellable([sys.executable, "-c", script], control, on_progress)
+
+    assert seen == [10]
+    (process,) = spawned["processes"]
+    assert process.returncode is not None
+    assert time.monotonic() - started < WAIT
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="terminate cannot be ignored")
+def test_process_that_ignores_terminate_is_killed(spawned, monkeypatch, tmp_path):
+    ready = tmp_path / "ready"
+    script = (
+        "import signal, sys, time;"
+        "signal.signal(signal.SIGTERM, signal.SIG_IGN);"
+        "open(sys.argv[1], 'w').close();"
+        "time.sleep(600)"
+    )
+    monkeypatch.setattr(szp, "KILL_AFTER_SECONDS", 0.2)
+    control = RunControl()
+    canceller = _cancel_when(control, ready.exists)
+
+    with pytest.raises(ExtractionCancelled):
+        szp.run_cancellable([sys.executable, "-c", script, str(ready)], control)
+
+    canceller.join(WAIT)
+    (process,) = spawned["processes"]
+    assert process.returncode == -signal.SIGKILL
+
+
+def test_cancelled_run_is_not_reported_by_its_exit_code():
+    """Exit code 1 of a terminated process (Windows) is also a 7-Zip warning:
+    a cancelled call raises, it never returns a code to be mapped."""
+    script = (
+        "import sys, time;"
+        "sys.stderr.write(' 50%\\r'); sys.stderr.flush();"
+        "time.sleep(0.2);"
+        "sys.stderr.write('ERROR: Wrong password\\r\\n');"
+        "sys.exit(1)"
+    )
+    control = RunControl()
+
+    with pytest.raises(ExtractionCancelled):
+        szp.run_cancellable(
+            [sys.executable, "-c", script],
+            control,
+            lambda percent: control.request_cancel(),
+        )
+
+
+def test_cancel_requested_before_the_start_spawns_nothing(spawned):
+    control = RunControl()
+    control.request_cancel()
+
+    with pytest.raises(ExtractionCancelled):
+        szp.run_cancellable([sys.executable, "-c", SLEEP_FOREVER], control)
+
+    assert spawned["processes"] == []

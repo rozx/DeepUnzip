@@ -2,9 +2,10 @@ import subprocess
 import os
 import shutil
 import tempfile
-from typing import Callable, List, Dict, Optional, Tuple
+from typing import Any, Callable, List, Dict, Optional, Tuple
 import re
 from deepunzip.modules.events import notice
+from deepunzip.modules.run_control import ExtractionCancelled, RunControl
 
 # Re-exported: SevenZipEngine.classify calls archive_utils.detect_archive_extension,
 # so tests can replace every 7-Zip-facing helper on this one module.
@@ -81,8 +82,18 @@ def _build_7z_extract_cmd(
     return cmd
 
 
-def _run_7z_cmd(cmd: List[str]) -> Tuple[str, str, int]:
-    """Run a 7z command returning decoded stdout, stderr and return code."""
+def _run_7z_cmd(
+    cmd: List[str], control: Optional[RunControl] = None
+) -> Tuple[str, str, int]:
+    """Run a 7z command returning decoded stdout, stderr and return code.
+
+    With a `control` the process can be stopped: a cancel raises
+    ExtractionCancelled (see seven_zip_progress.run_cancellable).
+    """
+    if control is not None:
+        out, err, code = seven_zip_progress.run_cancellable(cmd, control)
+        stdout, stderr = _decode_subprocess_output(out, err)
+        return stdout, stderr, code
     result = subprocess.run(
         cmd,
         capture_output=True,
@@ -94,20 +105,36 @@ def _run_7z_cmd(cmd: List[str]) -> Tuple[str, str, int]:
 
 
 def _stream_7z_cmd(
-    cmd: List[str], on_progress: Callable[[int], None]
+    cmd: List[str],
+    on_progress: Callable[[int], None],
+    control: Optional[RunControl] = None,
 ) -> Tuple[str, str, int]:
     """Like _run_7z_cmd, reporting 7-Zip's percentages while it runs."""
-    out, err, code = seven_zip_progress.run_with_progress(cmd, on_progress)
+    if control is not None:
+        out, err, code = seven_zip_progress.run_cancellable(cmd, control, on_progress)
+    else:
+        out, err, code = seven_zip_progress.run_with_progress(cmd, on_progress)
     stdout, stderr = _decode_subprocess_output(out, err)
     return stdout, stderr, code
 
 
+def _with_control(control: Optional[RunControl]) -> Dict[str, Any]:
+    """Keyword arguments that pass `control` on, or nothing without one.
+
+    A run without a control calls every helper exactly as before, so code
+    (and tests) that replace a helper need not know the parameter.
+    """
+    return {} if control is None else {"control": control}
+
+
 def _run_extract_cmd(
-    cmd: List[str], on_progress: Optional[Callable[[int], None]]
+    cmd: List[str],
+    on_progress: Optional[Callable[[int], None]],
+    control: Optional[RunControl] = None,
 ) -> Tuple[str, str, int]:
     if on_progress is None:
-        return _run_7z_cmd(cmd)
-    return _stream_7z_cmd(cmd, on_progress)
+        return _run_7z_cmd(cmd, **_with_control(control))
+    return _stream_7z_cmd(cmd, on_progress, **_with_control(control))
 
 
 def _raise_for_7z_error(
@@ -151,9 +178,8 @@ def _raise_for_7z_error(
     if "disk full" in combined or "not enough space" in combined:
         raise ArchiveError(f"Insufficient disk space for extraction: {archive_path}")
     # Generic fallback
-    raise ArchiveError(
-        f"7z command failed ({returncode}): {(stderr or '').strip() or (stdout or '').strip()}"
-    )
+    detail = (stderr or "").strip() or (stdout or "").strip()
+    raise ArchiveError(f"7z command failed ({returncode}): {detail}")
 
 
 # 7-Zip format names (as printed by `7z i`) that are real containers worth
@@ -303,6 +329,7 @@ def _is_intact_zip_document(
     file_path: str,
     password: Optional[str] = "",
     seven_zip_path: Optional[str] = None,
+    control: Optional[RunControl] = None,
 ) -> bool:
     """Return True only if 7-Zip lists the file as a zip carrying its format's
     required entry; a damaged or disguised file named like a document is not."""
@@ -311,6 +338,7 @@ def _is_intact_zip_document(
             archive_path=file_path,
             password=password,
             seven_zip_path=seven_zip_path,
+            **_with_control(control),
         )
     except Exception:
         return False
@@ -325,6 +353,7 @@ def is_valid_archive(
     file_path: str,
     password: Optional[str] = "",
     seven_zip_path: Optional[str] = None,
+    control: Optional[RunControl] = None,
 ) -> bool:
     """Check quickly if a file is a container archive that 7z can extract.
 
@@ -335,12 +364,16 @@ def is_valid_archive(
     merely open, such as plain executables (``Type = PE``), and for zip-based
     documents/packages (``Type = zip`` named e.g. ``.docx`` or ``.jar`` that
     also contain that format's required entry).
+
+    A cancel requested through `control` raises ExtractionCancelled; it is
+    never answered with False.
     """
     try:
         archive_type, content, split_volumes = _list_archive_with7z(
             archive_path=file_path,
             password=password,
             seven_zip_path=seven_zip_path,
+            **_with_control(control),
         )
         if archive_type is not None and (
             archive_type.lower() not in _CONTAINER_ARCHIVE_TYPES
@@ -446,7 +479,7 @@ def readArchiveContentWith7z(
     Args:
         archive_path (str): Path to the archive file
         password (str, optional): Password for encrypted archives
-        seven_zip_path (str): Path to 7z.exe executable (default: auto-detect from program path)
+        seven_zip_path (str): Path to 7z.exe executable (default: auto-detect)
 
     Returns:
         List[Dict]: List of file information dictionaries containing:
@@ -474,11 +507,13 @@ def _list_archive_with7z(
     archive_path: str,
     password: Optional[str] = "",
     seven_zip_path: Optional[str] = None,
+    control: Optional[RunControl] = None,
 ) -> Tuple[Optional[str], List[ArchiveFileInfo], Optional[int]]:
     """Run `7z l -slt` once and return (archive-level type, file entries,
     split volume count from the header, if any).
 
-    Raises the same exceptions as :func:`readArchiveContentWith7z`.
+    Raises the same exceptions as :func:`readArchiveContentWith7z`, and
+    ExtractionCancelled when a cancel is requested through `control`.
     """
 
     # Resolve paths and validate inputs
@@ -489,7 +524,7 @@ def _list_archive_with7z(
     cmd = [seven_zip_path, "l", "-slt", _build_password_arg(password), archive_path]
 
     try:
-        stdout, stderr, code = _run_7z_cmd(cmd)
+        stdout, stderr, code = _run_7z_cmd(cmd, **_with_control(control))
         _raise_for_7z_error(code, stderr, archive_path, stdout=stdout)
 
         try:
@@ -560,7 +595,7 @@ def _parse7zListOutput(output: str) -> List[ArchiveFileInfo]:
         line = line.strip()
 
         # The file listing section in `7z l -slt` often starts after a dashed line
-        # Accept the first dashed line to maintain compatibility with tests and varied 7z outputs
+        # Accept the first dashed line to stay compatible with varied 7z outputs
         if line.startswith("----------"):
             dash_count += 1
             if dash_count >= 1:
@@ -644,6 +679,7 @@ def extractArchiveWith7z(
     overwrite: bool = True,
     specific_files: Optional[List[str]] = None,
     on_progress: Optional[Callable[[int], None]] = None,
+    control: Optional[RunControl] = None,
 ) -> bool:
     """
     Extract archive using 7z.exe with optional password support.
@@ -656,6 +692,7 @@ def extractArchiveWith7z(
         overwrite (bool): Whether to overwrite existing files (default: True)
         specific_files (List[str], optional): List of specific files to extract
         on_progress (callable, optional): Called with 7-Zip's percentage
+        control (RunControl, optional): Lets a caller stop 7-Zip
 
     Returns:
         bool: True if extraction successful
@@ -667,6 +704,7 @@ def extractArchiveWith7z(
         ArchiveCorruptedError: If archive is corrupted
         ArchiveUnsupportedError: If archive format is not supported
         ArchiveError: For other extraction errors
+        ExtractionCancelled: If a cancel is requested through `control`
     """
 
     # Resolve paths and validate inputs
@@ -691,7 +729,7 @@ def extractArchiveWith7z(
     )
 
     try:
-        stdout, stderr, code = _run_extract_cmd(cmd, on_progress)
+        stdout, stderr, code = _run_extract_cmd(cmd, on_progress, control)
         try:
             _raise_for_7z_error(code, stderr, archive_path, stdout=stdout)
         except ArchivePasswordError:
@@ -714,6 +752,7 @@ def extractArchiveWith7z(
                     overwrite,
                     specific_files,
                     on_progress,
+                    **_with_control(control),
                 )
             raise
         return True
@@ -729,12 +768,15 @@ def _extractWithSanitizedPaths(
     overwrite: bool = True,
     specific_files: Optional[List[str]] = None,
     on_progress: Optional[Callable[[int], None]] = None,
+    control: Optional[RunControl] = None,
 ) -> bool:
     """
     Extract archive using a temporary directory with sanitized paths.
 
     This is a fallback method when the direct extraction fails due to invalid
-    Windows filenames or path length issues.
+    Windows filenames or path length issues. A cancel requested through
+    `control` stops 7-Zip or the copy that follows; the temporary directory
+    is removed either way.
     """
     temp_dir = None
 
@@ -754,13 +796,13 @@ def _extractWithSanitizedPaths(
         )
 
         # Execute extraction to temp directory
-        stdout, stderr, code = _run_extract_cmd(temp_cmd, on_progress)
+        stdout, stderr, code = _run_extract_cmd(temp_cmd, on_progress, control)
         if code != 0:
             _raise_for_7z_error(code, stderr, archive_path, stdout=stdout)
 
         # Now move files from temp directory to final destination with sanitized names
         try:
-            _moveAndSanitizeFiles(temp_dir, output_path)
+            _moveAndSanitizeFiles(temp_dir, output_path, **_with_control(control))
             return True
         except Exception as e:
             raise ArchiveError(f"Failed to move extracted files: {e}")
@@ -790,9 +832,14 @@ def _extractWithSanitizedPaths(
                 pass  # Ignore cleanup errors
 
 
-def _moveAndSanitizeFiles(source_dir: str, target_dir: str) -> None:
+def _moveAndSanitizeFiles(
+    source_dir: str, target_dir: str, control: Optional[RunControl] = None
+) -> None:
     """
     Move files from source to target directory, sanitizing names as needed.
+
+    Between two files a cancel requested through `control` raises
+    ExtractionCancelled.
     """
     if not os.path.exists(source_dir):
         return
@@ -857,6 +904,8 @@ def _moveAndSanitizeFiles(source_dir: str, target_dir: str) -> None:
 
         # Move files with sanitized names
         for file in files:
+            if control is not None and control.cancelled:
+                raise ExtractionCancelled()
             source_file = os.path.join(root, file)
             sanitized_filename = sanitize_filename(file)
             target_file = os.path.join(target_subdir, sanitized_filename)

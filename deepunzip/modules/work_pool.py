@@ -11,6 +11,10 @@ See openspec/changes/archive/2026-10-25-redesign-work-pool-extraction/design.md.
 
 7-Zip access, prompting, uncloaking, deletion and output go through injected
 callables so the whole loop can be tested without real archives.
+
+With a `RunControl` a caller can pause the pool between two archives and
+cancel it at any time; a cancelled root is still finalized in an orderly
+state (see `WorkPool.run` and openspec/changes/add-run-control/design.md).
 """
 
 import contextlib
@@ -36,14 +40,20 @@ from deepunzip.modules.events import (  # re-exported for callers
     PromptNeeded,
     RootFinished,
     RoundStarted,
+    RunCancelled,
+    RunPaused,
+    RunResumed,
     SetAssembled,
 )
 from deepunzip.modules.const import OUTPUT_FOLDER, WORK_DIR_PREFIX
 from deepunzip.modules.file_utils import normalize_output_relative_path
+from deepunzip.modules.run_control import ExtractionCancelled, RunControl
 from deepunzip.modules.utils import sanitize_filename
 
 ASSEMBLY_DIR_NAME = ".assemble"
 DEFAULT_MAX_DEPTH = 10
+# Reason of an item that a cancel left unfinished (see WorkPool._mark_cancelled).
+CANCELLED = "cancelled"
 
 
 class Origin(Enum):
@@ -177,6 +187,9 @@ class PoolResult:
     work_dir_kept: bool
     deleted_sources: list[str] = field(default_factory=list)
     kept_sources: list[str] = field(default_factory=list)
+    # The extraction loop was left early because of a cancel. A request that
+    # arrived after the loop had ended does not set it.
+    cancelled: bool = False
 
     @property
     def unresolved(self) -> list[WorkItem]:
@@ -193,6 +206,11 @@ class PoolResult:
 
     def item(self, item_id: int) -> WorkItem:
         return next(i for i in self.items if i.id == item_id)
+
+    def sources_of(self, item: WorkItem) -> list[WorkItem]:
+        """The sources `item` descends from: extracting them produces it again
+        (an item discarded after a cancel is listed with these)."""
+        return [i for i in self.items if i.is_source and i.id in item.lineage]
 
 
 @dataclass
@@ -544,6 +562,7 @@ class WorkPool:
         emit: Optional[Callable[[Event], None]] = None,
         run_id: Optional[str] = None,
         password_growth: Optional[Callable[[], int]] = None,
+        control: Optional[RunControl] = None,
     ) -> None:
         self.root = os.path.abspath(root)
         self.sources = [os.path.abspath(s) for s in sources]
@@ -578,16 +597,42 @@ class WorkPool:
         # the pool then treats it like a learned password.
         self._password_growth = password_growth
         self._seen_growth = password_growth() if password_growth else 0
+        # Pause and cancel requests of the caller; None: never asked.
+        self.control = control
 
     # ---------- driver ----------
 
     def run(self) -> PoolResult:
         os.makedirs(self.work_dir, exist_ok=True)
         mark_work_dir(self.work_dir)
-        for path in sorted(self.sources):
-            if os.path.isfile(path):
-                self._add(path, Origin.SOURCE, (), 0, self.work_dir)
+        cancelled = False
+        try:
+            self._take_in(sorted(self.sources), Origin.SOURCE, (), 0, self.work_dir)
+            self._run_rounds()
+        except ExtractionCancelled:
+            # The only place a cancel is caught. Moved volumes are home
+            # already (_try_volumes); what was not finished is marked, and
+            # the root is then finalized like any other. The control is not
+            # looked at again, so a later request changes nothing.
+            cancelled = True
+            self.emit(RunCancelled(self.root))
+            self._mark_cancelled()
 
+        self._fail_remaining()
+        work_dir_kept = self._finalize()
+        result = PoolResult(
+            self.root,
+            self.items,
+            self.output_dir,
+            self.work_dir,
+            work_dir_kept,
+            cancelled=cancelled,
+        )
+        self._cleanup_sources(result)
+        self.emit(RootFinished(result))
+        return result
+
+    def _run_rounds(self) -> None:
         round_number = 0
         while True:
             round_number += 1
@@ -597,6 +642,7 @@ class WorkPool:
             if containers:
                 for item in sorted(containers, key=lambda i: i.path):
                     if item.kind is Kind.CONTAINER and item.state is State.PENDING:
+                        self._checkpoint()
                         self._open_container(item)
                 continue
             if self._assemble_ready_sets():
@@ -607,14 +653,54 @@ class WorkPool:
                 continue
             break
 
-        self._fail_remaining()
-        work_dir_kept = self._finalize()
-        result = PoolResult(
-            self.root, self.items, self.output_dir, self.work_dir, work_dir_kept
-        )
-        self._cleanup_sources(result)
-        self.emit(RootFinished(result))
-        return result
+    # ---------- run control ----------
+
+    def _checkpoint(self) -> None:
+        """Between two archives: wait while paused, leave the loop on a cancel.
+
+        Called before a container is opened, before a set is attempted and
+        before a prompt, never inside an extraction or an intake.
+        """
+        control = self.control
+        if control is None:
+            return
+        if control.wait_if_paused(lambda: self.emit(RunPaused(self.root))):
+            if not control.cancelled:
+                self.emit(RunResumed(self.root))
+        self._stop_if_cancelled()
+
+    def _stop_if_cancelled(self) -> None:
+        if self.control is not None and self.control.cancelled:
+            raise ExtractionCancelled()
+
+    def _mark_cancelled(self) -> None:
+        """Everything the cancel left undone becomes unresolved `cancelled`.
+
+        That is every pending item, including the archive that was being
+        extracted or classified. An item that already has an outcome keeps
+        it, and so do the pending continuation volumes of a primary that
+        already failed: they get the usual reason (_fail_remaining), so the
+        volumes of a failed set are still preserved together.
+        """
+        failed_sets = {
+            item.volume.key
+            for item in self.items
+            if item.kind is Kind.VOLUME
+            and item.volume is not None
+            and item.volume.is_primary
+            and item.state is State.UNRESOLVED
+        }
+        for item in self.items:
+            if item.state is not State.PENDING:
+                continue
+            if (
+                item.kind is Kind.VOLUME
+                and item.volume is not None
+                and not item.volume.is_primary
+                and item.volume.key in failed_sets
+            ):
+                continue
+            self._unresolve(item, CANCELLED)
 
     def _pending(self, kind: Kind) -> list[WorkItem]:
         return [i for i in self.items if i.kind is kind and i.state is State.PENDING]
@@ -638,6 +724,32 @@ class WorkPool:
 
     # ---------- intake ----------
 
+    def _take_in(
+        self,
+        paths: Sequence[str],
+        origin: Origin,
+        parents: tuple[int, ...],
+        depth: int,
+        rel_base: str,
+    ) -> None:
+        """Add files to the pool: uncloak, track and classify each in turn.
+
+        Intake is atomic with respect to a cancel. Classifying runs 7-Zip and
+        can end with ExtractionCancelled; the files not reached by then are
+        still tracked, as they are and pending, so no file exists in the work
+        directory without an item and no source goes unreported.
+        """
+        reached = 0
+        try:
+            for path in paths:
+                reached += 1
+                if origin is Origin.DERIVED or os.path.isfile(path):
+                    self._add(path, origin, parents, depth, rel_base)
+        finally:
+            for path in paths[reached:]:
+                if origin is Origin.DERIVED or os.path.isfile(path):
+                    self._track(path, path, origin, parents, depth, rel_base)
+
     def _add(
         self,
         path: str,
@@ -646,8 +758,22 @@ class WorkPool:
         depth: int,
         rel_base: str,
     ) -> WorkItem:
-        original_name = os.path.basename(path)
         new_path = self.uncloak(path, origin is Origin.SOURCE)
+        item = self._track(path, new_path, origin, parents, depth, rel_base)
+        self._classify(item)
+        return item
+
+    def _track(
+        self,
+        path: str,
+        new_path: str,
+        origin: Origin,
+        parents: tuple[int, ...],
+        depth: int,
+        rel_base: str,
+    ) -> WorkItem:
+        """Create the pending item of a file (`new_path`: its name now)."""
+        original_name = os.path.basename(path)
         item_id = self._next_id
         self._next_id += 1
         if origin is Origin.SOURCE:
@@ -668,7 +794,6 @@ class WorkPool:
         )
         self.items.append(item)
         self._by_id[item_id] = item
-        self._classify(item)
         return item
 
     def _classify(self, item: WorkItem) -> None:
@@ -765,8 +890,7 @@ class WorkPool:
             item.state = State.CONSUMED
             item.password_ref = outcome.password_ref
             rel_base = dest if item.is_source else item.rel_base
-            for path in files:
-                self._add(path, Origin.DERIVED, (item.id,), item.depth + 1, rel_base)
+            self._take_in(files, Origin.DERIVED, (item.id,), item.depth + 1, rel_base)
             self.emit(ItemOpened(item, len(files)))
             if not item.is_source:
                 self._discard_derived(item)
@@ -804,8 +928,12 @@ class WorkPool:
             if self._sync_passwords():
                 outcome = retry(None)
                 continue
+            self._checkpoint()
             self.emit(PromptNeeded(name))
             answer = self.prompt(name)
+            # A caller that cancels also ends its prompt; whatever that
+            # prompt returned is not tried.
+            self._stop_if_cancelled()
             if isinstance(answer, _SkipAll):
                 self._skip_all = True
                 break
@@ -869,6 +997,7 @@ class WorkPool:
             )
             if state.version == version and not retry_password:
                 continue
+            self._checkpoint()
             state.version = version
             state.password_epoch = self._password_epoch
             attempted = True
@@ -925,6 +1054,7 @@ class WorkPool:
         state: _SetState,
         password: Optional[str],
     ) -> bool:
+        self._stop_if_cancelled()  # before any volume moves
         if not self._probe_budget_left(primary, state):
             return False
         # Create the destination before any volume moves away, so it can never
@@ -1006,8 +1136,7 @@ class WorkPool:
         # Duplicates stand in for the used volumes: their sources must outlive
         # an unresolved output just the same.
         parents = tuple(v.id for v in volumes + duplicates)
-        for path in files:
-            self._add(path, Origin.DERIVED, parents, depth, rel_base)
+        self._take_in(files, Origin.DERIVED, parents, depth, rel_base)
         assert primary.volume is not None
         self._bump(primary.volume.key)
         self.emit(SetAssembled(primary, tuple(volumes), len(files)))
@@ -1122,9 +1251,11 @@ class WorkPool:
                 continue
             if self._sync_passwords():
                 return True  # the list grew: retry the sets before asking
+            self._checkpoint()
             state.prompted = True
             self.emit(PromptNeeded(primary.path))
             answer = self.prompt(primary.path)
+            self._stop_if_cancelled()  # the answer is not tried (see _with_prompt)
             if isinstance(answer, _SkipAll):
                 self._skip_all = True
                 return self._sync_passwords()
@@ -1239,6 +1370,12 @@ class WorkPool:
         copies = _NumberedCopies()
         for item in self.items:
             if item.is_source or not os.path.exists(item.path):
+                continue
+            if item.state is State.UNRESOLVED and item.reason == CANCELLED:
+                # Left unfinished by a cancel: it goes with the work
+                # directory. Its sources are kept (_cleanup_sources) and
+                # produce it again; a copy in the output would only be a
+                # stale archive that no later run looks at.
                 continue
             wanted = (
                 item.state in (State.FINAL, State.UNRESOLVED) or item.keep_in_output

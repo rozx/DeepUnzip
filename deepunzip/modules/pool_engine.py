@@ -11,7 +11,7 @@ With an event sink, extraction reports 7-Zip's percentage as Progress events.
 
 import os
 import shutil
-from typing import Callable, Optional, Protocol
+from typing import Any, Callable, Optional, Protocol
 
 from deepunzip.classes.ArchiveTypes import (
     ArchiveCorruptedError,
@@ -27,6 +27,7 @@ from deepunzip.modules import archive_utils
 from deepunzip.modules import multipart_assembly as ma
 from deepunzip.modules.const import PATH_ERROR_KEYWORDS
 from deepunzip.modules.events import Event, Progress
+from deepunzip.modules.run_control import RunControl
 from deepunzip.modules.work_pool import Outcome, PasswordRef
 
 
@@ -70,6 +71,7 @@ class SevenZipEngine:
         emit: Optional[Callable[[Event], None]] = None,
         on_learn: Optional[Callable[[], None]] = None,
         save_destination: Optional[Callable[[], str]] = None,
+        control: Optional[RunControl] = None,
     ) -> None:
         self.book = book
         self.seven_zip_path = seven_zip_path
@@ -78,6 +80,11 @@ class SevenZipEngine:
         self.on_learn = on_learn
         # Says where a typed password goes: "global" (the default) or "folder".
         self.save_destination = save_destination
+        # With a control every 7-Zip call can be stopped: a cancel raises
+        # ExtractionCancelled, which no handler below catches (it is not an
+        # Exception), so it is never an outcome or a reason to try the next
+        # password. Without one the helpers are called exactly as before.
+        self._control: dict[str, Any] = {} if control is None else {"control": control}
 
     # ---------- helpers ----------
 
@@ -123,13 +130,13 @@ class SevenZipEngine:
 
     def classify(self, path: str) -> str:
         if archive_utils.is_valid_archive(
-            path, password="", seven_zip_path=self.seven_zip_path
+            path, password="", seven_zip_path=self.seven_zip_path, **self._control
         ):
             return "container"
         if archive_utils._has_zip_document_extension(
             path
         ) and archive_utils._is_intact_zip_document(
-            path, password="", seven_zip_path=self.seven_zip_path
+            path, password="", seven_zip_path=self.seven_zip_path, **self._control
         ):
             return "regular"
         if archive_utils.detect_archive_extension(path) is None:
@@ -153,6 +160,7 @@ class SevenZipEngine:
                     seven_zip_path=self.seven_zip_path,
                     overwrite=True,
                     on_progress=self._progress(archive, total),
+                    **self._control,
                 )
             except ArchivePasswordError:
                 saw_password = True
@@ -180,7 +188,10 @@ class SevenZipEngine:
         for candidate in self._candidates(password, book):
             try:
                 archive_type, _content, volumes = archive_utils._list_archive_with7z(
-                    archive, password=candidate, seven_zip_path=self.seven_zip_path
+                    archive,
+                    password=candidate,
+                    seven_zip_path=self.seven_zip_path,
+                    **self._control,
                 )
             except ArchivePasswordError:
                 saw_password = True

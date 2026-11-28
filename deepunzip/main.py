@@ -31,6 +31,7 @@ from .modules.i18n import t
 from .modules.pool_engine import SevenZipEngine
 from .modules.rename_history import KIND_RELOCATION, RelocationLog, RenameHistory
 from .modules.render import create_renderer
+from .modules.run_control import RunControl
 
 EXIT_OK = 0
 EXIT_UNRESOLVED = 1
@@ -363,9 +364,10 @@ def _remove_leftover_work_dirs(
     left behind is redundant. A leftover is kept while a rename-history entry
     still points into it (a source volume that could not be moved home) or
     while the run that owns it is still going, and all are kept when this run
-    had to keep its own work directory.
+    had to keep its own work directory or was cancelled (a cancelled run did
+    not extract everything again).
     """
-    if result.work_dir_kept:
+    if result.work_dir_kept or result.cancelled:
         return
     held = [entry["renamed"] for entry in history.entries]
     key = (
@@ -418,6 +420,20 @@ def _report_rules(active: cloak_rule_store.ActiveRules) -> None:
         events.notice("info", "notice.rules_builtin_changed", path=active.user_path)
 
 
+def _root_may_start(control: Optional[RunControl], root: str) -> bool:
+    """The pause and cancel point before an input root.
+
+    Waits while the run is paused (the root before it is finalized by then);
+    False once the run is cancelled: `root` is then not touched at all.
+    """
+    if control is None:
+        return True
+    if control.wait_if_paused(lambda: events.emit(events.RunPaused(root))):
+        if not control.cancelled:
+            events.emit(events.RunResumed(root))
+    return not control.cancelled
+
+
 def extract_files(
     paths: List[str],
     use_recycle_bin: bool = True,
@@ -425,6 +441,8 @@ def extract_files(
     books: Optional[PasswordBooks] = None,
     save_destination: Optional[Callable[[], str]] = None,
     output_dirs: Optional[Mapping[str, str]] = None,
+    control: Optional[RunControl] = None,
+    prompt: Optional[Callable[[str], work_pool.PromptAnswer]] = None,
 ) -> list[work_pool.PoolResult]:
     """Run one work pool per input root; return the results in root order.
 
@@ -437,6 +455,17 @@ def extract_files(
     folder chosen for the root that path belongs to; a root without one
     writes to `<root>/unzipped/`. Every chosen folder is checked before any
     root is touched: `output_location.OutputRefused` says why one is refused.
+
+    With a `control` (`modules/run_control.py`) the caller can pause the run
+    between two archives and cancel it. A cancelled root is still finalized
+    and its result says `cancelled`; roots that have not started are not
+    started, so the list can be shorter than the roots. A control is used for
+    one call only.
+
+    `prompt` asks for the password of one archive; the default reads stdin
+    when `interactive`. A caller's own prompt is used whether or not stdin is
+    interactive, and a caller that cancels must also end the prompt it is
+    showing (by returning None): the answer is then not tried.
     """
     chosen_output = output_location.resolve_output_dirs(
         work_pool.group_input_roots(paths), output_dirs or {}
@@ -449,10 +478,14 @@ def extract_files(
     _report_rules(active_rules)
     detector = file_utils.create_cloaked_detector(active_rules)
     results: list[work_pool.PoolResult] = []
+    if prompt is None and interactive:
+        prompt = _prompt_for_password
 
     for index, (root, root_paths) in enumerate(
         work_pool.group_input_roots(paths), start=1
     ):
+        if not _root_may_start(control, root):
+            break
         events.emit(events.RootStarted(index, root))
         password_book = books.for_root(root)
 
@@ -469,6 +502,7 @@ def extract_files(
             emit=events.emit,
             on_learn=save_books,
             save_destination=save_destination,
+            control=control,
         )
         leftovers = work_pool.leftover_work_dirs(root)
         stranded = _maybe_recover_pending_renames(root, interactive)
@@ -499,13 +533,14 @@ def extract_files(
             root,
             sources,
             engine,
-            prompt=_prompt_for_password if interactive else None,
+            prompt=prompt,
             uncloak=uncloak,
             remove=remove,
             output_dir=chosen_output.get(root),
             relocations=RelocationLog(history),
             emit=events.emit,
             password_growth=password_growth,
+            control=control,
         )
         result = pool.run()
         _reconcile_history(history, result)

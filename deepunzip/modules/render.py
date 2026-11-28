@@ -33,6 +33,7 @@ from rich.text import Text
 from deepunzip.modules import events as ev
 from deepunzip.modules.i18n import CATALOG, t
 from deepunzip.modules.work_pool import (
+    CANCELLED,
     PasswordRef,
     PoolResult,
     State,
@@ -163,6 +164,22 @@ def output_location(result: PoolResult, path: str) -> str:
     folder = os.path.basename(result.output_dir)
     relative = os.path.relpath(path, result.output_dir)
     return os.path.join(folder, relative).replace(os.sep, "/")
+
+
+def unmoved_location(result: PoolResult, item: WorkItem) -> str:
+    """Where an unresolved item that was not moved to the output is.
+
+    Normally it is still where it was. A file from inside an archive that a
+    cancel left unfinished was removed with the work directory instead; the
+    text then names the sources that produce it again.
+    """
+    discarded = (
+        item.reason == CANCELLED and not item.is_source and not result.work_dir_kept
+    )
+    if not discarded:
+        return t("tree.in_place")
+    sources = ", ".join(shorten(source.name) for source in result.sources_of(item))
+    return t("tree.discarded", source=sources)
 
 
 # ------------------------------
@@ -356,7 +373,7 @@ class HumanRenderer(_Dispatcher):
             if item.output_path:
                 location = output_location(result, item.output_path)
             else:
-                location = t("tree.in_place")
+                location = unmoved_location(result, item)
             text = t(
                 "tree.unresolved",
                 name=shorten(item.name),

@@ -503,6 +503,21 @@ CATALOG: dict[str, dict[str, str]] = {
         "ja": "展開エラー",
         "ko": "압축 해제 오류",
     },
+    # ---------- run control (cancelled roots) ----------
+    "reason.cancelled": {
+        "en": "cancelled",
+        "zh": "已取消",
+        "zh-TW": "已取消",
+        "ja": "キャンセル",
+        "ko": "취소됨",
+    },
+    "tree.discarded": {
+        "en": "not kept; {source} produces it again",
+        "zh": "未保留；重新解压 {source} 即可再次得到",
+        "zh-TW": "未保留；重新解壓縮 {source} 即可再次取得",
+        "ja": "保持していません。{source} を再度展開すると得られます",
+        "ko": "보관하지 않음. {source} 압축을 다시 풀면 생성됩니다",
+    },
     # ---------- password prompt ----------
     "prompt.title": {
         "en": "No known password opens {name}.",

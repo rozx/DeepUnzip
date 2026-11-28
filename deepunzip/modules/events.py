@@ -91,6 +91,30 @@ class Notice:
 
 
 @dataclass(frozen=True)
+class RunPaused:
+    """A requested pause took effect: nothing is running. `root` is the input
+    root that continues on resume (the one in progress, or the next one when
+    the pause was reached between two roots)."""
+
+    root: str
+
+
+@dataclass(frozen=True)
+class RunResumed:
+    """A paused run is running again."""
+
+    root: str
+
+
+@dataclass(frozen=True)
+class RunCancelled:
+    """The extraction of `root` was left early because of a cancel; the root
+    is now being finalized (its RootFinished follows)."""
+
+    root: str
+
+
+@dataclass(frozen=True)
 class RootFinished:
     result: "PoolResult"
 
@@ -121,6 +145,9 @@ Event = Union[
     Progress,
     PromptNeeded,
     Notice,
+    RunPaused,
+    RunResumed,
+    RunCancelled,
     RootFinished,
     RunFailed,
     RunFinished,

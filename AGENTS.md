@@ -136,7 +136,7 @@ This repo uses **OpenSpec**. Active specs live in `openspec/specs/`, proposed ch
 - Put tests in `tests/`, named `test_*.py`.
 - Cover happy path and at least one edge case (e.g., missing password, invalid archive, cloaked file detection).
 - Prefer small, deterministic examples; avoid large fixtures unless needed.
-- Unit tests do **not** execute the real 7-Zip engine: mock the subprocess/extraction calls with `monkeypatch` and use the `tmp_path` fixture for filesystem effects. Pure helpers (regex / grouping / uncloaking / path normalization) are tested directly. See `tests/test_archive_utils.py` for the mocking pattern.
+- Unit tests do **not** execute the real 7-Zip engine: mock the subprocess/extraction calls with `monkeypatch` and use the `tmp_path` fixture for filesystem effects. Pure helpers (regex / grouping / uncloaking / path normalization) are tested directly. See `tests/test_archive_utils.py` for the mocking pattern. The one exception is the cancellable runner, which is tested by stopping a real but harmless child process (the Python interpreter), never 7-Zip.
 
 ## Coding Conventions
 - Keep functions small; prefer pure helpers in `modules/` when feasible.
@@ -284,7 +284,7 @@ Uncloaking renames source files *in place*. If a file is kept, the user must sti
   - clears the entries of deleted sources (`clear_for`);
   - reverts every remaining entry, so kept originals get their cloaked names back;
   - deletes the file on a clean run (`finalize`).
-- On startup (`_maybe_recover_pending_renames`), leftover `relocation` entries are restored automatically, without a prompt, because they would otherwise strand a source volume in a work directory. Leftover `uncloak` entries are offered for revert (default "no"). Leftover `temp.deepunzip-*` work directories are reported, and removed after the root's run (`_remove_leftover_work_dirs`, Recycle Bin unless `--permanent-delete`) unless that run kept its own work directory, a remaining history entry points into one, or the run that owns it is still going (`.owner` marker with PID and host; `work_pool.work_dir_in_use`; never `os.kill(pid, 0)` on Windows, which terminates the process).
+- On startup (`_maybe_recover_pending_renames`), leftover `relocation` entries are restored automatically, without a prompt, because they would otherwise strand a source volume in a work directory. Leftover `uncloak` entries are offered for revert (default "no"). Leftover `temp.deepunzip-*` work directories are reported, and removed after the root's run (`_remove_leftover_work_dirs`, Recycle Bin unless `--permanent-delete`) unless that run kept its own work directory or was cancelled, a remaining history entry points into one, or the run that owns it is still going (`.owner` marker with PID and host; `work_pool.work_dir_in_use`; never `os.kill(pid, 0)` on Windows, which terminates the process).
 - Tests: `tests/test_rename_history.py`, `tests/test_main.py`.
 
 ## Cleanup safety guards (do not break these)
@@ -295,7 +295,29 @@ Uncloaking renames source files *in place*. If a file is kept, the user must sti
 
   Regular files in the input root are `kept` and never touched. Deletion defaults to the Recycle Bin (`send2trash`); `--permanent-delete` overrides.
 - **Nothing is lost.** Before the work directory is removed, every unresolved derived item is moved to the root's output folder (`<root>/unzipped/`, or the chosen one), and a failed set's volumes are kept together. A failed move keeps the work directory and its sources.
-- **Multipart retention on failure.** A failed set never deletes or moves away source volumes. Volumes moved for an attempt always return home.
+  - **The one exception (decided by the owner): a cancelled root.** A file that came out of an archive and was left unfinished only because of the cancel (reason `cancelled`) is removed with the work directory and is not copied to the output. Every source it descends from is kept, so the next run produces it again; a copy in the output would be a stale archive that no later run looks at. An item that failed for another reason before the cancel is preserved as usual. See "Run control".
+- **Multipart retention on failure.** A failed set never deletes or moves away source volumes. Volumes moved for an attempt always return home, also when the attempt is cancelled.
+
+## Run control (cancel, pause, resume)
+A caller (the planned graphical interface) can pause a run and cancel it. The command line passes no control: Ctrl+C still ends the run as a fatal `cancelled` error with exit code 2, and the next run recovers as before.
+
+- Object: `RunControl` in `deepunzip/modules/run_control.py`. The caller calls `request_cancel()`, `request_pause()` and `resume()` from any thread and passes the control to `extract_files(control=...)`, which gives it to each root's `SevenZipEngine` and `WorkPool`. One control serves one call of `extract_files`; a cancelled control is never reused. Without a control nothing changes.
+- **Pause takes effect between archives.** The pool checks before it opens a container, before it attempts a set and before a prompt (`WorkPool._checkpoint`). The archive in progress finishes first, including the intake of its files. The end of a root is a pause point too: `extract_files` waits before the next root (`main._root_may_start`), after the current root is finalized. A cancel is honoured while pausing or paused.
+- **Cancel stops 7-Zip.** With a control, every 7-Zip call (extraction with or without progress, classification, header probe) runs through `seven_zip_progress.run_cancellable`. Helper threads only move the pipes' bytes; the calling thread waits with a short timeout, looks at the control, and reports progress, so a silent 7-Zip is stopped as promptly as a talkative one. On a cancel it terminates the process, kills it after `KILL_AFTER_SECONDS`, and raises `ExtractionCancelled` before the exit code is looked at (a terminated process reports 1 on Windows, which is also a 7-Zip warning).
+- **Without a control the two old runners are called exactly as before** (`_run_7z_cmd(cmd)`, `run_with_progress(cmd, on_progress)`), and a helper is given `control=` only when there is one (`archive_utils._with_control`). Many tests replace these helpers with fakes of a fixed signature.
+- **`ExtractionCancelled` is a `BaseException`**, like `KeyboardInterrupt`, because the handlers around 7-Zip calls catch `Exception` or `ArchiveError` to mean "not an archive", "broken" or "try the next password". It is caught in exactly one place, `WorkPool.run`. Do not catch it anywhere else (use `finally` for cleanup), and do not add `except BaseException` around a 7-Zip call.
+- **A cancelled root is finalized, not abandoned** (`WorkPool.run`):
+  - intake is atomic (`_take_in`): when the cancel arrives while sources or an archive's files are taken in, the files not reached yet are still tracked as pending items, so no file is in the work directory without an item;
+  - moved source volumes are back (the `finally` in `_try_volumes`);
+  - `_mark_cancelled` turns every pending item into unresolved `cancelled`, including the archive that was being extracted or classified. An item that already has a reason keeps it. A set has no reason until the final marking, so a pending set is `cancelled` even if its last attempt failed for a password;
+  - final files move to the output; unresolved derived items are preserved there, except the `cancelled` ones (the exception above);
+  - sources are deleted by the usual lineage rule, so a source with a cancelled descendant is kept;
+  - the result says `PoolResult.cancelled`, meaning "the loop was left early". A request that arrives after the loop has ended changes nothing. `PoolResult.sources_of(item)` names the sources that produce a discarded item again.
+- After a cancelled root, `extract_files` reconciles rename history as usual (kept sources get their names back), keeps the leftover work directories of earlier runs, and starts no further root: such a root is not scanned, renamed or given a work directory.
+- **A cancel waits for the phases that do not run 7-Zip:** scanning the root, recovery, hashing same-size volumes, moving results to the output, and source cleanup finish the step in progress.
+- **Prompts.** A prompt blocks the pool thread, so the engine cannot end it. A caller that cancels also ends the prompt it is showing (by returning `None`); the pool does not try whatever the prompt returned and shows no further prompt. `extract_files(prompt=...)` takes the caller's prompt; the default is the stdin prompt when `interactive`.
+- **Events.** `RunPaused`, `RunResumed` and `RunCancelled` name the input root and are emitted by the pool thread, the only thread that emits. The terminal, plain and JSON renderers ignore them, so `schema_version` stays 1. `unresolved` may carry the reason `cancelled`.
+- Tests: `tests/test_run_control.py` (control, 7-Zip helpers, engine), `tests/test_run_control_pool.py` (pool), `tests/test_run_control_main.py` (`extract_files`, renderers), and the runner in `tests/test_seven_zip_progress.py`, which stops a real but harmless child process (the Python interpreter), never 7-Zip.
 
 ## Multipart sets across containers
 Multipart volumes may come from the input root or from any container, at any depth. The work pool (`deepunzip/modules/work_pool.py`, with pure helpers in `multipart_assembly.py`) treats them uniformly.
