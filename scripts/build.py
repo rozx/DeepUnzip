@@ -1,14 +1,28 @@
 #!/usr/bin/env python3
 """
-Build script for creating standalone executable of DeepUnzip
+Build script for the standalone programs of DeepUnzip.
+
+- `poetry run build`: the console program, one file: `dist/deepunzip`
+  (`dist\\deepunzip.exe` on Windows). It never contains the graphical toolkit.
+- `poetry run build --gui`: the graphical program, windowed, as a folder:
+  `dist/deepunzip-gui/` with the executable `deepunzip-gui` and its libraries
+  in `_internal/`, and on macOS `dist/DeepUnzip.app`.
+
+Everything a target needs is checked before anything is removed, and each
+target removes only its own earlier output and its own PyInstaller work
+folder, so one can be built after the other.
 """
 
+import argparse
+import importlib.util
 import platform
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import List, NamedTuple, Optional, Sequence, Tuple
 
+import deepunzip
 from deepunzip.modules.render import configure_redirected_output
 from deepunzip.modules.seven_zip_runtime import (
     SevenZipNotFoundError,
@@ -16,16 +30,59 @@ from deepunzip.modules.seven_zip_runtime import (
     validate_engine,
 )
 
+# The graphical toolkit. The console program must not contain it.
+TOOLKIT_MODULES = ("PySide6", "shiboken6")
 
-def generate_spec_content(project_root: Path, scripts_dir: Path) -> str:
-    """Generate the PyInstaller spec file content dynamically."""
+# One generated spec per target. PyInstaller's work folder is
+# `build/<spec name>`, so the name also keeps the work folders apart.
+CONSOLE_SPEC_NAME = "build_standalone_generated"
+GUI_SPEC_NAME = "build_gui_generated"
 
-    # Define paths
-    main_script = scripts_dir / "standalone_main.py"
+CONSOLE_NAME = "deepunzip"
+GUI_NAME = "deepunzip-gui"
+APP_BUNDLE_NAME = "DeepUnzip.app"
+BUNDLE_IDENTIFIER = "io.github.rozx.deepunzip"
 
-    # Define data files to include
-    data_files = []
+# Finder offers a drop on the app icon only for document types the bundle
+# declares: any file and any folder. "Alternate" keeps the app from becoming
+# the default program for anything.
+BUNDLE_DOCUMENT_TYPES = [
+    {
+        "CFBundleTypeName": "Files and folders",
+        "CFBundleTypeRole": "Viewer",
+        "LSHandlerRank": "Alternate",
+        "LSItemContentTypes": ["public.data", "public.folder"],
+    }
+]
 
+Pairs = List[Tuple[str, str]]
+
+
+class BuildInputNotFoundError(FileNotFoundError):
+    """Something the build needs is missing."""
+
+
+class BuiltInRulesNotFoundError(BuildInputNotFoundError):
+    """`deepunzip/config/cloaked_file_rules.json` is missing."""
+
+
+class NativeInputs(NamedTuple):
+    """What both programs bundle: the host's engine, its licence and the
+    built-in uncloaking rules."""
+
+    binaries: Pairs
+    engine_destination: str
+    license_file: Path
+    rules_file: Path
+
+
+def toolkit_installed() -> bool:
+    """True when the graphical toolkit can be imported by this interpreter."""
+    return importlib.util.find_spec(TOOLKIT_MODULES[0]) is not None
+
+
+def _native_inputs(project_root: Path) -> NativeInputs:
+    """Find and check the files both programs bundle."""
     # Include only the native engine; PyInstaller preserves executable mode.
     engine = bundled_engine_path(project_root)
     validate_engine(engine, bundled=True)
@@ -36,16 +93,30 @@ def generate_spec_content(project_root: Path, scripts_dir: Path) -> str:
     license_file = engine.parent / "License.txt"
     if not license_file.is_file():
         raise SevenZipNotFoundError(f"7-Zip license not found at: {license_file}")
-    data_files.append(f"    ({str(license_file)!r}, {destination!r}),")
 
-    # Add config files
-    config_dir = project_root / "deepunzip" / "config"
-    cloaked_rules_file = config_dir / "cloaked_file_rules.json"
-    if cloaked_rules_file.exists():
-        data_files.append(
-            f'    (r"{cloaked_rules_file}", "deepunzip/config"),'
+    # The built-in uncloaking rules. A package without them would restore no
+    # disguised name, so a missing file fails the build. The user's own rules
+    # file (in the program folder) is never bundled.
+    rules_file = project_root / "deepunzip" / "config" / "cloaked_file_rules.json"
+    if not rules_file.is_file():
+        raise BuiltInRulesNotFoundError(
+            f"Built-in uncloaking rules not found at: {rules_file}"
         )
+    return NativeInputs(binaries, destination, license_file, rules_file)
 
+
+def generate_spec_content(project_root: Path, scripts_dir: Path) -> str:
+    """Generate the PyInstaller spec of the console program."""
+
+    # Define paths
+    main_script = scripts_dir / "standalone_main.py"
+
+    native = _native_inputs(project_root)
+    binaries = native.binaries
+    data_files = [
+        f"    ({str(native.license_file)!r}, {native.engine_destination!r}),",
+        f'    (r"{native.rules_file}", "deepunzip/config"),',
+    ]
     data_files_str = "\n".join(data_files)
 
     # Check for icon file
@@ -88,6 +159,7 @@ a = Analysis(
         'deepunzip.modules.seven_zip_progress',
         'deepunzip.modules.work_pool',
         'deepunzip.modules.pool_engine',
+        'deepunzip.modules.program_folder',
         'deepunzip.modules.const',
         'deepunzip.modules.utils',
         'deepunzip.modules.regex',
@@ -99,7 +171,8 @@ a = Analysis(
     hookspath=[],
     hooksconfig={{}},
     runtime_hooks=[],
-    excludes=[],
+    # The graphical toolkit stays out, also when it is installed.
+    excludes={list(TOOLKIT_MODULES)!r},
     noarchive=False,
     optimize=0,
 )
@@ -112,7 +185,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [('X utf8', None, 'OPTION')],  # Preserve Chinese output in redirected CI logs.
-    name='deepunzip',
+    name={CONSOLE_NAME!r},
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -131,32 +204,219 @@ exe = EXE(
     return spec_content
 
 
-def main() -> int:
+def _gui_datas(project_root: Path) -> Pairs:
+    """Find and check the data only the graphical program bundles."""
+    # The Settings page reads the 7-Zip version from the manifest.
+    manifest = project_root / "7z" / "manifest.json"
+    if not manifest.is_file():
+        raise BuildInputNotFoundError(f"7-Zip manifest not found at: {manifest}")
+    datas = [(str(manifest), "7z")]
+
+    # The toolkit's notice and licence texts must travel with its libraries.
+    notices_dir = project_root / "licenses" / "pyside6"
+    notice = notices_dir / "NOTICE.txt"
+    if not notice.is_file():
+        raise BuildInputNotFoundError(f"Toolkit notice not found at: {notice}")
+    notices = sorted(notices_dir.glob("*.txt"))
+    if len(notices) < 2:
+        raise BuildInputNotFoundError(
+            f"Toolkit licence texts not found in: {notices_dir}"
+        )
+    datas.extend((str(path), "licenses/pyside6") for path in notices)
+
+    # The window icon, where `gui.views.services.app_icon_path` looks for it.
+    window_icon = project_root / "icons" / "app_icon.png"
+    if window_icon.is_file():
+        datas.append((str(window_icon), "icons"))
+    return datas
+
+
+def _icon(project_root: Path, name: str) -> Optional[str]:
+    path = project_root / "icons" / name
+    return str(path) if path.exists() else None
+
+
+def generate_gui_spec_content(project_root: Path, scripts_dir: Path) -> str:
+    """Generate the PyInstaller spec of the graphical program: windowed, one
+    folder, and on macOS an app bundle around that folder."""
+    system = platform.system()
+    main_script = scripts_dir / "standalone_gui.py"
+
+    native = _native_inputs(project_root)
+    datas = [
+        (str(native.license_file), native.engine_destination),
+        (str(native.rules_file), "deepunzip/config"),
+        *_gui_datas(project_root),
+    ]
+    exe_icon = _icon(project_root, "app_icon.ico") if system == "Windows" else None
+
+    # UPX stays off for this target: it is known to damage Qt's libraries and
+    # plug-ins, and the toolkit's libraries are meant to stay replaceable files.
+    spec_content = f"""# -*- mode: python ; coding: utf-8 -*-
+# This file is generated automatically by the build script
+
+a = Analysis(
+    [{str(main_script)!r}],
+    pathex=[{str(project_root)!r}],
+    binaries={native.binaries!r},
+    datas={datas!r},
+    hiddenimports=['deepunzip.gui.app'],
+    hookspath=[],
+    hooksconfig={{}},
+    runtime_hooks=[],
+    excludes=[],
+    noarchive=False,
+    optimize=0,
+)
+
+pyz = PYZ(a.pure)
+
+# One folder: the libraries stay separate files beside the executable.
+exe = EXE(
+    pyz,
+    a.scripts,
+    [('X utf8', None, 'OPTION')],  # The same text decoding as the console program.
+    exclude_binaries=True,
+    name={GUI_NAME!r},
+    debug=False,
+    bootloader_ignore_signals=False,
+    strip=False,
+    upx=False,
+    console=False,
+    disable_windowed_traceback=False,
+    argv_emulation=False,
+    target_arch=None,
+    codesign_identity=None,
+    entitlements_file=None,
+    icon={exe_icon!r},
+)
+
+coll = COLLECT(
+    exe,
+    a.binaries,
+    a.datas,
+    strip=False,
+    upx=False,
+    upx_exclude=[],
+    name={GUI_NAME!r},
+)
+"""
+    if system == "Darwin":
+        info_plist = {"CFBundleDocumentTypes": BUNDLE_DOCUMENT_TYPES}
+        spec_content += f"""
+app = BUNDLE(
+    coll,
+    name={APP_BUNDLE_NAME!r},
+    icon={_icon(project_root, "app_icon.icns")!r},
+    bundle_identifier={BUNDLE_IDENTIFIER!r},
+    version={deepunzip.__version__!r},
+    info_plist={info_plist!r},
+)
+"""
+    return spec_content
+
+
+def _own_outputs(dist_dir: Path, gui: bool) -> List[Path]:
+    """What a target may remove from `dist`: its own earlier output."""
+    if gui:
+        return [dist_dir / GUI_NAME, dist_dir / APP_BUNDLE_NAME]
+    return [_built_program(dist_dir, gui=False)]
+
+
+def _built_program(dist_dir: Path, gui: bool) -> Path:
+    """The executable a successful build of the target leaves in `dist`."""
+    suffix = ".exe" if platform.system() == "Windows" else ""
+    if not gui:
+        return dist_dir / f"{CONSOLE_NAME}{suffix}"
+    if platform.system() == "Darwin":
+        return dist_dir / APP_BUNDLE_NAME / "Contents" / "MacOS" / GUI_NAME
+    return dist_dir / GUI_NAME / f"{GUI_NAME}{suffix}"
+
+
+def _remove(path: Path) -> None:
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path)
+    elif path.exists() or path.is_symlink():
+        path.unlink()
+
+
+def _tree_size(folder: Path) -> int:
+    """The bytes of the files in a folder; a symbolic link counts as a link."""
+    return sum(
+        path.lstat().st_size
+        for path in folder.rglob("*")
+        if path.is_symlink() or path.is_file()
+    )
+
+
+def _report_console(exe_path: Path) -> None:
+    size_mb = exe_path.stat().st_size / (1024 * 1024)
+    print(f"📦 Executable created: {exe_path}")
+    print(f"📏 Size: {size_mb:.1f} MB")
+    print("🎯 You can now distribute this single file!")
+
+
+def _finish_gui(dist_dir: Path) -> None:
+    """Leave one package of the graphical program in `dist` and report it."""
+    folder = dist_dir / GUI_NAME
+    if platform.system() == "Darwin":
+        # The app bundle is the package; the folder it was made from is not.
+        _remove(folder)
+        package = dist_dir / APP_BUNDLE_NAME
+        print(f"📦 Application created: {package}")
+    else:
+        package = folder
+        print(f"📦 Program folder created: {package}")
+    size_mb = _tree_size(package) / (1024 * 1024)
+    print(f"📏 Size: {size_mb:.1f} MB")
+    print("🎯 Distribute it whole: the program needs every file in it!")
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
     configure_redirected_output()  # emoji must survive a GBK pipe on Windows
+    parser = argparse.ArgumentParser(
+        prog="build",
+        description="Build a standalone DeepUnzip program for this platform.",
+    )
+    parser.add_argument(
+        "--gui",
+        action="store_true",
+        help="build the graphical program (deepunzip-gui) "
+        "instead of the console program (deepunzip)",
+    )
+    gui = parser.parse_args(sys.argv[1:] if argv is None else argv).gui
+
     # Get project root directory (parent of scripts directory)
     project_root = Path(__file__).parent.parent.absolute()
     scripts_dir = Path(__file__).parent.absolute()
 
-    # Validate native assets before removing any previous build output.
+    # Validate every input before removing any previous build output.
     try:
-        spec_content = generate_spec_content(project_root, scripts_dir)
-    except SevenZipNotFoundError as exc:
+        if gui:
+            if not toolkit_installed():
+                raise BuildInputNotFoundError(
+                    "The graphical toolkit (PySide6) is not installed. "
+                    "Install it with: poetry install --with gui"
+                )
+            spec_content = generate_gui_spec_content(project_root, scripts_dir)
+        else:
+            spec_content = generate_spec_content(project_root, scripts_dir)
+    except (SevenZipNotFoundError, BuildInputNotFoundError) as exc:
         print(f"❌ Error: {exc}")
         return 1
 
-    # Clean previous builds
+    # Clean this target's previous build, and nothing else.
+    spec_name = GUI_SPEC_NAME if gui else CONSOLE_SPEC_NAME
     build_dir = project_root / "build"
     dist_dir = project_root / "dist"
 
     print("🧹 Cleaning previous builds...")
-    if build_dir.exists():
-        shutil.rmtree(build_dir)
-    if dist_dir.exists():
-        shutil.rmtree(dist_dir)
+    for path in [build_dir / spec_name, *_own_outputs(dist_dir, gui)]:
+        _remove(path)
 
     # Generate spec file dynamically
     print("📝 Generating PyInstaller spec file...")
-    spec_file = scripts_dir / "build_standalone_generated.spec"
+    spec_file = scripts_dir / f"{spec_name}.spec"
 
     with open(spec_file, "w", encoding="utf-8") as f:
         f.write(spec_content)
@@ -164,7 +424,10 @@ def main() -> int:
     print(f"✅ Spec file generated: {spec_file}")
 
     # Run PyInstaller
-    print("🔨 Building standalone executable...")
+    if gui:
+        print("🔨 Building the graphical program...")
+    else:
+        print("🔨 Building standalone executable...")
     try:
         subprocess.run(
             [
@@ -173,6 +436,10 @@ def main() -> int:
                 "PyInstaller",
                 "--clean",
                 "--noconfirm",
+                "--distpath",
+                str(dist_dir),
+                "--workpath",
+                str(build_dir),
                 str(spec_file),
             ],
             cwd=project_root,
@@ -182,16 +449,14 @@ def main() -> int:
         print("✅ Build completed successfully!")
 
         # Check if executable was created
-        suffix = ".exe" if platform.system() == "Windows" else ""
-        exe_path = dist_dir / f"deepunzip{suffix}"
-        if exe_path.exists():
-            size_mb = exe_path.stat().st_size / (1024 * 1024)
-            print(f"📦 Executable created: {exe_path}")
-            print(f"📏 Size: {size_mb:.1f} MB")
-            print("🎯 You can now distribute this single file!")
-        else:
+        exe_path = _built_program(dist_dir, gui)
+        if not exe_path.exists():
             print("❌ Error: Executable not found in dist folder")
             return 1
+        if gui:
+            _finish_gui(dist_dir)
+        else:
+            _report_console(exe_path)
 
     except subprocess.CalledProcessError as e:
         print(f"❌ Build failed with error code {e.returncode}")

@@ -9,22 +9,23 @@ Inspired by: https://github.com/TR-Supowe/Complex-Unzip-Tool
 ## Tech Stack
 
 ### Core Technologies
-- **Python**: 3.11+ (primary language)
+- **Python**: 3.13+ (primary language; one version for the project, CI and every package)
 - **Poetry**: Dependency management and packaging
 - **Typer**: CLI framework (version ^0.17.3)
 - **Rich**: Rich terminal output and progress display (version ^14.1.0)
 - **send2trash**: Safe file deletion to recycle bin (version ^1.8.3)
 - **7-Zip**: Archive extraction engine (26.03; native assets and licenses under `7z/`, selected by `modules/seven_zip_runtime.py`)
+- **PySide6** (Qt for Python, `pyside6-essentials` ^6.12): the toolkit of the optional graphical program. It is in the optional Poetry group `gui`; the console program does not need it and never imports it
 
 ### Development Tools
 - **pytest**: Testing framework (version ^7.4.0)
-- **black**: Code formatter (line-length: 88, target: py38+)
+- **black**: Code formatter (line-length: 88, target: py312, the newest the pinned black knows)
 - **flake8**: Linter (max-line-length: 88, ignores E203, W503)
-- **mypy**: Static type checker (python_version: 3.11, strict mode)
+- **mypy**: Static type checker (python_version: 3.13, strict mode)
 - **PyInstaller**: Standalone executable builder (version ^6.15.0)
 
 ### Build & Packaging
-- **Poetry scripts**: `deepunzip`, `dz` (deprecated aliases: `main`, `cuz`), `build`, `bump`, `bump-patch`, `bump-minor`, `bump-major`
+- **Poetry scripts**: `deepunzip`, `dz`, `deepunzip-gui` (the graphical program; needs the `gui` group), `build`, `bump`, `bump-patch`, `bump-minor`, `bump-major`
 - **Custom build scripts**: `scripts/build.py`, `scripts/build.bat`, `scripts/generate_icon.py`
 - **Version management**: `bump2version` (version ^1.0.1)
 
@@ -70,7 +71,8 @@ deepunzip/
 │   ├── archive_extension_utils.py  # Archive type detection
 │   ├── file_utils.py          # File operations
 │   ├── password_util.py       # Password file handling
-│   ├── cloaked_file_detector.py  # Filename uncloaking
+│   ├── cloaked_file_detector.py  # Filename uncloaking, rule validation
+│   ├── cloak_rule_store.py    # Built-in rules and the user rules file
 │   ├── const.py               # Constants
 │   ├── regex.py               # Regex patterns
 │   ├── events.py              # Run events and the event sink
@@ -78,16 +80,30 @@ deepunzip/
 │   ├── render.py              # Terminal, plain and JSON renderers
 │   ├── seven_zip_progress.py  # 7-Zip progress stream parser
 │   └── utils.py               # General utilities
+├── gui/                 # Optional graphical program (never imported by the CLI)
+│   ├── controller.py, queue_model.py, view_model.py, updates.py,
+│   │   result_view.py, threads.py   # every decision; no toolkit import
+│   ├── app.py                 # `deepunzip-gui`: start, language, arguments
+│   ├── bridge.py              # worker thread -> interface thread (queued Qt signal)
+│   ├── theme.py               # the one dark theme: constants and style sheet
+│   └── views/                 # PySide6 widgets: window, rail, Tasks page, dialogs
 └── config/              # Configuration files
-    └── cloaked_file_rules.json  # Cloaked file detection rules
+    └── cloaked_file_rules.json  # Built-in cloaked file detection rules
 ```
+
+**Graphical program (optional)**:
+- **Two layers.** The controller layer holds every decision and imports no toolkit, so it is tested without a display. The toolkit layer (`app.py`, `bridge.py`, `theme.py`, `views/`) only renders the view model and forwards what the user does. A rule that seems to be needed in a view belongs in the controller.
+- **Thread rule.** The interface thread calls the controller and alone changes the view model. The engine runs on one worker thread, one `extract_files` call per queue entry; each engine event is copied into a frozen update on the worker and crosses to the interface thread through a queued Qt signal (`bridge.QtThreads`), where progress updates are merged. A prompt blocks the worker until the interface thread answers.
+- **Same engine, no behaviour of its own.** It extracts through `main.extract_files` like the command line and makes no network request.
+- **Text.** Every label is a `gui.` key of the message catalog; the language is set once before the first view is built, and no module of the package calls `t()` at import time.
+- Details: `AGENTS.md`, sections "Graphical program: controller and queue" and "Graphical program: toolkit layer".
 
 **Design Principles**:
 - **Separation of Concerns**: Domain logic in `classes/`, utilities in `modules/`
 - **Single Responsibility**: Each module has a clear, focused purpose
 - **Error Handling**: Raise domain exceptions from `classes/ArchiveExceptions.py`
 - **Path Handling**: Prefer `pathlib.Path` over string paths
-- **Configuration-Driven**: Cloaked file rules in JSON config file
+- **Configuration-Driven**: Cloaked file rules are JSON: built-in rules in `config/`, replaced by a user rules file in the program folder when it is valid
 - **Dependency Injection**: Pass dependencies as callables (e.g. the work pool's engine, prompt, uncloaker and remover)
 
 **Key Patterns**:
@@ -209,16 +225,18 @@ poetry run pytest -v
 
 ### Password Management
 
-**Discovery Order**:
-1. Target directory: `passwords.txt` in the directory being processed
-2. Tool root directory: `passwords.txt` at repository root
+**Scopes and try order** (per input root):
+1. Global book: `passwords.txt` in the program folder (repository root in source runs), tried on every input root
+2. Folder book: `passwords.txt` in the input root's folder, tried on that root only
+
+One view per input root (`PasswordBooks.for_root`); another root's folder book is never used.
 
 **File Format**:
 - One password per line
 - Blank lines ignored
 - Encoding support: `utf-8-sig`, `utf-8`, `gbk`, `gb2312`, `big5`, `utf-16`, `utf-16-le`, `utf-16-be`
 - BOM handling: Stripped automatically
-- Saving: New passwords saved to local `passwords.txt` in UTF-8
+- Saving: both books can be written; a save merges with the file on disk and writes UTF-8 in one step; a typed password goes to the global book unless the caller chooses the folder book
 
 ### Nested Archive Handling
 
@@ -238,7 +256,7 @@ poetry run pytest -v
 
 ### Technical Constraints
 - **Platform**: Windows x64, macOS Intel/Apple Silicon, Linux x64/ARM64
-- **Python Version**: 3.11+ required for development
+- **Python Version**: 3.13+ required for development
 - **Shell**: PowerShell on Windows; bash/zsh on macOS/Linux
 - **File System**: Use host-native paths via pathlib/os.path
 - **Encoding**: Multiple encoding support for password files (Chinese character support)
@@ -275,6 +293,9 @@ poetry run pytest -v
 - **rich** (^14.1.0): Rich terminal output and progress bars
 - **send2trash** (^1.8.3): Safe file deletion to Recycle Bin
 
+### Optional Dependencies (Poetry group `gui`)
+- **pyside6-essentials** (^6.12): Qt for Python, for the graphical program only. Install with `poetry install --with gui`. It could not run below Python 3.12 (on 3.11 its Linux packages lose references to `True` and `None` and the interpreter dies); the project uses 3.13. Its wheels need macOS 14 or later, glibc 2.34 on Linux x64 and glibc 2.39 on Linux ARM64; these limits apply to the graphical program, not to the console program
+
 ### Development Dependencies
 - **pytest** (^7.4.0): Testing framework
 - **black** (^23.7.0): Code formatter
@@ -285,7 +306,7 @@ poetry run pytest -v
 
 ### Build Tools
 - **Poetry**: Dependency management and packaging
-- **Python**: 3.11+ interpreter
+- **Python**: 3.13+ interpreter
 - **PowerShell**: Default shell for Windows development
 
 ### No External Services
@@ -299,20 +320,23 @@ poetry run pytest -v
 - **poetry.lock**: Locked dependency versions
 - **.flake8**: Flake8 configuration
 - **.bumpversion.cfg**: Bump2version configuration
-- **cloaked_file_rules.json**: Cloaked file detection rules (in `deepunzip/config/`)
+- **cloaked_file_rules.json**: Built-in cloaked file detection rules (in `deepunzip/config/`, read-only, bundled into a release package)
+- **cloaked_file_rules.json** (program folder): the user's rule list; replaces the built-in rules when valid, otherwise the run warns and uses the built-ins
 
 ### Entry Points
 - **CLI Entry**: `deepunzip/__main__.py` and `deepunzip/main.py`
-- **Poetry Scripts**: `deepunzip`, `dz` (deprecated aliases: `main`, `cuz`), `build`, `bump`, `bump-patch`, `bump-minor`, `bump-major`
+- **Graphical Entry**: `deepunzip/gui/app.py` (`main`); without PySide6 it prints one line naming the `gui` group and exits with code 2
+- **Poetry Scripts**: `deepunzip`, `dz`, `deepunzip-gui`, `build`, `bump`, `bump-patch`, `bump-minor`, `bump-major`
 - **Standalone Executable**: `dist/deepunzip.exe` on Windows; `dist/deepunzip` on macOS/Linux (build on the target OS/architecture)
 
 ### Testing Infrastructure
 - **Test Runner**: pytest
 - **Test Location**: `tests/` directory
 - **Test Coverage**: Archive operations, cloaked file detection, file utilities, CLI integration
+- **Graphical program**: the controller layer is tested without a toolkit (`tests/test_gui_*.py` on `InlineThreads`); the bridge and the window are tested on Qt's offscreen platform (`tests/test_gui_bridge.py`, `tests/test_gui_window.py`, `tests/qt_support.py`) and are skipped when PySide6 is not installed. CI installs the `gui` group on the Ubuntu runner only
 
 ### Documentation
-- **README.md**: User-facing documentation (bilingual: English/Chinese)
+- **README.md**: User-facing documentation in Simplified Chinese, with translations `README.en.md`, `README.zh-TW.md`, `README.ja.md` and `README.ko.md` in the same structure; their screenshots (`docs/images/`) come from `scripts/generate_screenshots.py`
 - **AGENTS.md**: AI agent guidelines and project conventions
 - **Release Notes**: `docs/releaseNotes/vX.Y.Z.md`, bilingual, written by the `release-ready` skill (`.claude/skills/release-ready/`) on the `release/vX.Y.Z` branch
 - **OpenSpec**: `openspec/` directory for spec-driven development
@@ -338,13 +362,20 @@ poetry run flake8 deepunzip/ tests/
 
 # Type check
 poetry run mypy deepunzip/
+
+# Graphical program (optional dependency group)
+poetry install --with gui
+poetry run deepunzip-gui
+poetry run build --gui
 ```
 
 ### Key File Locations
 - **7-Zip Binary**: See `7z/README.md` for the native platform paths
-- **Config**: `deepunzip/config/cloaked_file_rules.json`
+- **Built-in uncloaking rules**: `deepunzip/config/cloaked_file_rules.json`
+- **User uncloaking rules**: `cloaked_file_rules.json` in the program folder, through `deepunzip/modules/cloak_rule_store.py`
 - **CLI Entry**: `deepunzip/__main__.py`
 - **Main Logic**: `deepunzip/main.py`
+- **Graphical program**: `deepunzip/gui/` (entry `deepunzip/gui/app.py`)
 - **Core Modules**: `deepunzip/modules/`
 - **Domain Classes**: `deepunzip/classes/`
 - **Tests**: `tests/`

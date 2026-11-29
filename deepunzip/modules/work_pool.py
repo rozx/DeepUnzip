@@ -11,9 +11,15 @@ See openspec/changes/archive/2026-10-25-redesign-work-pool-extraction/design.md.
 
 7-Zip access, prompting, uncloaking, deletion and output go through injected
 callables so the whole loop can be tested without real archives.
+
+With a `RunControl` a caller can pause the pool between two archives and
+cancel it at any time; a cancelled root is still finalized in an orderly
+state (see `WorkPool.run` and
+openspec/changes/archive/2026-11-29-add-run-control/design.md).
 """
 
 import contextlib
+import errno
 import hashlib
 import json
 import os
@@ -36,14 +42,21 @@ from deepunzip.modules.events import (  # re-exported for callers
     PromptNeeded,
     RootFinished,
     RoundStarted,
+    RunCancelled,
+    RunPaused,
+    RunResumed,
     SetAssembled,
 )
 from deepunzip.modules.const import OUTPUT_FOLDER, WORK_DIR_PREFIX
 from deepunzip.modules.file_utils import normalize_output_relative_path
-from deepunzip.modules.utils import sanitize_filename
+from deepunzip.modules.output_location import inside_work_dir
+from deepunzip.modules.run_control import ExtractionCancelled, RunControl
+from deepunzip.modules.utils import sanitize_filename, write_text_atomic
 
 ASSEMBLY_DIR_NAME = ".assemble"
 DEFAULT_MAX_DEPTH = 10
+# Reason of an item that a cancel left unfinished (see WorkPool._mark_cancelled).
+CANCELLED = "cancelled"
 
 
 class Origin(Enum):
@@ -177,6 +190,9 @@ class PoolResult:
     work_dir_kept: bool
     deleted_sources: list[str] = field(default_factory=list)
     kept_sources: list[str] = field(default_factory=list)
+    # The extraction loop was left early because of a cancel. A request that
+    # arrived after the loop had ended does not set it.
+    cancelled: bool = False
 
     @property
     def unresolved(self) -> list[WorkItem]:
@@ -193,6 +209,11 @@ class PoolResult:
 
     def item(self, item_id: int) -> WorkItem:
         return next(i for i in self.items if i.id == item_id)
+
+    def sources_of(self, item: WorkItem) -> list[WorkItem]:
+        """The sources `item` descends from: extracting them produces it again
+        (an item discarded after a cancel is listed with these)."""
+        return [i for i in self.items if i.is_source and i.id in item.lineage]
 
 
 @dataclass
@@ -272,13 +293,19 @@ def _md5(path: str, cache: dict[str, str]) -> str:
 
 
 def _same_content(path: str, existing: str, cache: dict[str, str]) -> bool:
-    """True if `existing` is a file with the same size and MD5 as `path`."""
+    """True if `existing` is a file with the same size and MD5 as `path`.
+
+    An empty file is never the same: it may be another run's placeholder of
+    the name (`_publish` where hard links are not possible), not yet filled.
+    A run tried again may therefore add a numbered copy of an empty file.
+    """
     try:
-        return (
-            os.path.isfile(existing)
-            and os.path.getsize(existing) == os.path.getsize(path)
-            and _md5(existing, cache) == _md5(path, cache)
-        )
+        size = os.path.getsize(path)
+        if size == 0:
+            return False
+        if not (os.path.isfile(existing) and os.path.getsize(existing) == size):
+            return False
+        return _md5(existing, cache) == _md5(path, cache)
     except OSError:
         return False
 
@@ -420,28 +447,66 @@ def mark_work_dir(work_dir: str, pid: Optional[int] = None) -> None:
     owner = {"pid": os.getpid() if pid is None else pid, "host": socket.gethostname()}
     path = os.path.join(work_dir, OWNER_FILE)
     with contextlib.suppress(OSError):
-        with open(path + ".tmp", "w", encoding="utf-8") as handle:
-            json.dump(owner, handle)
-        os.replace(path + ".tmp", path)
+        # Own exclusive staging file; a link at either name is replaced,
+        # never written through.
+        write_text_atomic(path, json.dumps(owner), follow_link=False)
 
 
 def work_dir_in_use(work_dir: str) -> bool:
     """True if the run that owns `work_dir` may still be running.
 
-    A directory without a readable owner (an older version, or a run that died
-    before marking it) is a leftover. An owner on another computer cannot be
-    checked, so it counts as running. This process never owns a leftover: its
-    PID belonged to an earlier process.
+    A directory without an owner marker, or with a damaged one (an older
+    version, or a run that died before marking it), is a leftover; a marker
+    that exists but cannot be read counts as running. An owner on another
+    computer cannot be checked, so it counts as running. This process never
+    owns a leftover: its PID belonged to an earlier process.
     """
     try:
         with open(os.path.join(work_dir, OWNER_FILE), encoding="utf-8") as handle:
             owner = json.load(handle)
         pid, host = int(owner["pid"]), str(owner["host"])
-    except (OSError, ValueError, TypeError, KeyError):
+    except FileNotFoundError:
+        return False
+    except OSError:
+        # A marker that exists but cannot be read (another account's private
+        # marker on a shared root): its run may be live, so keep its files.
+        return True
+    except (ValueError, TypeError, KeyError):
         return False
     if host != socket.gethostname():
         return True
     return pid != os.getpid() and _process_running(pid)
+
+
+def live_work_dir_overlapping(root: str) -> Optional[str]:
+    """A work directory of another running process whose run overlaps a run
+    on `root`, or None.
+
+    That is one anywhere in what a scan of `root` takes in (below `root`,
+    skipping the output folders and work directories as `read_dir` does,
+    following no links): that run is working on part of this input. And
+    one directly in an ancestor of `root`: a run there scans `root` too.
+    The search stops at the first one found.
+    """
+    for folder, dirs, _files in os.walk(root):
+        keep = []
+        for name in dirs:
+            path = os.path.join(folder, name)
+            if name.startswith(WORK_DIR_PREFIX):
+                if work_dir_in_use(path):
+                    return path
+            elif name != OUTPUT_FOLDER:
+                keep.append(name)
+        dirs[:] = keep
+    current = os.path.abspath(root)
+    while True:
+        parent = os.path.dirname(current)
+        if parent == current:
+            return None
+        for leftover in leftover_work_dirs(parent):
+            if work_dir_in_use(leftover):
+                return leftover
+        current = parent
 
 
 def _process_running(pid: int) -> bool:
@@ -489,6 +554,93 @@ def _default_remove(path: str) -> bool:
         return False
 
 
+# A file being copied to an output folder on another volume has this name
+# prefix until it is complete.
+PARTIAL_PREFIX = ".deepunzip-part-"
+# How many numbered names a move tries when other writers keep taking them.
+_MAX_NAME_ATTEMPTS = 100
+
+
+def _publish(source: str, destination: str) -> None:
+    """Rename `source` to `destination`, never replacing a file already there.
+
+    Another run may publish a file of the same name between the check for a
+    free name and the move; it then keeps its file and this one raises
+    FileExistsError. On Windows a rename refuses an existing destination. On
+    other systems a rename would replace it, so the file is hard-linked under
+    the new name, which fails if the name is taken, and the old name removed.
+    Where hard links are not possible (some file systems, a symbolic link)
+    the name is first reserved with an empty file created exclusively, which
+    only this writer can then replace.
+    """
+    if sys.platform == "win32":
+        os.rename(source, destination)
+        return
+    if not os.path.islink(source):
+        try:
+            os.link(source, destination, follow_symlinks=False)
+        except FileExistsError:
+            raise
+        except OSError as error:
+            if error.errno == errno.EXDEV:
+                raise
+        else:
+            try:
+                os.unlink(source)
+            except OSError:
+                with contextlib.suppress(OSError):
+                    os.unlink(destination)
+                raise
+            return
+    # The empty placeholder reserves the name: FileExistsError if it is
+    # taken; only this writer then replaces it.
+    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0)
+    os.close(os.open(destination, flags, 0o600))
+    try:
+        os.replace(source, destination)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(destination)
+        raise
+
+
+def _copy_complete(source: str, destination: str) -> None:
+    """Copy a file so that `destination` exists only once it is complete."""
+    folder = os.path.dirname(destination)
+    partial = os.path.join(folder, PARTIAL_PREFIX + uuid.uuid4().hex[:8])
+    try:
+        if os.path.islink(source):
+            os.symlink(os.readlink(source), partial)
+        else:
+            shutil.copy2(source, partial)
+        _publish(partial, destination)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.remove(partial)
+        raise
+
+
+def move_file(source: str, destination: str) -> None:
+    """Move a file to the output; it is under its final name only when complete.
+
+    On the same volume the move is a rename. A rename cannot reach another
+    volume: the file is then copied under a temporary name in the destination
+    folder and renamed when the copy is complete, and a failed copy removes
+    the temporary file. A partial file under the final name would pass for a
+    different file of that name in the next run. Neither way replaces a file
+    that is already under `destination`: FileExistsError, nothing moved.
+    """
+    try:
+        _publish(source, destination)
+        return
+    except FileExistsError:
+        raise
+    except OSError:
+        pass  # another volume, most likely; a copy tells the real reason
+    _copy_complete(source, destination)
+    os.unlink(source)
+
+
 # ------------------------------
 # The pool
 # ------------------------------
@@ -513,6 +665,8 @@ class WorkPool:
         mover: Optional[Callable[[str, str], object]] = None,
         emit: Optional[Callable[[Event], None]] = None,
         run_id: Optional[str] = None,
+        password_growth: Optional[Callable[[], int]] = None,
+        control: Optional[RunControl] = None,
     ) -> None:
         self.root = os.path.abspath(root)
         self.sources = [os.path.abspath(s) for s in sources]
@@ -527,7 +681,7 @@ class WorkPool:
         self.uncloak = uncloak or (lambda path, _is_source: path)
         self.remove = remove or _default_remove
         self.relocations: RelocationLog = relocations or MemoryRelocationLog()
-        self.mover = mover or shutil.move
+        self.mover = mover or move_file
         self.emit = emit or (lambda _event: None)
 
         self.items: list[WorkItem] = []
@@ -542,24 +696,57 @@ class WorkPool:
         # Bumped whenever a password is learned, so sets that failed on a
         # password are retried with it before anyone is prompted again.
         self._password_epoch = 0
+        # A counter of additions to the root's password list. Someone else may
+        # add a password while the pool runs (an editor on another thread);
+        # the pool then treats it like a learned password.
+        self._password_growth = password_growth
+        self._seen_growth = password_growth() if password_growth else 0
+        # Pause and cancel requests of the caller; None: never asked.
+        self.control = control
 
     # ---------- driver ----------
 
     def run(self) -> PoolResult:
         os.makedirs(self.work_dir, exist_ok=True)
         mark_work_dir(self.work_dir)
-        for path in sorted(self.sources):
-            if os.path.isfile(path):
-                self._add(path, Origin.SOURCE, (), 0, self.work_dir)
+        cancelled = False
+        try:
+            self._take_in(sorted(self.sources), Origin.SOURCE, (), 0, self.work_dir)
+            self._run_rounds()
+        except ExtractionCancelled:
+            # The only place a cancel is caught. Moved volumes are home
+            # already (_try_volumes); what was not finished is marked, and
+            # the root is then finalized like any other. The control is not
+            # looked at again, so a later request changes nothing.
+            cancelled = True
+            self.emit(RunCancelled(self.root))
+            self._mark_cancelled()
 
+        self._fail_remaining()
+        work_dir_kept = self._finalize()
+        result = PoolResult(
+            self.root,
+            self.items,
+            self.output_dir,
+            self.work_dir,
+            work_dir_kept,
+            cancelled=cancelled,
+        )
+        self._cleanup_sources(result)
+        self.emit(RootFinished(result))
+        return result
+
+    def _run_rounds(self) -> None:
         round_number = 0
         while True:
             round_number += 1
             self.emit(RoundStarted(round_number, *self._archive_counts()))
+            self._sync_passwords()
             containers = self._pending(Kind.CONTAINER)
             if containers:
                 for item in sorted(containers, key=lambda i: i.path):
                     if item.kind is Kind.CONTAINER and item.state is State.PENDING:
+                        self._checkpoint()
                         self._open_container(item)
                 continue
             if self._assemble_ready_sets():
@@ -568,16 +755,60 @@ class WorkPool:
                 continue
             if self._fall_back_to_containers():
                 continue
+            # A cancel that came while nothing reached a check point (an
+            # empty scan, only regular files or continuation volumes) is
+            # still a cancel: the caller then keeps earlier work directories.
+            self._stop_if_cancelled()
             break
 
-        self._fail_remaining()
-        work_dir_kept = self._finalize()
-        result = PoolResult(
-            self.root, self.items, self.output_dir, self.work_dir, work_dir_kept
-        )
-        self._cleanup_sources(result)
-        self.emit(RootFinished(result))
-        return result
+    # ---------- run control ----------
+
+    def _checkpoint(self) -> None:
+        """Between two archives: wait while paused, leave the loop on a cancel.
+
+        Called before a container is opened, before a set is attempted and
+        before a prompt, never inside an extraction or an intake.
+        """
+        control = self.control
+        if control is None:
+            return
+        if control.wait_if_paused(lambda: self.emit(RunPaused(self.root))):
+            if not control.cancelled:
+                self.emit(RunResumed(self.root))
+        self._stop_if_cancelled()
+
+    def _stop_if_cancelled(self) -> None:
+        if self.control is not None and self.control.cancelled:
+            raise ExtractionCancelled()
+
+    def _mark_cancelled(self) -> None:
+        """Everything the cancel left undone becomes unresolved `cancelled`.
+
+        That is every pending item, including the archive that was being
+        extracted or classified. An item that already has an outcome keeps
+        it, and so do the pending continuation volumes of a primary that
+        already failed: they get the usual reason (_fail_remaining), so the
+        volumes of a failed set are still preserved together.
+        """
+        failed_sets = {
+            item.volume.key
+            for item in self.items
+            if item.kind is Kind.VOLUME
+            and item.volume is not None
+            and item.volume.is_primary
+            and item.state is State.UNRESOLVED
+        }
+        for item in self.items:
+            if item.state is not State.PENDING:
+                continue
+            if (
+                item.kind is Kind.VOLUME
+                and item.volume is not None
+                and not item.volume.is_primary
+                and item.volume.key in failed_sets
+            ):
+                continue
+            self._unresolve(item, CANCELLED)
 
     def _pending(self, kind: Kind) -> list[WorkItem]:
         return [i for i in self.items if i.kind is kind and i.state is State.PENDING]
@@ -601,6 +832,32 @@ class WorkPool:
 
     # ---------- intake ----------
 
+    def _take_in(
+        self,
+        paths: Sequence[str],
+        origin: Origin,
+        parents: tuple[int, ...],
+        depth: int,
+        rel_base: str,
+    ) -> None:
+        """Add files to the pool: uncloak, track and classify each in turn.
+
+        Intake is atomic with respect to a cancel. Classifying runs 7-Zip and
+        can end with ExtractionCancelled; the files not reached by then are
+        still tracked, as they are and pending, so no file exists in the work
+        directory without an item and no source goes unreported.
+        """
+        reached = 0
+        try:
+            for path in paths:
+                reached += 1
+                if origin is Origin.DERIVED or os.path.isfile(path):
+                    self._add(path, origin, parents, depth, rel_base)
+        finally:
+            for path in paths[reached:]:
+                if origin is Origin.DERIVED or os.path.isfile(path):
+                    self._track(path, path, origin, parents, depth, rel_base)
+
     def _add(
         self,
         path: str,
@@ -609,8 +866,22 @@ class WorkPool:
         depth: int,
         rel_base: str,
     ) -> WorkItem:
-        original_name = os.path.basename(path)
         new_path = self.uncloak(path, origin is Origin.SOURCE)
+        item = self._track(path, new_path, origin, parents, depth, rel_base)
+        self._classify(item)
+        return item
+
+    def _track(
+        self,
+        path: str,
+        new_path: str,
+        origin: Origin,
+        parents: tuple[int, ...],
+        depth: int,
+        rel_base: str,
+    ) -> WorkItem:
+        """Create the pending item of a file (`new_path`: its name now)."""
+        original_name = os.path.basename(path)
         item_id = self._next_id
         self._next_id += 1
         if origin is Origin.SOURCE:
@@ -631,7 +902,6 @@ class WorkPool:
         )
         self.items.append(item)
         self._by_id[item_id] = item
-        self._classify(item)
         return item
 
     def _classify(self, item: WorkItem) -> None:
@@ -728,8 +998,7 @@ class WorkPool:
             item.state = State.CONSUMED
             item.password_ref = outcome.password_ref
             rel_base = dest if item.is_source else item.rel_base
-            for path in files:
-                self._add(path, Origin.DERIVED, (item.id,), item.depth + 1, rel_base)
+            self._take_in(files, Origin.DERIVED, (item.id,), item.depth + 1, rel_base)
             self.emit(ItemOpened(item, len(files)))
             if not item.is_source:
                 self._discard_derived(item)
@@ -753,14 +1022,26 @@ class WorkPool:
         outcome: Outcome,
         retry: Callable[[Optional[str]], Outcome],
     ) -> Outcome:
-        """Prompt for a password while the outcome is a password failure."""
+        """Prompt for a password while the outcome is a password failure.
+
+        A password that entered the list since the failed attempt is tried
+        first, before the user is asked and again after a skipped prompt
+        (it may have been added while the prompt was open).
+        """
         while (
             outcome.status == "password"
             and self.prompt is not None
             and not self._skip_all
         ):
+            if self._sync_passwords():
+                outcome = retry(None)
+                continue
+            self._checkpoint()
             self.emit(PromptNeeded(name))
             answer = self.prompt(name)
+            # A caller that cancels also ends its prompt; whatever that
+            # prompt returned is not tried.
+            self._stop_if_cancelled()
             if isinstance(answer, _SkipAll):
                 self._skip_all = True
                 break
@@ -770,12 +1051,29 @@ class WorkPool:
             if outcome.ok:
                 self._learn(answer)
                 return Outcome("ok", answer, "entered", outcome.detail, outcome.volumes)
+        if outcome.status == "password" and self._sync_passwords():
+            outcome = retry(None)
         return outcome
 
     def _learn(self, password: str) -> None:
         """Remember a typed password and let password-failed sets retry."""
         self.engine.remember(password)
         self._password_epoch += 1
+        if self._password_growth is not None:
+            # Remembering grew the list; that growth is this epoch already.
+            self._seen_growth = self._password_growth()
+
+    def _sync_passwords(self) -> bool:
+        """True when the root's password list grew since the pool last looked;
+        password-failed sets are then due for a retry."""
+        if self._password_growth is None:
+            return False
+        growth = self._password_growth()
+        if growth == self._seen_growth:
+            return False
+        self._seen_growth = growth
+        self._password_epoch += 1
+        return True
 
     def _discard_derived(self, item: WorkItem) -> None:
         """Clean up a consumed derived file now; keep it as output if that fails."""
@@ -807,6 +1105,7 @@ class WorkPool:
             )
             if state.version == version and not retry_password:
                 continue
+            self._checkpoint()
             state.version = version
             state.password_epoch = self._password_epoch
             attempted = True
@@ -863,6 +1162,7 @@ class WorkPool:
         state: _SetState,
         password: Optional[str],
     ) -> bool:
+        self._stop_if_cancelled()  # before any volume moves
         if not self._probe_budget_left(primary, state):
             return False
         # Create the destination before any volume moves away, so it can never
@@ -944,8 +1244,7 @@ class WorkPool:
         # Duplicates stand in for the used volumes: their sources must outlive
         # an unresolved output just the same.
         parents = tuple(v.id for v in volumes + duplicates)
-        for path in files:
-            self._add(path, Origin.DERIVED, parents, depth, rel_base)
+        self._take_in(files, Origin.DERIVED, parents, depth, rel_base)
         assert primary.volume is not None
         self._bump(primary.volume.key)
         self.emit(SetAssembled(primary, tuple(volumes), len(files)))
@@ -1058,13 +1357,19 @@ class WorkPool:
                 continue
             if state.password_failures == 0 or state.other_failures:
                 continue
+            if self._sync_passwords():
+                return True  # the list grew: retry the sets before asking
+            self._checkpoint()
             state.prompted = True
             self.emit(PromptNeeded(primary.path))
             answer = self.prompt(primary.path)
+            self._stop_if_cancelled()  # the answer is not tried (see _with_prompt)
             if isinstance(answer, _SkipAll):
                 self._skip_all = True
-                return False
+                return self._sync_passwords()
             if answer is None:
+                if self._sync_passwords():
+                    return True  # added while the prompt was open
                 continue
             if self._attempt_set(primary, state, answer):
                 self._learn(answer)
@@ -1144,8 +1449,12 @@ class WorkPool:
         A different file with the same name is kept: `item` gets a numbered name.
         """
         destination = os.path.join(self.output_dir, self._output_relpath(item))
+        if self._refused_destination(os.path.dirname(destination)):
+            return False
         if os.path.exists(destination):
             for existing in copies.of(destination):
+                if inside_work_dir(existing) or self._leaves_output(existing):
+                    continue  # not a lasting file of this output folder
                 if _same_content(item.path, existing, digests):
                     with contextlib.suppress(OSError):
                         os.remove(item.path)
@@ -1159,12 +1468,68 @@ class WorkPool:
             counter += 1
         try:
             os.makedirs(os.path.dirname(destination), exist_ok=True)
-            self.mover(item.path, destination)
         except OSError:
+            return False
+        for _attempt in range(_MAX_NAME_ATTEMPTS):
+            try:
+                self.mover(item.path, destination)
+                break
+            except FileExistsError:
+                # Another writer took the name after it was found free.
+                destination = f"{stem}_{counter}{ext}"
+                counter += 1
+            except OSError:
+                return False
+        else:
             return False
         copies.added(destination)
         item.output_path = destination
         return True
+
+    def _refused_destination(self, folder: str) -> bool:
+        """True if files must not be placed in `folder`, as resolved on disk.
+
+        A folder inside a work directory is removed by a later run as a
+        leftover; that covers an output folder (the default one too) that is
+        itself a link there. A link below the output folder that leads out
+        of it is refused as well: only the output folder was chosen. The
+        output folder itself may be a link the user pointed elsewhere.
+        """
+        return inside_work_dir(folder) or self._leaves_output(folder)
+
+    def _leaves_output(self, path: str) -> bool:
+        """True if `path`, with links followed, is not inside the output
+        folder (itself resolved once, so a linked output folder is kept).
+
+        Folders are compared by place on disk (`os.path.samefile`), never by
+        spelling: a case-insensitive volume may spell the same folder in
+        another case, and on a case-sensitive one two spellings are two
+        folders. Only the part of `path` that exists is compared; what does
+        not exist yet is created below it and cannot hold a link.
+        """
+        base = os.path.realpath(self.output_dir)
+        if not os.path.isdir(base):
+            real, folded = os.path.realpath(path), os.path.normcase(base)
+            real = os.path.normcase(real)
+            return real != folded and not real.startswith(
+                folded.rstrip(os.sep) + os.sep
+            )
+        current = os.path.realpath(path)
+        while not os.path.exists(current):
+            parent = os.path.dirname(current)
+            if parent == current:
+                return True
+            current = parent
+        while True:
+            try:
+                if os.path.samefile(current, base):
+                    return False
+            except OSError:
+                return True
+            parent = os.path.dirname(current)
+            if parent == current:
+                return True
+            current = parent
 
     def _finalize(self) -> bool:
         """Move outputs and unresolved derived items out; True if work dir kept."""
@@ -1173,6 +1538,12 @@ class WorkPool:
         copies = _NumberedCopies()
         for item in self.items:
             if item.is_source or not os.path.exists(item.path):
+                continue
+            if item.state is State.UNRESOLVED and item.reason == CANCELLED:
+                # Left unfinished by a cancel: it goes with the work
+                # directory. Its sources are kept (_cleanup_sources) and
+                # produce it again; a copy in the output would only be a
+                # stale archive that no later run looks at.
                 continue
             wanted = (
                 item.state in (State.FINAL, State.UNRESOLVED) or item.keep_in_output

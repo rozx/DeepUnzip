@@ -43,17 +43,31 @@ jobs:
       PYTHONUTF8: '1'
       POETRY_NO_INTERACTION: '1'
       POETRY_VIRTUALENVS_IN_PROJECT: 'true'
+      # The graphical program's tests never open a window.
+      QT_QPA_PLATFORM: offscreen
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The project's one Python (pyproject.toml).
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
-          python-version: '3.11'
+          python-version: '3.13'
       - name: Install locked dependencies
         run: |
           python -m pip install poetry==2.5.1
           poetry install --with dev
+      # Ubuntu also runs the graphical program's tests. Windows stays without
+      # the toolkit: the console program must work, and its tests pass, there.
+      # Without the toolkit those tests skip themselves, so the import below
+      # makes a run that could not install it fail instead of pass.
+      - name: Install the graphical toolkit (Ubuntu only)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+          poetry install --with dev,gui
+          poetry run python -c 'import PySide6.QtWidgets'
       - name: Verify version and bundled engines
         run: |
           poetry run python -m scripts.release version
@@ -65,10 +79,15 @@ jobs:
           poetry run pytest -q
 
   # Full native builds: for releases, or on demand (workflow_dispatch full_build).
+  # Each target builds, checks and packages two programs: the console program
+  # first, then the graphical one.
   build:
     name: Build (${{ matrix.target }})
     if: ${{ inputs.ref || inputs.full_build }}
     runs-on: ${{ matrix.runner }}
+    # The limit is the one the job had when it built the console program
+    # alone. The job with the graphical program has not run yet, so nothing
+    # is measured: set this from the first full build instead of guessing.
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -78,22 +97,27 @@ jobs:
             runner: windows-2025
             architecture: x64
             executable: dist/deepunzip.exe
+            gui_executable: dist/deepunzip-gui/deepunzip-gui.exe
           - target: macos-x64
             runner: macos-15-intel
             architecture: x64
             executable: dist/deepunzip
+            gui_executable: dist/DeepUnzip.app/Contents/MacOS/deepunzip-gui
           - target: macos-arm64
             runner: macos-15
             architecture: arm64
             executable: dist/deepunzip
+            gui_executable: dist/DeepUnzip.app/Contents/MacOS/deepunzip-gui
           - target: linux-x64
             runner: ubuntu-24.04
             architecture: x64
             executable: dist/deepunzip
+            gui_executable: dist/deepunzip-gui/deepunzip-gui
           - target: linux-arm64
             runner: ubuntu-24.04-arm
             architecture: arm64
             executable: dist/deepunzip
+            gui_executable: dist/deepunzip-gui/deepunzip-gui
     env:
       PYTHONUTF8: '1'
       POETRY_NO_INTERACTION: '1'
@@ -103,19 +127,45 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
+      # The project's one Python; both packages carry it.
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
-          python-version: '3.11'
+          python-version: '3.13'
           architecture: ${{ matrix.architecture }}
+      # The first line is what the checks job installs: what Qt needs to run
+      # on its offscreen platform (the tests and the self-check). The others
+      # are libraries the display plug-in (xcb) of the pinned toolkit is
+      # linked to and that a plain system may not have. PyInstaller packs the
+      # libraries it finds on the build machine and leaves a few to the
+      # user's system (the C library, OpenGL, libxcb itself), so naming these
+      # here puts them into the package without counting on the runner image.
+      # The plug-in's other libraries (glib, freetype, libX11 and more) are
+      # not named: they come with the image or with the packages below.
+      - name: Install the system libraries Qt needs (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3 \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-randr0 libxcb-render0 libxcb-render-util0 libxcb-shape0 \
+            libxcb-shm0 libxcb-sync1 libxcb-xfixes0 libxcb-xkb1 \
+            libxkbcommon-x11-0 libx11-xcb1 libsm6 libice6
+      # With the graphical toolkit, on every target: its tests run here too,
+      # and the console program is built in an environment that has it.
       - name: Install locked dependencies
         run: |
           python -m pip install poetry==2.5.1
-          poetry install --with dev
+          poetry install --with dev,gui
+          poetry run python -c 'import PySide6.QtWidgets'
       - name: Verify version and bundled engines
         run: |
           poetry run python -m scripts.release version
           poetry run python -m scripts.release verify-engines
       - name: Run tests
+        env:
+          # The graphical program's tests never open a window.
+          QT_QPA_PLATFORM: offscreen
         run: |
           node --check scripts/publish_release.cjs
           poetry run python -m compileall -q deepunzip scripts
@@ -134,10 +184,63 @@ jobs:
           TARGET: ${{ matrix.target }}
         shell: bash
         run: poetry run python -m scripts.release package "$TARGET"
+      # The graphical program comes after the console program is built,
+      # tested and packaged. Its build leaves dist/deepunzip in place.
+      - name: Build graphical program
+        run: poetry run build --gui
+      # The program's own check: it loads the toolkit, builds its main window
+      # without showing it and finds the bundled engine. The verdict is read
+      # from the report file the program writes, because a windowed Windows
+      # program may have no output streams. It runs in a copy of the built
+      # folder, so that nothing a start writes can end up in the archive.
+      - name: Self-check graphical program
+        env:
+          GUI_EXECUTABLE: ${{ matrix.gui_executable }}
+        shell: bash
+        run: poetry run python -m scripts.smoke_test --gui-executable "$GUI_EXECUTABLE"
+      - name: Package graphical program and notices
+        env:
+          TARGET: ${{ matrix.target }}
+        shell: bash
+        run: poetry run python -m scripts.release package "$TARGET" --gui
+      # The same check on what a user downloads: the archive is unpacked and
+      # the program that comes out of it is run.
+      - name: Self-check the program unpacked from the graphical archive
+        env:
+          TARGET: ${{ matrix.target }}
+        shell: bash
+        run: poetry run python -m scripts.smoke_test --gui-package "$TARGET"
+      # The self-check uses Qt's offscreen platform, which says nothing about
+      # the display plug-in a desktop uses. Here the archive is unpacked in a
+      # fresh container (none of the libraries installed above), started on a
+      # virtual display, and its main window must appear: see the script.
+      # Three limits keep it from hanging: every wait in the script, the
+      # `timeout` that runs the script (it ends the container), and the step.
+      # The image is named by tag; pin it by digest once a run has shown one.
+      - name: Start the graphical package on a clean system with a display (Linux x64)
+        if: matrix.target == 'linux-x64'
+        timeout-minutes: 12
+        shell: bash
+        run: |
+          archive=(artifacts/deepunzip-gui-v*-linux-x64.tar.gz)
+          docker run --rm \
+            --volume "$PWD/artifacts:/artifacts:ro" \
+            --volume "$PWD/scripts/gui_window_check.sh:/gui_window_check.sh:ro" \
+            ubuntu:24.04 \
+            timeout --kill-after=10 600 bash /gui_window_check.sh "/${archive[0]}"
+      # Both artifacts are uploaded only after every check above has passed.
+      # The release workflow downloads them by the pattern package-*.
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: package-${{ matrix.target }}
-          path: artifacts/*
+          path: artifacts/deepunzip-v*
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: package-gui-${{ matrix.target }}
+          path: artifacts/deepunzip-gui-v*
           if-no-files-found: error
           retention-days: 14
           compression-level: 0

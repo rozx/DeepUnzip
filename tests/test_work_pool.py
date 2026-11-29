@@ -487,6 +487,46 @@ def test_identical_files_from_two_archives_are_written_once(tmp_path):
     assert deleted(result) == ["A.7z", "B.7z"]
 
 
+def test_an_empty_file_in_the_output_is_never_an_identical_copy(tmp_path):
+    """An empty file may be another run's placeholder of the name (where hard
+    links are not possible), so it never stands for an empty extracted file,
+    whose archive could then go. A run tried again may add a numbered empty
+    copy instead: the accepted trade-off."""
+    write(tmp_path / "unzipped" / "a.txt", "")
+    write(tmp_path / "A.7z", archive({"a.txt": ""}))
+    result, _ = run_pool(tmp_path, sources=_scanned(tmp_path, "A.7z"))
+    assert output_files(tmp_path) == ["a.txt", "a_1.txt"]
+    assert result.duplicates_skipped == []
+
+
+def test_publishing_without_hard_links_reserves_the_name_with_no_marker(
+    monkeypatch, tmp_path
+):
+    source = tmp_path / "staged.txt"
+    source.write_text("content", encoding="utf-8")
+    destination = tmp_path / "out" / "a.txt"
+    destination.parent.mkdir()
+    seen: list[list[str]] = []
+    real_replace = os.replace
+
+    def no_links(*args, **kwargs):
+        raise OSError(1, "hard links are not supported here")
+
+    def replace(src, dst):
+        seen.append(sorted(os.listdir(destination.parent)))
+        real_replace(src, dst)
+
+    monkeypatch.setattr(wp.sys, "platform", "linux")
+    monkeypatch.setattr(wp.os, "link", no_links)
+    monkeypatch.setattr(wp.os, "replace", replace)
+
+    wp._publish(str(source), str(destination))
+
+    assert seen == [["a.txt"]]  # only the placeholder holds the name
+    assert destination.read_text(encoding="utf-8") == "content"
+    assert sorted(os.listdir(destination.parent)) == ["a.txt"]
+
+
 def test_different_file_with_the_same_name_is_still_renamed(tmp_path):
     write(tmp_path / "unzipped" / "a.txt", "old")
     write(tmp_path / "A.7z", archive({"a.txt": "new"}))
@@ -883,13 +923,209 @@ def test_volume_stranded_in_an_assembly_folder_is_preserved_inside_the_output(
     write(tmp_path / "B.7z", archive({"X.7z.002": volume("S", 2, 2, password="?")}))
     real_move = wp.shutil.move
 
-    def move(src, dst):
+    def move(src, dst, **kwargs):
         if ".assemble" in str(src) and os.path.basename(src) == "X.7z.001":
             raise PermissionError("locked")
-        return real_move(src, dst)
+        return real_move(src, dst, **kwargs)
 
     monkeypatch.setattr(wp.shutil, "move", move)
     result, _ = run_pool(tmp_path)
     output = os.path.join(str(tmp_path), "unzipped") + os.sep
     preserved = [os.path.normpath(i.output_path) for i in result.items if i.output_path]
     assert preserved and all(p.startswith(output) for p in preserved), preserved
+
+
+# ------------------------------
+# The password list grows during a run
+# ------------------------------
+
+
+class GrowingBook:
+    """A fake engine's password list that a caller can add to mid-run."""
+
+    def __init__(self, engine):
+        self.engine = engine
+        self.count = 0
+
+    def add(self, password):
+        self.engine.passwords.append(password)
+        self.count += 1
+
+    def growth(self):
+        return self.count
+
+
+def test_password_added_during_the_run_is_used_by_later_containers(tmp_path):
+    engine = FakeEngine()
+    book = GrowingBook(engine)
+    write(tmp_path / "a.7z", archive({"a.txt": "a"}))
+    write(tmp_path / "b.7z", archive({"b.txt": "b"}, password="late"))
+
+    def emit(event):
+        # The caller adds the password after the first archive has opened.
+        if isinstance(event, wp.ItemOpened) and event.item.name == "a.7z":
+            book.add("late")
+
+    result, _ = run_pool(
+        tmp_path, engine=engine, emit=emit, password_growth=book.growth
+    )
+
+    assert result.unresolved == []
+    assert output_files(tmp_path) == ["a.txt", "b.txt"]
+
+
+def test_set_is_retried_before_its_prompt_when_the_list_grew(tmp_path):
+    engine = FakeEngine()
+    book = GrowingBook(engine)
+    asked = []
+    write(tmp_path / "X.7z.001", volume("S", 1, 2, {"f": "f"}, password="s"))
+    write(tmp_path / "X.7z.002", volume("S", 2, 2, password="s"))
+
+    def emit(event):
+        # Round 1 tried the set and deferred it for its password; the caller
+        # adds the password before the pool would ask for it.
+        if isinstance(event, wp.RoundStarted) and event.number == 2:
+            book.add("s")
+
+    def prompt(path):
+        asked.append(os.path.basename(path))
+        return None
+
+    result, _ = run_pool(
+        tmp_path,
+        engine=engine,
+        emit=emit,
+        prompt=prompt,
+        password_growth=book.growth,
+    )
+
+    assert asked == []
+    assert result.unresolved == []
+    assert output_files(tmp_path) == ["f"]
+
+
+def test_set_gets_one_more_attempt_when_a_password_arrives_during_its_prompt(
+    tmp_path,
+):
+    engine = FakeEngine()
+    book = GrowingBook(engine)
+    asked = []
+    write(tmp_path / "X.7z.001", volume("S", 1, 2, {"f": "f"}, password="s"))
+    write(tmp_path / "X.7z.002", volume("S", 2, 2, password="s"))
+
+    def prompt(path):
+        asked.append(os.path.basename(path))
+        book.add("s")  # added in an editor while the prompt is open
+        return None  # ... and the prompt is then skipped
+
+    result, _ = run_pool(
+        tmp_path, engine=engine, prompt=prompt, password_growth=book.growth
+    )
+
+    assert asked == ["X.7z.001"]
+    assert result.unresolved == []
+    assert output_files(tmp_path) == ["f"]
+
+
+def test_container_skipped_at_its_prompt_is_retried_when_the_list_grew(tmp_path):
+    engine = FakeEngine()
+    book = GrowingBook(engine)
+    write(tmp_path / "locked.7z", archive({"in.txt": "x"}, password="late"))
+
+    def prompt(path):
+        book.add("late")
+        return None
+
+    result, _ = run_pool(
+        tmp_path, engine=engine, prompt=prompt, password_growth=book.growth
+    )
+
+    assert result.unresolved == []
+    assert output_files(tmp_path) == ["in.txt"]
+
+
+def test_skipped_prompt_without_growth_stays_unresolved(tmp_path):
+    engine = FakeEngine()
+    book = GrowingBook(engine)
+    write(tmp_path / "locked.7z", archive({"in.txt": "x"}, password="never"))
+
+    result, _ = run_pool(
+        tmp_path, engine=engine, prompt=lambda path: None, password_growth=book.growth
+    )
+
+    assert [item.reason for item in result.unresolved] == ["password"]
+
+
+def test_typed_password_is_not_mistaken_for_an_outside_addition(tmp_path):
+    """A typed password grows the list too. The pool must not see that growth
+    as news and try the next locked archive a second time for nothing."""
+
+    class CountingEngine(FakeEngine):
+        def __init__(self):
+            super().__init__()
+            self.count = 0
+            self.extractions = []
+
+        def remember(self, password):
+            super().remember(password)
+            self.count += 1
+
+        def extract(self, archive_path, dest, password=None):
+            self.extractions.append((os.path.basename(archive_path), password))
+            return super().extract(archive_path, dest, password)
+
+    engine = CountingEngine()
+    write(tmp_path / "a.7z", archive({"a.txt": "a"}, password="typed"))
+    write(tmp_path / "b.7z", archive({"b.txt": "b"}, password="other"))
+    answers = {"a.7z": "typed", "b.7z": None}
+
+    result, _ = run_pool(
+        tmp_path,
+        engine=engine,
+        prompt=lambda path: answers[os.path.basename(path)],
+        password_growth=lambda: engine.count,
+    )
+
+    assert [item.name for item in result.unresolved] == ["b.7z"]
+    # b.7z: one attempt with the book, then the prompt is skipped.
+    assert [call for call in engine.extractions if call[0] == "b.7z"] == [
+        ("b.7z", None)
+    ]
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink"), reason="needs symbolic links")
+def test_marking_a_work_dir_never_writes_through_a_link(tmp_path):
+    work_dir = tmp_path / "work"
+    work_dir.mkdir()
+    outside = tmp_path / "outside.txt"
+    outside.write_text("keep me\n", encoding="utf-8")
+    try:
+        os.symlink(outside, work_dir / (wp.OWNER_FILE + ".tmp"))
+        os.symlink(outside, work_dir / wp.OWNER_FILE)
+    except OSError:
+        pytest.skip("symbolic links are not allowed here")
+
+    wp.mark_work_dir(str(work_dir))
+
+    assert outside.read_text(encoding="utf-8") == "keep me\n"
+    assert not os.path.islink(work_dir / wp.OWNER_FILE)
+    assert wp.work_dir_in_use(str(work_dir)) is False  # this process owns it
+
+
+def test_an_owner_marker_that_cannot_be_read_counts_as_in_use(monkeypatch, tmp_path):
+    """Another account may not read a private marker; the run may be live."""
+    wp.mark_work_dir(str(tmp_path), pid=os.getpid() + 1)
+    real_open = open
+
+    def refuse(file, *args, **kwargs):
+        if str(file).endswith(wp.OWNER_FILE):
+            raise PermissionError("Permission denied")
+        return real_open(file, *args, **kwargs)
+
+    monkeypatch.setattr("builtins.open", refuse)
+
+    assert wp.work_dir_in_use(str(tmp_path)) is True
+
+
+def test_a_work_dir_without_an_owner_marker_is_a_leftover(tmp_path):
+    assert wp.work_dir_in_use(str(tmp_path)) is False

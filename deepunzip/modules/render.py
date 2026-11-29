@@ -31,9 +31,9 @@ from rich.table import Table
 from rich.text import Text
 
 from deepunzip.modules import events as ev
-from deepunzip.modules.const import OUTPUT_FOLDER
 from deepunzip.modules.i18n import CATALOG, t
 from deepunzip.modules.work_pool import (
+    CANCELLED,
     PasswordRef,
     PoolResult,
     State,
@@ -144,6 +144,69 @@ def volume_label(item: WorkItem) -> str:
 
 def _find(result: PoolResult, item_id: int) -> Optional[WorkItem]:
     return next((i for i in result.items if i.id == item_id), None)
+
+
+def output_inside_root(result: PoolResult) -> bool:
+    """True if the root's output folder is inside the input root."""
+    try:
+        relative = os.path.relpath(result.output_dir, result.root)
+    except ValueError:  # another drive
+        return False
+    return relative != os.pardir and not relative.startswith(os.pardir + os.sep)
+
+
+def output_location(result: PoolResult, path: str) -> str:
+    """Where an output file is, for people: `<output folder name>/<path in
+    it>` when the output folder is inside the input root, otherwise the full
+    path."""
+    if not output_inside_root(result):
+        return path
+    folder = os.path.basename(result.output_dir)
+    relative = os.path.relpath(path, result.output_dir)
+    return os.path.join(folder, relative).replace(os.sep, "/")
+
+
+def was_discarded(result: PoolResult, item: WorkItem) -> bool:
+    """True if an unresolved item was removed with the work directory: a file
+    from inside an archive that a cancel left unfinished."""
+    return item.reason == CANCELLED and not item.is_source and not result.work_dir_kept
+
+
+def unmoved_location(result: PoolResult, item: WorkItem) -> str:
+    """Where an unresolved item that was not moved to the output is.
+
+    Normally it is still where it was. A file from inside an archive that a
+    cancel left unfinished was removed with the work directory instead; the
+    text then names the sources that produce it again.
+    """
+    if not was_discarded(result, item):
+        return t("tree.in_place")
+    sources = ", ".join(shorten(source.name) for source in result.sources_of(item))
+    return t("tree.discarded", source=sources)
+
+
+def summary_lines(result: PoolResult, recycle_bin: bool) -> list[str]:
+    """The summary of a root: files written and where, sources removed (by
+    the deletion mode) and kept, duplicates, a kept work directory."""
+    lines = [
+        t(
+            "summary.output",
+            files=files_text(len(result.output_files)),
+            folder=result.output_dir,
+        )
+    ]
+    if result.deleted_sources:
+        key = "summary.recycled" if recycle_bin else "summary.deleted"
+        lines.append(t(key, count=len(result.deleted_sources)))
+    if result.kept_sources:
+        lines.append(t("summary.kept", count=len(result.kept_sources)))
+    if result.duplicates_skipped:
+        lines.append(
+            t("summary.duplicates_skipped", count=len(result.duplicates_skipped))
+        )
+    if result.work_dir_kept:
+        lines.append(t("summary.work_dir_kept", path=result.work_dir))
+    return lines
 
 
 # ------------------------------
@@ -335,10 +398,9 @@ class HumanRenderer(_Dispatcher):
             self._print(Text(f"  {t('line.more', count=more)}", style="dim"))
         for item in result.unresolved[:TREE_CHILD_LIMIT]:
             if item.output_path:
-                relative = os.path.relpath(item.output_path, result.output_dir)
-                location = os.path.join(OUTPUT_FOLDER, relative).replace(os.sep, "/")
+                location = output_location(result, item.output_path)
             else:
-                location = t("tree.in_place")
+                location = unmoved_location(result, item)
             text = t(
                 "tree.unresolved",
                 name=shorten(item.name),
@@ -378,25 +440,7 @@ class HumanRenderer(_Dispatcher):
             self._print(Text.assemble(*parts))
 
     def _print_summary(self, result: PoolResult) -> None:
-        lines = [
-            t(
-                "summary.output",
-                files=files_text(len(result.output_files)),
-                folder=result.output_dir,
-            )
-        ]
-        if result.deleted_sources:
-            key = "summary.recycled" if self.recycle_bin else "summary.deleted"
-            lines.append(t(key, count=len(result.deleted_sources)))
-        if result.kept_sources:
-            lines.append(t("summary.kept", count=len(result.kept_sources)))
-        if result.duplicates_skipped:
-            lines.append(
-                t("summary.duplicates_skipped", count=len(result.duplicates_skipped))
-            )
-        if result.work_dir_kept:
-            lines.append(t("summary.work_dir_kept", path=result.work_dir))
-        for line in lines:
+        for line in summary_lines(result, self.recycle_bin):
             self._print(Text(f"  {line}", style="dim"))
 
 
@@ -636,6 +680,8 @@ class JsonRenderer(_Dispatcher):
 
     def _on_RootFinished(self, event: ev.RootFinished) -> None:
         result = event.result
+        # A location in an output folder outside the input root is absolute.
+        inside = output_inside_root(result)
         for item in result.items:
             if item.is_source and item.state is State.KEPT:
                 self._write(
@@ -654,8 +700,8 @@ class JsonRenderer(_Dispatcher):
                 reason=item.reason,
                 preserved_to=(
                     self._rel(item.output_path, result.root)
-                    if item.output_path
-                    else None
+                    if item.output_path and inside
+                    else item.output_path
                 ),
             )
 

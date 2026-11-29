@@ -13,8 +13,50 @@ IGNORED_FILES = {
     "thumbs.db",
     "desktop.ini",
     "passwords.txt",
+    # Kept before a book in a legacy code page is first rewritten as UTF-8.
+    "passwords.txt.bak",
+    # Left behind only when a save is interrupted before it replaces the book.
+    "passwords.txt.tmp",
+    # The user's uncloaking rules, when the program folder is an input root.
+    "cloaked_file_rules.json",
+    # Left behind only when saving the rules is interrupted.
+    "cloaked_file_rules.json.tmp",
     HISTORY_FILENAME,
+    # The settings of the graphical program (`gui/settings_store.py`), when
+    # the program folder is an input root.
+    "deepunzip-gui-settings.json",
+    # Left behind only when saving the settings is interrupted.
+    "deepunzip-gui-settings.json.tmp",
 }
+
+# A save stages its file as `.deepunzip-staging-<random>.tmp` beside the
+# file it replaces (`utils.write_text_atomic`), left behind only when a save
+# is interrupted. Saves of earlier versions staged `<name>.<random>.tmp` for
+# these names; such leftovers are skipped too.
+STAGING_PREFIX = ".deepunzip-staging-"
+_STAGED_FILES = (
+    "passwords.txt",
+    "cloaked_file_rules.json",
+    "deepunzip-gui-settings.json",
+)
+
+
+# The lock file beside a password book, `<prefix><book name>`, that every
+# save of the book holds for its read, merge and replace
+# (`PasswordBook._BookLock`). It is never removed.
+LOCK_PREFIX = ".deepunzip-lock-"
+
+
+def is_ignored_file(name: str) -> bool:
+    """Whether a scan skips a file of this name (`IGNORED_FILES`, staging
+    files, the lock files of password books)."""
+    if name in IGNORED_FILES or name.startswith(LOCK_PREFIX):
+        return True
+    if not name.endswith(".tmp"):
+        return False
+    return name.startswith(STAGING_PREFIX) or any(
+        name.startswith(staged + ".") for staged in _STAGED_FILES
+    )
 
 
 # Multi-part archive patterns for detecting split archives

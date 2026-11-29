@@ -21,9 +21,13 @@ DeepUnzip extracts nested, password-protected, multipart and disguised archives 
 
 ## Demo
 
+![The DeepUnzip window](docs/images/window-en.png)
+
+The graphical program: drag folders into the window to queue them. Before you press Start, you can see what each folder holds and what will be done with it.
+
 ![DeepUnzip output](docs/images/terminal-en.svg)
 
-This is the output of a real run. The folder holds one renamed volume; the other two volumes sit inside two other archives, one of them password-protected. DeepUnzip opens the outer archives, collects the three volumes, extracts them with the second password from the password book, and shows where each volume came from.
+The command-line program: the output of a real run. The folder holds one renamed volume; the other two volumes sit inside two other archives, one of them password-protected. DeepUnzip opens the outer archives, collects the three volumes, extracts them with the second password from the password book, and shows where each volume came from.
 
 ## What it solves
 
@@ -35,72 +39,88 @@ If you deal with archives often, you have probably run into these:
 - Archives inside archives, such as a collection where every item was zipped on its own. DeepUnzip keeps opening them, level by level, until nothing is left to open.
 - A `.zip` renamed to something like `.zip.txt` to get past a mail or chat attachment filter. DeepUnzip recognizes archives by their content, not their extension.
 
-Doing this by hand means opening archives one by one, trying passwords, moving volumes around, and then working out which originals are safe to delete. DeepUnzip does it with one command, and before it deletes an original it checks that everything extracted from it was handled.
+Doing this by hand means opening archives one by one, trying passwords, moving volumes around, and then working out which originals are safe to delete. DeepUnzip does it in one step, and before it deletes an original it checks that everything extracted from it was handled.
 
 ## Features
 
-- Restores mangled file names using rules in `config/cloaked_file_rules.json`, which you can extend. If a file ends up not extracting, its original name is put back.
-- Handles `.7z.001`, `.part1.rar`, `.rar` + `.r00`, `.zip` + `.z01` and other multipart formats. Volumes may be spread over different folders or hidden inside other archives.
-- Tries the passwords in `passwords.txt` in order. A password you type during a run is used for the archives that follow and saved as soon as it opens a file.
+- Two programs that extract the same way: the graphical program (`deepunzip-gui`) has a queue, shows each folder before you start, can pause and cancel a run, and edits the password books and rename rules in the window; the command-line program (`deepunzip`) is for the terminal and scripts, with JSON output and clear exit codes.
 - Opens nested archives level by level until there is nothing new to extract.
-- Deletes an original only when everything extracted from it succeeded, and moves it to the recycle bin by default. Anything it cannot extract is kept, and the final summary says why and where.
-- Offers `--json` output and clear exit codes for scripts.
+- Handles `.7z.001`, `.part1.rar`, `.rar` + `.r00`, `.zip` + `.z01` and other multipart formats. Volumes may be spread over different folders or hidden inside other archives.
+- Tries the passwords in the password books in order. A password you type during a run is saved as soon as it opens a file.
+- Restores mangled file names using rules you can extend. A file that ends up not extracting gets its original name back.
+- Deletes an original only when everything extracted from it succeeded, and moves it to the recycle bin by default. Anything it cannot extract is kept, and the end of the run says why and where.
 - Release packages bundle Python and 7-Zip 26.03, so there is nothing else to install.
 
 ## Quick start
 
-1. Download the package for your system from [Releases](https://github.com/rozx/DeepUnzip/releases) (see "Release packages" below).
-2. Windows: unpack the `.zip`, then drag the folder or archives onto `deepunzip.exe`.
-3. macOS / Linux: unpack the `.tar.gz` and run it in a terminal:
+Every system has two release packages (see Release packages); use whichever you prefer.
+
+### Graphical program
+
+1. Download the `deepunzip-gui-…` package for your system from [Releases](https://github.com/rozx/DeepUnzip/releases) and unpack it. Keep the unpacked files together; don't move the program out on its own.
+2. Start it:
+   - Windows: double-click `deepunzip-gui.exe` in the `deepunzip-gui` folder.
+   - macOS: before the first start, remove the quarantine attribute (see FAQ), then open `DeepUnzip.app`.
+   - Linux: run `deepunzip-gui/deepunzip-gui`.
+3. Drag folders or archives into the window and click Start.
+
+### Command-line program
+
+1. Download the `deepunzip-…` package for your system from [Releases](https://github.com/rozx/DeepUnzip/releases) and unpack it.
+2. Windows: drag the folders or archives you want to extract onto `deepunzip.exe`.
+3. macOS / Linux: run it in a terminal (on macOS, remove the quarantine attribute before the first run as well):
 
    ```bash
-   tar -xzf deepunzip-v2.1.0-macos-arm64.tar.gz
+   tar -xzf deepunzip-v3.0.0-macos-arm64.tar.gz
    ./deepunzip ~/Downloads/archives
    ```
 
-Extracted files end up in `unzipped/` inside the folder you passed in.
+By default, extracted files go to `unzipped/` inside the input folder.
 
 ## Usage
+
+### Graphical program
+
+- **Queue**: click "Add folder…" or "Add files…", or drag folders and files anywhere onto the window. Each folder is one entry in the queue; paths whose contents overlap (a folder and a file inside it, say) are merged into one entry, and the window tells you so.
+- **Preview**: select a waiting entry, and its Overview lists how many archives and multipart sets the folder holds, which file names look disguised, how many passwords will be tried, and where the results will go. Nothing in the folder is touched before you press Start.
+- **Run**: Start processes the waiting entries one after another. Pause takes effect when the current archive is done, and Resume carries on. Cancel stops at once: files already extracted still go to the output folder, and the originals of anything unfinished are kept, so a later run can process them again.
+- **Passwords**: when no password works, the window asks in a dialog. Type a password and choose "Save to the global password book" or "Save to this folder's password book"; or skip this archive, or stop asking until the batch ends.
+- **Results**: when an entry ends, its result is shown, with "Open output folder" and "Queue again".
+- **Output location**: by default, `unzipped` inside each input folder. On the Settings page you can collect the results in one folder instead, where each input folder gets a folder of its own; before an entry starts, "Change…" picks a folder for that entry alone.
+- **Removing**: the "×" on an entry, "Remove from queue" and "Clear" above the queue only take entries out of the queue; they touch no file.
+- **Other pages**: Global passwords edits the global password book; Rename rules edits the rules that restore file names (see FAQ); Settings chooses the language, whether originals go to the recycle bin or are deleted, and the default output location.
+
+### Command-line program
 
 ```text
 deepunzip [options] <file or folder>...
 ```
 
-A folder is processed with everything in it. If you pass a single volume, the other volumes of its set in the same folder come along, including renamed ones. Output goes to `unzipped/` in the input folder (or the folder that holds the input file).
+A folder is processed with everything in it. If you pass a single volume, the other volumes of its set in the same folder come along, including renamed ones.
 
 | Option | Effect |
 | --- | --- |
+| `--output DIR` | Write the extracted files to that folder instead of `unzipped/`; one input folder per run |
 | `--permanent-delete`, `-pd` | Delete extracted originals instead of moving them to the recycle bin |
-| `--json` | Write JSON lines for programs and never ask anything |
+| `--json` | Print JSON lines for programs, and never ask a question |
 | `--version`, `-v` | Show the version |
 | `--help` | Show help |
 
-### Passwords
+When no password works, DeepUnzip asks: type a password, skip this archive, or skip every later password question. A typed password that opens a file is saved to the global password book.
 
-Write one password per line in `passwords.txt`. DeepUnzip reads two password books and merges them:
+The folder given to `--output` may be inside the input folder or on another drive. It must not be the input folder or contain it, and it must be writable; otherwise DeepUnzip ends with exit code 2 before touching any file. Files are always extracted into a work folder inside the input folder first, so the input folder's drive still needs enough free space. An output folder inside the input folder is treated as an ordinary folder by later runs without `--output`.
 
-- `passwords.txt` next to the program (the project root when running from source);
-- `passwords.txt` in the input folder (or the folder that holds the input file).
-
-The empty password is always tried first. Lines starting with `#` are comments; write a password that starts with `#` as `\#abc`. The file may be UTF-8, GBK, Big5 or UTF-16.
-
-When no password works, DeepUnzip asks whether to enter a password, skip this archive, or skip all further password questions. A password you enter that opens a file is appended to the `passwords.txt` next to the program. The output never shows a password, only its position, such as "password #2".
-
-### Language
-
-The output is available in English, Simplified Chinese, Traditional Chinese, Japanese and Korean. It follows the system UI language, and systems in any other language get English. Set the `DEEPUNZIP_LANG` environment variable to `en`, `zh`, `zh-TW`, `ja` or `ko` to choose.
-
-### Exit codes
+#### Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | `0` | Everything was extracted, or there was nothing to do |
-| `1` | The run finished, but some items could not be extracted; their originals are kept |
-| `2` | Could not run: 7-Zip is missing, none of the given paths exists, or an error occurred |
+| `1` | The run finished, but some items could not be extracted; their originals were kept |
+| `2` | The run could not start: no 7-Zip, none of the given paths exists, the output folder cannot be used, or an error occurred |
 
-### Scripting
+#### Scripting
 
-With `--json`, every line on standard output is a JSON object, and the last one is always `summary`:
+With `--json`, every line on standard output is one JSON object, and the last one is always `summary`:
 
 ```json
 {"event": "summary", "schema_version": 1, "status": "partial", "files": 12, "output_dirs": ["D:\\Downloads\\unzipped"], "sources": {"deleted": 3, "kept": 1}, "duplicates_skipped": 0, "unresolved": [{"root": 1, "path": "locked.7z", "reason": "password"}], "exit": 1}
@@ -108,30 +128,60 @@ With `--json`, every line on standard output is a JSON object, and the last one 
 
 In `--json` mode DeepUnzip never asks for a password and never waits for Enter at the end. It doesn't ask either when standard input is not a terminal, for example in a scheduled task.
 
+### Password books
+
+Write one password per line in a `passwords.txt`. There are two kinds of password book:
+
+- **Global password book**: the `passwords.txt` in the data folder (see the next section), used for every input folder.
+- **Folder password book**: the `passwords.txt` in an input folder (or in the folder of an input file), used for that folder only.
+
+DeepUnzip tries the empty password first, then the global passwords in order, then the folder's own passwords. When several folders are processed in one run, a folder's book is never tried on the others. Lines starting with `#` are comments; write a password that starts with `#` as `\#abc`. The file may be in UTF-8, GBK, Big5 or UTF-16.
+
+In the graphical program, the Global passwords page edits the global book; select an entry in the queue, and its Folder passwords tab edits that folder's book and can move a password to the global book. Passwords are shown as plain text, every change is saved at once, and a password added during a run is used for the archives opened or retried after it.
+
+The output never shows a password itself, only its number, such as "password #2".
+
+### Data folder
+
+The global password book, your own rename rules (`cloaked_file_rules.json`) and the graphical program's settings (`deepunzip-gui-settings.json`) live in the data folder. The two programs have different data folders, so each has its own global password book:
+
+| Program | Data folder |
+| --- | --- |
+| Command-line program | The program's own folder (the repository root when run from source) |
+| Graphical program, Windows | `%APPDATA%\DeepUnzip` |
+| Graphical program, macOS | `~/Library/Application Support/DeepUnzip` |
+| Graphical program, Linux | `~/.config/deepunzip` (`$XDG_CONFIG_HOME/deepunzip` when `XDG_CONFIG_HOME` is set) |
+
+The graphical program's data folder is created by its first save, and About on the Settings page opens it. To use the command-line program's passwords in the graphical program too, copy that `passwords.txt` there.
+
+### Language
+
+The programs speak Simplified Chinese, Traditional Chinese, English, Japanese and Korean, following the system language and falling back to English. The environment variable `DEEPUNZIP_LANG` picks one: `zh`, `zh-TW`, `en`, `ja` or `ko`. The graphical program can also choose its language on the Settings page, applied at the next start; when the environment variable is set, it wins.
+
 ## How it works
 
 1. Scan the input folder and restore mangled file names using the rules.
-2. Work in rounds. Each round opens one more level of every archive it can, and the extracted files join the next round.
-3. Once the outer archives are open, assemble multipart sets. DeepUnzip first looks for the other volumes in the folder of the first volume, then widens the search to the enclosing folders, up to the input folder. Each candidate combination is screened by file sizes and 7z headers before 7-Zip checks it.
-4. A password typed during the run is used for the archives that follow, and multipart sets that failed on a password are retried with it.
-5. The run ends when a round makes no progress. Extracted files move to `unzipped/`. Anything extracted from an archive but not usable (an inner archive that won't open, an incomplete set of volumes) goes there as well; files that were already in the input folder stay where they are.
+2. Work in rounds: each round opens one more level of every archive it can, and the extracted files join the next round.
+3. Once the outer archives are open, assemble multipart sets: look for the other volumes in the folder of the first volume, then widen the search step by step, up to the input folder. Each candidate combination is screened by file sizes and 7z headers before 7-Zip checks it.
+4. A password added during the run is used for the archives that follow, and multipart sets that failed on a password are retried with it.
+5. The run ends when a round makes no progress. Extracted files move to the output folder, and so does anything extracted but not usable (an inner archive that won't open, an incomplete set of volumes). Files that were already in the input folder stay where they are.
 6. An original is deleted only when everything extracted from it succeeded.
 
-If a run is interrupted, the next run puts moved volumes back where they were, asks whether to undo the previous run's renames, and extracts again. Identical files already in `unzipped/` are not copied twice, and the interrupted run's work folder is cleaned up when the new run finishes.
+If a run is interrupted (by Ctrl+C or a crash, for example), run DeepUnzip on the same folder again: it puts moved volumes back, asks whether to undo the previous run's renames, and extracts again. Identical files already in the output folder are not saved twice, and the interrupted run's work folder is cleaned up when the new run finishes.
 
 ## Release packages
 
-| Platform | File |
-| --- | --- |
-| Windows x64 | `deepunzip-v2.1.0-windows-x64.zip` |
-| macOS Intel | `deepunzip-v2.1.0-macos-x64.tar.gz` |
-| macOS Apple Silicon | `deepunzip-v2.1.0-macos-arm64.tar.gz` |
-| Linux x64 | `deepunzip-v2.1.0-linux-x64.tar.gz` |
-| Linux ARM64 | `deepunzip-v2.1.0-linux-arm64.tar.gz` |
+| Platform | Command-line program | Graphical program |
+| --- | --- | --- |
+| Windows x64 | `deepunzip-v3.0.0-windows-x64.zip` | `deepunzip-gui-v3.0.0-windows-x64.zip` |
+| macOS Intel | `deepunzip-v3.0.0-macos-x64.tar.gz` | `deepunzip-gui-v3.0.0-macos-x64.tar.gz` |
+| macOS Apple Silicon | `deepunzip-v3.0.0-macos-arm64.tar.gz` | `deepunzip-gui-v3.0.0-macos-arm64.tar.gz` |
+| Linux x64 | `deepunzip-v3.0.0-linux-x64.tar.gz` | `deepunzip-gui-v3.0.0-linux-x64.tar.gz` |
+| Linux ARM64 | `deepunzip-v3.0.0-linux-arm64.tar.gz` | `deepunzip-gui-v3.0.0-linux-arm64.tar.gz` |
 
-Each package contains the program, the bundled 7-Zip and the license files; the release page also has `SHA256SUMS`. The Linux builds are made on Ubuntu 24.04. The program is not code-signed, and the macOS builds are not notarized. See [7z/README.md](7z/README.md) for where 7-Zip comes from and its checksums.
+Every package carries its own 7-Zip and license files; a graphical package also carries the license texts of Qt for Python (`licenses/pyside6/`). `SHA256SUMS` on the release page lists the checksums of all ten. The Linux packages are built on Ubuntu 24.04. See [7z/README.md](7z/README.md) for where 7-Zip comes from and its checksums.
 
-See the [release notes](docs/releaseNotes/v2.1.0.md) for what changed in this version.
+See the [release notes](docs/releaseNotes/v3.0.0.md) for what changed in this version.
 
 ## FAQ
 
@@ -145,19 +195,40 @@ The program is not code-signed, so this may appear the first time you run it. Cl
 
 ### macOS says the developer cannot be verified
 
-The program is not notarized. Run `xattr -d com.apple.quarantine ./deepunzip` in a terminal, then start it again.
+The programs are not notarized. Before the first start, remove the quarantine attribute from the unpacked program in a terminal:
+
+```bash
+xattr -d com.apple.quarantine ./deepunzip        # command-line program
+xattr -dr com.apple.quarantine DeepUnzip.app     # graphical program: -r covers the whole .app
+```
+
+### What does the graphical program need?
+
+A desktop session. The graphical program is built with Qt for Python (PySide6 6.12.0); the table shows the minimums the toolkit publishes, not something measured on the release packages. The command-line program has none of these limits.
+
+| System | Minimum |
+| --- | --- |
+| macOS | macOS 14 or later, Intel or Apple Silicon |
+| Linux x64 | glibc 2.34 or later |
+| Linux ARM64 | glibc 2.39 or later |
+
+The Linux packages are built on Ubuntu 24.04, so an older distribution can lack a system library they need even when it meets the table.
 
 ### File names are mangled in a way the rules don't cover
 
-Add a rule to `config/cloaked_file_rules.json`; the format is described in the "Renaming/Uncloaking rules" section of [AGENTS.md](AGENTS.md). New rules are welcome as contributions.
+The Rename rules page of the graphical program is the easiest way: create a rule, click "Choose a file…" to try it on a real file, and save once the result is right. Saved rules apply to folders started afterwards, and "Restore built-in rules" always takes you back to the defaults.
+
+With the command-line program only, copy the built-in rules, [`deepunzip/config/cloaked_file_rules.json`](deepunzip/config/cloaked_file_rules.json), into the data folder (see Usage) and add a rule to the copy; the format is described in the "Renaming/Uncloaking rules" section of [AGENTS.md](AGENTS.md). That file replaces the built-in rules as a whole and survives an upgrade; if it has a mistake, DeepUnzip warns and uses the built-in rules.
+
+To keep ordinary files safe, a file without `.7z`, `.rar` or `.zip` in its name is renamed only when its content really is an archive. New rules are welcome as contributions.
 
 ### A folder starting with `temp.deepunzip-` showed up
 
-It is the work folder of a run that was interrupted. Run DeepUnzip on the same folder again: when that run finishes, it moves the old work folder to the recycle bin (or deletes it with `--permanent-delete`). It is kept if it still holds one of your original volumes, if another DeepUnzip run is still using it, or if the new run has to keep its own work folder too; the run then tells you where it is.
+It is the work folder of a run that was interrupted. Run DeepUnzip on the same folder again: when that run finishes, it moves the old work folder to the recycle bin (or deletes it, if you chose permanent deletion). It is kept if it still holds a volume that could not be put back, or if another run is using it; the run then tells you where it is.
 
 ## Development
 
-You need Python 3.11+ and [Poetry](https://python-poetry.org/).
+You need Python 3.13+ and [Poetry](https://python-poetry.org/).
 
 ```bash
 git clone https://github.com/rozx/DeepUnzip.git
@@ -166,15 +237,19 @@ poetry install
 
 poetry run deepunzip <file or folder>   # run from source; dz works too
 poetry run pytest -q                     # run the tests
-poetry run build                         # build a standalone program for this platform into dist/
+poetry run build                         # build the standalone command-line program for this platform into dist/
+
+poetry install --with gui                # the graphical program needs the optional gui group
+poetry run deepunzip-gui                 # run the graphical program from source
+poetry run build --gui                   # build the graphical program for this platform into dist/
 ```
 
 Build on the target system and architecture. Architecture, conventions and the release process are described in [AGENTS.md](AGENTS.md) and [CLAUDE.md](CLAUDE.md).
 
-After changing the terminal output, regenerate the screenshot above with `poetry run python -m scripts.generate_screenshots`.
+After changing the terminal output, regenerate the terminal screenshot above with `poetry run python -m scripts.generate_screenshots`; after changing the window, regenerate the window screenshot with `poetry run python -m scripts.generate_screenshots window` (needs the gui group).
 
 ## License and credits
 
-DeepUnzip is released under the MIT license; see [LICENSE](LICENSE). Its extraction engine is [7-Zip](https://www.7-zip.org/), which ships with every package under its own license (GNU LGPL with the unRAR restriction).
+DeepUnzip is released under the MIT license; see [LICENSE](LICENSE). Its extraction engine is [7-Zip](https://www.7-zip.org/), which ships with every package under its own license (GNU LGPL with the unRAR restriction). The graphical program is built with [Qt for Python](https://doc.qt.io/qtforpython-6/) (PySide6), used under the GNU LGPL v3; its license texts ship with every graphical package.
 
 Author: [Rozx](https://github.com/rozx)

@@ -5,7 +5,8 @@ import os
 def detect_archive_extension(filepath: str) -> str | None:
     """
     Detect and uncloak the true archive extension including multipart suffixes.
-    Handles cloaked filenames and returns clean extension like '7z.001', 'rar.002', 'zip', etc.
+    Handles cloaked filenames and returns clean extension like '7z.001',
+    'rar.002', 'zip', etc.
 
     Examples:
         '11111.7z删除.001' -> '7z.001'
@@ -40,6 +41,17 @@ def detect_archive_extension(filepath: str) -> str | None:
             return archive_type
 
     return None
+
+
+def detect_archive_signature(filepath: str) -> str | None:
+    """
+    The archive type the file's CONTENT says it is, or None.
+
+    Only the magic bytes are looked at, never the file name: a name such as
+    `photo.isolated.jpg` or `backup.tar_old` is no evidence of an archive.
+    A file that cannot be read has no signature.
+    """
+    return _detectBySignature(filepath)
 
 
 def uncloak_archive_filename(filepath: str) -> str | None:
@@ -429,9 +441,11 @@ def _detectBySignature(filepath: str) -> str | None:
                     if b"Rar!\x1a\x07\x00" in chunk or b"Rar!\x1a\x07\x01\x00" in chunk:
                         archive_signatures_found.append("rar")
 
-                    # ZIP signature (look for central directory signature too for better confidence)
+                    # ZIP signature (look for central directory signature
+                    # too for better confidence)
                     if b"PK\x03\x04" in chunk:
-                        # Also check for central directory signature for higher confidence
+                        # Also check for central directory signature for
+                        # higher confidence
                         if b"PK\x01\x02" in chunk or b"PK\x05\x06" in chunk:
                             archive_signatures_found.append("zip")
                         else:

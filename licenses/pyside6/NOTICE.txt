@@ -1,0 +1,62 @@
+DeepUnzip graphical program: notice for the graphical toolkit
+=============================================================
+
+The graphical program of DeepUnzip (deepunzip-gui, DeepUnzip.app on macOS)
+is built with Qt for Python and is distributed together with its libraries.
+The console program (deepunzip) does not contain them.
+
+Toolkit
+-------
+
+Qt for Python (PySide6), from these two packages of the Python Package Index:
+
+    PySide6_Essentials 6.12.0
+        The "Essentials" package of PySide6: the Python bindings for the
+        essential Qt modules, and the Qt libraries those modules need.
+    shiboken6 6.12.0
+        The binding support library that PySide6 requires.
+
+Licence
+-------
+
+Both packages state the licence "LGPL-3.0-only OR GPL-2.0-only OR
+GPL-3.0-only"; Qt for Python is also offered under a commercial licence.
+DeepUnzip uses and redistributes the toolkit under the GNU Lesser General
+Public License, version 3 (LGPL-3.0-only).
+
+The licence texts are in this folder:
+
+    LGPL-3.0.txt    GNU Lesser General Public License, version 3
+    GPL-3.0.txt     GNU General Public License, version 3, whose terms and
+                    conditions the Lesser General Public License incorporates
+
+The licence of DeepUnzip itself and the notices of the bundled 7-Zip are
+separate files of the package.
+
+Source code
+-----------
+
+The source code of Qt for Python (PySide6 and shiboken6) is published at
+
+    https://code.qt.io/cgit/pyside/pyside-setup.git/
+
+The Qt libraries inside the package are built from the source code of Qt,
+which the Qt Project publishes on the same server:
+
+    https://code.qt.io/
+
+Project page:      https://pyside.org
+Documentation:     https://doc.qt.io/qtforpython
+Licensing of Qt:   https://www.qt.io/licensing/
+
+Replacing the toolkit's libraries
+---------------------------------
+
+The toolkit is not linked into the program's executable. Its libraries are
+separate files of the package, in the program's library folder:
+
+    Windows, Linux:  deepunzip-gui/_internal/
+    macOS:           DeepUnzip.app/Contents/Frameworks/
+
+You may replace these files with a modified or rebuilt version of the same
+libraries, as the licence provides.

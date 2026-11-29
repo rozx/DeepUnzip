@@ -176,3 +176,85 @@ def test_extract_sizes_the_archive_once_for_all_passwords(monkeypatch, tmp_path)
     engine = SevenZipEngine(Book(["a", "b", "c"]), emit=lambda event: None)
     assert engine.extract("x.7z", str(tmp_path)).ok
     assert sized == [1]
+
+
+# ---------- password scopes ----------
+
+
+def test_reference_comes_from_the_same_snapshot_as_the_candidates(
+    monkeypatch, tmp_path
+):
+    """A password removed from the book during the attempt keeps its number."""
+    book = Book(["a", "b"])
+
+    def fake_extract(archive_path, output_path, password="", **kwargs):
+        if password != "b":
+            raise ArchivePasswordError("wrong password")
+        book.passwords.remove("b")  # an editor removes it meanwhile
+        return True
+
+    monkeypatch.setattr(au, "extractArchiveWith7z", fake_extract)
+
+    outcome = SevenZipEngine(book).extract("x.7z", str(tmp_path / "out"))
+
+    assert outcome.ok
+    assert outcome.password_ref == 2
+
+
+def test_probe_reference_comes_from_the_same_snapshot(monkeypatch):
+    book = Book(["a", "b"])
+
+    def listing(archive_path, password="", **kwargs):
+        if password != "b":
+            raise ArchivePasswordError("wrong password")
+        book.passwords.remove("b")
+        return "7z", [{"name": "entry"}], None
+
+    monkeypatch.setattr(au, "_list_archive_with7z", listing)
+
+    outcome = SevenZipEngine(book).probe("x.7z")
+
+    assert outcome.ok
+    assert outcome.password_ref == 2
+
+
+class ScopedBook(Book):
+    def __init__(self, passwords):
+        super().__init__(passwords)
+        self.folder = []
+
+    def add_folder_password(self, password):
+        self.folder.append(password)
+
+
+def test_remember_saves_to_the_global_book_by_default():
+    book = ScopedBook(["a"])
+
+    SevenZipEngine(book).remember("typed")
+
+    assert book.get_passwords() == ["a", "typed"]
+    assert book.folder == []
+
+
+def test_remember_saves_to_the_folder_book_when_the_caller_says_so():
+    book = ScopedBook(["a"])
+    saved = []
+    engine = SevenZipEngine(
+        book,
+        on_learn=lambda: saved.append(list(book.folder)),
+        save_destination=lambda: "folder",
+    )
+
+    engine.remember("typed")
+
+    assert book.folder == ["typed"]
+    assert book.get_passwords() == ["a"]
+    assert saved == [["typed"]]
+
+
+def test_folder_destination_falls_back_to_global_for_a_plain_book():
+    book = Book(["a"])
+
+    SevenZipEngine(book, save_destination=lambda: "folder").remember("typed")
+
+    assert book.get_passwords() == ["a", "typed"]

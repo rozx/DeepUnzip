@@ -395,6 +395,78 @@ class TestRelocations:
 
 
 class TestPerSource:
+    def test_clear_for_matches_a_deleted_path_by_place_not_spelling(
+        self, tmp_path, monkeypatch
+    ):
+        """On a volume that ignores letter case, the run may name a deleted
+        volume with another case than the history did."""
+        from deepunzip.modules import output_location
+
+        h = RenameHistory(str(tmp_path))
+        h.record(str(tmp_path / "a.bin"), str(tmp_path / "Set.7z.001"))
+        # Both spellings are gone; their folder's file system ignores case.
+        monkeypatch.setattr(output_location, "_ignores_case", lambda folder: True)
+        assert h.clear_for(str(tmp_path / "set.7z.001")) == 1
+        assert h.entries == []
+
+    def test_each_path_is_compared_by_the_case_rule_of_its_own_folder(
+        self, tmp_path, monkeypatch
+    ):
+        """A folder that ignores case inside one that does not: the rule of
+        the nearest existing folder decides, per path."""
+        from deepunzip.modules import output_location
+
+        folded = tmp_path / "Folded"
+        strict = tmp_path / "Strict"
+        folded.mkdir()
+        strict.mkdir()
+        monkeypatch.setattr(
+            output_location,
+            "_ignores_case",
+            lambda folder: os.path.samefile(folder, folded),
+        )
+        h = RenameHistory(str(tmp_path))
+        h.record(str(tmp_path / "a.bin"), str(folded / "Set.7z.001"))
+        h.record(str(tmp_path / "b.bin"), str(strict / "Set.7z.001"))
+
+        assert (
+            h.clear_many([str(folded / "set.7z.001"), str(strict / "set.7z.001")]) == 1
+        )
+        assert [e["renamed"] for e in h.entries] == [str(strict / "Set.7z.001")]
+
+    def test_many_deleted_sources_are_reconciled_in_linear_time(
+        self, tmp_path, monkeypatch
+    ):
+        from deepunzip.modules import output_location
+
+        h = RenameHistory(str(tmp_path))
+        for i in range(60):
+            h.record(str(tmp_path / f"{i}.bin"), str(tmp_path / f"{i}.7z"))
+        calls = [0]
+        real = output_location.place_key
+
+        def counting(path, cache=None):
+            calls[0] += 1
+            return real(path, cache)
+
+        monkeypatch.setattr(output_location, "place_key", counting)
+        deleted = [str(tmp_path / f"{i}.7z") for i in range(0, 60, 2)]
+
+        assert h.clear_many(deleted) == 30
+        assert calls[0] <= 60 + 30  # one key per record and per deleted path
+        assert len(h.entries) == 30
+
+    def test_clear_for_keeps_a_different_path_on_a_case_sensitive_volume(
+        self, tmp_path
+    ):
+        h = RenameHistory(str(tmp_path))
+        (tmp_path / "Set.7z.001").write_bytes(b"x")
+        (tmp_path / "set.7z.001").write_bytes(b"y")
+        h.record(str(tmp_path / "a.bin"), str(tmp_path / "Set.7z.001"))
+        if os.path.samefile(tmp_path / "Set.7z.001", tmp_path / "set.7z.001"):
+            pytest.skip("this volume ignores letter case")
+        assert h.clear_for(str(tmp_path / "set.7z.001")) == 0
+
     def test_clear_for_drops_only_that_sources_uncloak_entries(self, tmp_path):
         h = RenameHistory(str(tmp_path))
         h.record(str(tmp_path / "a.bin"), str(tmp_path / "a.7z"))

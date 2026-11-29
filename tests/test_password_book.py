@@ -1,12 +1,13 @@
-import importlib
 import codecs
+import os
 import sys
 from pathlib import Path
 
 import pytest
 
-from deepunzip.classes.PasswordBook import PasswordBook
-from deepunzip.modules.password_util import load_all_passwords
+from deepunzip.classes.PasswordBook import PasswordBooks
+from deepunzip.modules import program_folder
+from deepunzip.modules.password_util import open_books
 from typer.testing import CliRunner
 
 import deepunzip.main as main
@@ -30,15 +31,20 @@ def test_password_book_uses_tool_directory_across_working_directories(
     target_book.write_text("目标密码\n", encoding="utf-8")
     cwd_book = working / "passwords.txt"
     cwd_book.write_text("unrelated\n", encoding="utf-8")
-    monkeypatch.setattr(sys, "frozen", frozen, raising=False)
-    monkeypatch.setattr(sys, "executable", str(tool / "deepunzip.exe"))
-    module = importlib.import_module("deepunzip.classes.PasswordBook")
+    # The real resolution, fed with a fake install: never _MEIPASS or CWD.
     monkeypatch.setattr(
-        module, "__file__", str(tool / "deepunzip/classes/PasswordBook.py")
+        program_folder,
+        "program_folder",
+        lambda: program_folder.resolve_program_folder(
+            frozen=frozen,
+            executable=str(tool / "deepunzip.exe"),
+            module_file=str(tool / "deepunzip/modules/program_folder.py"),
+            platform=sys.platform,
+        ),
     )
     monkeypatch.chdir(working)
 
-    book = load_all_passwords([str(target)])
+    book = open_books().for_root(str(target))
     assert set(book.get_passwords()) == {"全局密码", "目标密码"}
     book.add_password("新密码")
     monkeypatch.chdir(target)
@@ -50,26 +56,39 @@ def test_password_book_uses_tool_directory_across_working_directories(
     assert not book.has_unsaved_changes()
 
 
-def test_cli_finishes_when_password_book_is_not_writable(monkeypatch, tmp_path):
-    book = PasswordBook()
-    book.password_file = tmp_path / "read-only" / "passwords.txt"
-    book.add_password("synthetic-secret")
+def test_cli_finishes_when_password_book_is_not_writable(
+    monkeypatch, tmp_path, program_dir
+):
+    books = PasswordBooks()
+    books.global_file.add("synthetic-secret")
     original_open = open
 
-    def deny_password_write(file, mode="r", *args, **kwargs):
-        if Path(file) == book.password_file and "w" in mode:
+    def deny_writes_in_the_program_folder(file, mode="r", *args, **kwargs):
+        in_program_folder = (
+            isinstance(file, (str, os.PathLike)) and Path(file).parent == program_dir
+        )
+        if in_program_folder and any(flag in mode for flag in "wax"):
             raise PermissionError("Permission denied")
         return original_open(file, mode, *args, **kwargs)
 
-    monkeypatch.setattr("builtins.open", deny_password_write)
-    monkeypatch.setattr(main.password_util, "load_all_passwords", lambda paths: book)
+    original_os_open = os.open
+
+    def deny_creates_in_the_program_folder(file, flags, *args, **kwargs):
+        if Path(file).parent == program_dir and flags & os.O_CREAT:
+            raise PermissionError("Permission denied")
+        return original_os_open(file, flags, *args, **kwargs)
+
+    monkeypatch.setattr("builtins.open", deny_writes_in_the_program_folder)
+    monkeypatch.setattr(os, "open", deny_creates_in_the_program_folder)
+    monkeypatch.setattr(main.password_util, "open_books", lambda: books)
     monkeypatch.setattr(main.archive_utils, "resolve_seven_zip_path", lambda: "7z")
     result = CliRunner().invoke(main.app, [str(tmp_path)])
 
     assert result.exit_code == 0, result.output
     assert "Could not save passwords" in result.output
     assert "synthetic-secret" not in result.output
-    assert book.has_unsaved_changes()
+    assert books.global_file.has_unsaved_changes()
+    assert os.listdir(program_dir) == []
     assert not (tmp_path / ".unzip-rename-history.tmp.json").exists()
 
 
@@ -86,17 +105,11 @@ def test_cli_finishes_when_password_book_is_not_writable(monkeypatch, tmp_path):
 def test_password_book_reads_encoded_books_and_strips_bom(
     monkeypatch, tmp_path, encoding, bom
 ):
-    module = importlib.import_module("deepunzip.classes.PasswordBook")
-    monkeypatch.setattr(sys, "frozen", False, raising=False)
-    monkeypatch.setattr(
-        module,
-        "__file__",
-        str(tmp_path / "deepunzip/classes/PasswordBook.py"),
-    )
+    monkeypatch.setattr(program_folder, "program_folder", lambda: tmp_path)
     data = bom + "密码\n\n123456\n密码\n".encode(encoding)
     path = tmp_path / "passwords.txt"
     path.write_bytes(data)
-    book = PasswordBook()
+    book = PasswordBooks().for_root(str(tmp_path))
     assert set(book.get_passwords()) == {"密码", "123456"}
     assert not book.has_unsaved_changes()
     book.save_passwords()
@@ -104,14 +117,15 @@ def test_password_book_reads_encoded_books_and_strips_bom(
 
 
 def _book_in(monkeypatch, tmp_path):
-    module = importlib.import_module("deepunzip.classes.PasswordBook")
-    monkeypatch.setattr(sys, "frozen", False, raising=False)
-    monkeypatch.setattr(
-        module,
-        "__file__",
-        str(tmp_path / "deepunzip/classes/PasswordBook.py"),
-    )
-    return PasswordBook()
+    """The global book alone: the view of the program folder itself."""
+    monkeypatch.setattr(program_folder, "program_folder", lambda: tmp_path)
+    return PasswordBooks().for_root(str(tmp_path))
+
+
+def _view_in(monkeypatch, tmp_path, root):
+    """The books of input root `root`, with `tmp_path` as the program folder."""
+    monkeypatch.setattr(program_folder, "program_folder", lambda: tmp_path)
+    return PasswordBooks().for_root(str(root))
 
 
 def test_password_book_skips_comment_lines(monkeypatch, tmp_path):
@@ -124,8 +138,7 @@ def test_password_book_skips_comment_lines(monkeypatch, tmp_path):
     target.mkdir()
     (target / "passwords.txt").write_text("# only a note\nlocal\n", encoding="utf-8")
 
-    book = _book_in(monkeypatch, tmp_path)
-    book.load_passwords(str(target / "passwords.txt"))
+    book = _view_in(monkeypatch, tmp_path, target)
 
     assert set(book.get_passwords()) == {"123456", "mypassword", "local"}
 
@@ -137,8 +150,7 @@ def test_password_book_keeps_file_order_without_duplicates(monkeypatch, tmp_path
     target.mkdir()
     (target / "passwords.txt").write_text("bb\naa\n", encoding="utf-8")
 
-    book = _book_in(monkeypatch, tmp_path)
-    book.load_passwords(str(target / "passwords.txt"))
+    book = _view_in(monkeypatch, tmp_path, target)
     book.add_password("cc")
 
     assert book.get_passwords() == ["zz", "aa", "mm", "cc", "bb"]

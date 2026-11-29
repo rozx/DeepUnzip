@@ -1,4 +1,9 @@
-"""Exercise source or frozen CLI with nested, encrypted and split archives."""
+"""Exercise source or frozen CLI with nested, encrypted and split archives.
+
+For the graphical program it runs the program's own self-check instead:
+`--gui-executable` on the built program, `--gui-package` on the program
+unpacked from its release archive.
+"""
 
 import argparse
 import io
@@ -6,6 +11,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import zipfile
 from pathlib import Path
@@ -16,6 +22,10 @@ from deepunzip.modules.archive_utils import (
     readArchiveContentWith7z,
     resolve_seven_zip_path,
 )
+from scripts import release
+
+# Seconds the graphical self-check may take before it counts as hung.
+SELF_CHECK_TIMEOUT = 120
 
 
 def smoke(executable: Path | None = None) -> None:
@@ -146,11 +156,149 @@ def smoke(executable: Path | None = None) -> None:
         )
 
 
+def _program_tree(executable: Path) -> Path:
+    """What a one-folder graphical program cannot run without: its app bundle
+    on macOS (`X.app/Contents/MacOS/x`), otherwise the executable's folder."""
+    macos_dir = executable.parent
+    bundle = macos_dir.parent.parent
+    if (
+        macos_dir.name == "MacOS"
+        and macos_dir.parent.name == "Contents"
+        and bundle.suffix == ".app"
+    ):
+        return bundle
+    return macos_dir
+
+
+def _work_folder(prefix: str) -> "tempfile.TemporaryDirectory[str]":
+    """A temporary folder for a copy of the graphical program. Windows can
+    still hold a file of a program that has just ended; a folder that cannot
+    be removed at once is not a failed check."""
+    return tempfile.TemporaryDirectory(prefix=prefix, ignore_cleanup_errors=True)
+
+
+def _run_self_check(program: Path, report: Path) -> None:
+    """Run `program --self-check` and judge it by its exit code and report.
+
+    The report file is the program's own word: a windowed Windows program
+    may have no output streams at all, so they are only added to a failure
+    message when they hold something.
+    """
+    # The program chooses the offscreen platform itself; a choice left in the
+    # caller's environment must not make the check pass.
+    environment = {k: v for k, v in os.environ.items() if k != "QT_QPA_PLATFORM"}
+    try:
+        result = subprocess.run(
+            [str(program), "--self-check", "--self-check-report", str(report)],
+            cwd=report.parent,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=SELF_CHECK_TIMEOUT,
+            env=environment,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError(
+            f"Graphical self-check did not finish in {SELF_CHECK_TIMEOUT} seconds"
+        ) from error
+    reason = None
+    if report.is_file():
+        reason = report.read_text(encoding="utf-8", errors="replace").strip()
+    if result.returncode == 0 and reason == "ok":
+        return
+    if reason is None:
+        said = "it wrote no report"
+    elif result.returncode == 0:
+        said = f'its report is not "ok": {reason!r}'
+    else:
+        said = reason
+    streams = (result.stdout + result.stderr).decode("utf-8", errors="replace").strip()
+    raise RuntimeError(
+        f"Graphical self-check failed (exit {result.returncode}): {said}"
+        + (f"\n{streams}" if streams else "")
+    )
+
+
+def gui_self_check(executable: Path) -> None:
+    """Self-check the built graphical program, in a copy of its folder.
+
+    A copy, as for the console program: the built folder is packaged next,
+    and nothing a start might write may end up in the release archive. It
+    also shows that the program runs from another place than `dist/`.
+    """
+    executable = executable.absolute()
+    if not executable.is_file():
+        raise FileNotFoundError(executable)
+    tree = _program_tree(executable)
+    with _work_folder("deepunzip-gui-check-") as temporary:
+        copy = Path(temporary) / "portable program" / tree.name
+        shutil.copytree(tree, copy, symlinks=True)
+        _run_self_check(
+            copy / executable.relative_to(tree), Path(temporary) / "report.txt"
+        )
+    print("Passed: graphical program self-check")
+
+
+def gui_package_self_check(target: str, artifacts: Path) -> None:
+    """Unpack the target's graphical release archive and self-check what came
+    out of it: the file a user downloads, not the folder it was made from."""
+    archive = artifacts / release.archive_name(release.read_version(), target, True)
+    if not archive.is_file():
+        raise FileNotFoundError(archive)
+    programs = [
+        f"{release.APP_BUNDLE}/Contents/MacOS/{release.GUI_NAME}",
+        f"{release.GUI_NAME}/{release.GUI_NAME}.exe",
+        f"{release.GUI_NAME}/{release.GUI_NAME}",
+    ]
+    with _work_folder("deepunzip-gui-package-") as temporary:
+        unpacked = Path(temporary) / "unpacked package"
+        if archive.name.endswith(".zip"):
+            with zipfile.ZipFile(archive) as zipped:
+                zipped.extractall(unpacked)
+        else:
+            with tarfile.open(archive) as tar:
+                # Our own archive, unpacked as `tar` would: links and modes
+                # as they are (the option exists from Python 3.11.4).
+                tar.extractall(unpacked, filter="fully_trusted")
+        found = [unpacked / name for name in programs if (unpacked / name).is_file()]
+        if not found:
+            raise RuntimeError(
+                f"{archive.name} holds no graphical program: " + ", ".join(programs)
+            )
+        _run_self_check(found[0], Path(temporary) / "report.txt")
+    print(f"Passed: self-check of the program unpacked from {archive.name}")
+
+
 def main() -> None:
-    """Run against the source CLI or the supplied standalone executable."""
+    """Run against the source CLI, the standalone executable, or the
+    graphical program (its self-check only: no window is opened)."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--executable", type=Path)
-    smoke(parser.parse_args().executable)
+    checks = parser.add_mutually_exclusive_group()
+    checks.add_argument("--executable", type=Path)
+    checks.add_argument(
+        "--gui-executable",
+        type=Path,
+        help="self-check the built graphical program (the executable itself; "
+        "on macOS the one inside the app bundle)",
+    )
+    checks.add_argument(
+        "--gui-package",
+        choices=release.TARGETS,
+        metavar="TARGET",
+        help="unpack that target's graphical release archive and self-check it",
+    )
+    parser.add_argument(
+        "--artifacts",
+        type=Path,
+        default=release.ROOT / "artifacts",
+        help="where --gui-package looks for the archive",
+    )
+    arguments = parser.parse_args()
+    if arguments.gui_executable:
+        gui_self_check(arguments.gui_executable)
+    elif arguments.gui_package:
+        gui_package_self_check(arguments.gui_package, arguments.artifacts)
+    else:
+        smoke(arguments.executable)
 
 
 if __name__ == "__main__":

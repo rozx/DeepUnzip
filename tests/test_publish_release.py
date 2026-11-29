@@ -24,6 +24,9 @@ import pytest
         "digest-mismatch",
         "missing-notes",
         "empty-notes",
+        "nine-archives",
+        "eleven-archives",
+        "duplicate-archive",
     ],
 )
 def test_publication_guards_and_draft_retry(tmp_path, scenario):
@@ -48,8 +51,17 @@ if (scenario !== 'missing-notes') {
 // Another version must never be used as a fallback.
 fs.writeFileSync(path.join(notesDir, 'v1.2.2.md'), 'Old release');
 const hash = data => 'sha256:' + crypto.createHash('sha256').update(data).digest('hex');
+// Five console archives and five graphical ones.
 const names = ['windows-x64.zip', 'macos-x64.tar.gz', 'macos-arm64.tar.gz',
-               'linux-x64.tar.gz', 'linux-arm64.tar.gz'].map(x => 'app-' + x);
+               'linux-x64.tar.gz', 'linux-arm64.tar.gz']
+  .flatMap(x => ['app-' + x, 'app-gui-' + x]);
+assert.equal(names.length, 10);
+if (scenario === 'nine-archives') names.pop();
+if (scenario === 'eleven-archives') names.push('app-extra.zip');
+// Ten lines in the index, but one archive twice and another one absent.
+if (scenario === 'duplicate-archive') names[9] = names[0];
+const wrongCount = ['nine-archives', 'eleven-archives',
+                    'duplicate-archive'].includes(scenario);
 let checksums = '';
 for (const name of names) {
   const data = Buffer.from(name);
@@ -90,7 +102,7 @@ const repos = {
     assert.equal(args.draft, false);
     assert.equal(args.body, notes);
     assert.equal(args.make_latest, 'legacy');
-    assert.equal(assets.length, 6);
+    assert.equal(assets.length, 11);
     effects.push('publish');
     return {data: {html_url: 'https://example.invalid/release'}};
   },
@@ -115,8 +127,9 @@ const github = {rest: {repos, git: {
     assert.ok(error, 'unsafe publication must fail');
     assert.equal(effects.includes('publish'), false);
     if (['tag-conflict', 'draft-conflict', 'published',
-         'missing-notes', 'empty-notes'].includes(scenario))
+         'missing-notes', 'empty-notes'].includes(scenario) || wrongCount)
       assert.deepEqual(effects, []);
+    if (wrongCount) assert.match(error.message, /ten distinct/);
     if (['missing-notes', 'empty-notes'].includes(scenario))
       assert.match(error.message, /releaseNotes[\\/]v1\.3\.0\.md/);
     if (['upload-failure', 'digest-mismatch'].includes(scenario))

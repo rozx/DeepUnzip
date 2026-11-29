@@ -1,13 +1,13 @@
 [tool.poetry]
 name = "deepunzip"
-version = "2.1.0"
+version = "3.0.0"
 description = "DeepUnzip extracts nested, password-protected, multipart and disguised archives in one pass."
 authors = ["Rozx <lisida900710@gmail.com>"]
 readme = "README.md"
 packages = [{include = "deepunzip"}]
 
 [tool.poetry.dependencies]
-python = ">=3.11,<3.15"
+python = ">=3.13,<3.15"
 typer = "^0.17.3"
 rich = "^14.1.0"
 send2trash = "^1.8.3"
@@ -20,12 +20,23 @@ flake8 = "^6.0.0"
 mypy = "^1.5.0"
 pyinstaller = "^6.15.0"
 
+# The graphical program (`deepunzip-gui`). Optional: the console program
+# never imports it. Install with `poetry install --with gui`.
+[tool.poetry.group.gui]
+optional = true
+
+# The project needs Python 3.13. The toolkit could not go lower than 3.12
+# anyway: on 3.11 its Linux packages give back references to True and None
+# they do not hold, and the interpreter stops with a fatal error after some
+# thousand signals; from 3.12 on these objects are immortal
+# (tests/test_gui_refcounts.py).
+[tool.poetry.group.gui.dependencies]
+pyside6-essentials = "^6.12.0"
+
 [tool.poetry.scripts]
 deepunzip = "deepunzip.main:app"
 dz = "deepunzip.main:app"
-# Deprecated developer aliases, removed in 3.0.0.
-main = "deepunzip.main:main_alias"
-cuz = "deepunzip.main:cuz_alias"
+deepunzip-gui = "deepunzip.gui.app:main"
 build = "scripts.build:main"
 bump = "scripts.version:bump_version"
 bump-patch = "scripts.version:bump_patch"
@@ -38,14 +49,21 @@ build-backend = "poetry.core.masonry.api"
 
 [tool.black]
 line-length = 88
-target-version = ['py38']
+# The newest target this black knows; the project needs Python 3.13.
+target-version = ['py312']
 
 [tool.flake8]
 max-line-length = 88
 extend-ignore = ["E203", "W503"]
 
 [tool.mypy]
-python_version = "3.11"
+python_version = "3.13"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = true
+
+# The graphical toolkit is optional, so the type check must pass with and
+# without it. Nothing else may be missing.
+[[tool.mypy.overrides]]
+module = ["PySide6", "PySide6.*"]
+ignore_missing_imports = true

@@ -9,11 +9,16 @@ stream, so the parser keeps every non-progress segment as error text for
 `archive_utils._raise_for_7z_error`. stdout keeps 7-Zip's normal output.
 """
 
+import contextlib
 import os
+import queue
 import re
 import subprocess
 import threading
-from typing import Callable, Optional
+from typing import IO, Callable, Optional
+
+from deepunzip.modules import seven_zip_runtime
+from deepunzip.modules.run_control import ExtractionCancelled, RunControl
 
 _SEPARATORS = re.compile(rb"[\b\r\n]")
 _PERCENT = re.compile(rb"^\s*(\d{1,3})%")
@@ -62,6 +67,7 @@ def run_with_progress(
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
+        **seven_zip_runtime.child_process_options(),
     ) as process:
         stdout, stderr = process.stdout, process.stderr
         assert stdout is not None and stderr is not None
@@ -69,14 +75,140 @@ def run_with_progress(
         reader = threading.Thread(target=lambda: chunks.append(stdout.read()))
         reader.daemon = True
         reader.start()
-        while True:
-            data = os.read(stderr.fileno(), 4096)  # returns what is available
-            if not data:
-                break
-            for percent in parser.feed(data):
+        try:
+            while True:
+                data = os.read(stderr.fileno(), 4096)  # returns what is available
+                if not data:
+                    break
+                for percent in parser.feed(data):
+                    on_progress(percent)
+            for percent in parser.close():
                 on_progress(percent)
-        for percent in parser.close():
-            on_progress(percent)
+        except BaseException:
+            # Left early (Ctrl+C in the console program): 7-Zip must not go
+            # on alone. Started without a console window, it has no part in
+            # the program's console on Windows and never sees the interrupt.
+            _stop(process)
+            raise
         reader.join()
         code = process.wait()
     return b"".join(chunks), parser.text, code
+
+
+# ------------------------------
+# Cancellable runner
+# ------------------------------
+
+# How often the calling thread looks at the control while 7-Zip is silent.
+POLL_SECONDS = 0.1
+# How long a terminated 7-Zip gets to end before it is killed.
+KILL_AFTER_SECONDS = 5.0
+_READER_JOIN_SECONDS = 5.0
+
+_Chunk = tuple[bool, Optional[bytes]]  # (is stderr, data; None at end of stream)
+
+
+def _pump(stream: IO[bytes], is_stderr: bool, sink: "queue.Queue[_Chunk]") -> None:
+    """Move a pipe's bytes to the queue (helper thread; never parses or emits)."""
+    try:
+        while True:
+            data = os.read(stream.fileno(), 65536)  # returns what is available
+            if not data:
+                break
+            sink.put((is_stderr, data))
+    except (OSError, ValueError):
+        pass  # the pipe was closed under us after a kill
+    finally:
+        sink.put((is_stderr, None))
+
+
+def _stop(process: "subprocess.Popen[bytes]") -> None:
+    """Terminate the process; kill it if it has not ended in time."""
+    with contextlib.suppress(OSError):
+        process.terminate()
+    try:
+        process.wait(timeout=KILL_AFTER_SECONDS)
+    except subprocess.TimeoutExpired:
+        with contextlib.suppress(OSError):
+            process.kill()
+        process.wait()
+
+
+def run_cancellable(
+    cmd: list[str],
+    control: RunControl,
+    on_progress: Optional[Callable[[int], None]] = None,
+) -> tuple[bytes, bytes, int]:
+    """Run 7-Zip so that `control` can stop it at any moment.
+
+    Returns stdout, stderr and the exit code; with `on_progress`, percentages
+    are reported and stderr is the remaining error text, as in
+    `run_with_progress`. Both pipes are read on helper threads while this
+    thread waits with a short timeout and looks at the control, so a 7-Zip
+    that prints nothing (`7z l`, or extraction without `-bsp2`) is stopped as
+    promptly as one that reports progress. `on_progress` is called on this
+    thread only.
+
+    Raises ExtractionCancelled when a cancel was requested, before or during
+    the run. The exit code of a cancelled run is never returned: a terminated
+    process reports 1 on Windows, which is also a 7-Zip warning code.
+    """
+    if control.cancelled:
+        raise ExtractionCancelled()
+    parser = ProgressParser() if on_progress is not None else None
+    stdout_chunks: list[bytes] = []
+    stderr_chunks: list[bytes] = []
+    chunks: "queue.Queue[_Chunk]" = queue.Queue()
+    process = subprocess.Popen(
+        cmd,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        **seven_zip_runtime.child_process_options(),
+    )
+    stdout, stderr = process.stdout, process.stderr
+    assert stdout is not None and stderr is not None
+    readers = [
+        threading.Thread(target=_pump, args=(stdout, False, chunks), daemon=True),
+        threading.Thread(target=_pump, args=(stderr, True, chunks), daemon=True),
+    ]
+    for reader in readers:
+        reader.start()
+    ended = False
+    try:
+        open_streams = len(readers)
+        while open_streams and not control.cancelled:
+            try:
+                is_stderr, data = chunks.get(timeout=POLL_SECONDS)
+            except queue.Empty:
+                continue
+            if data is None:
+                open_streams -= 1
+            elif not is_stderr:
+                stdout_chunks.append(data)
+            elif parser is None or on_progress is None:
+                stderr_chunks.append(data)
+            else:
+                for percent in parser.feed(data):
+                    on_progress(percent)
+        while not control.cancelled:
+            try:
+                process.wait(timeout=POLL_SECONDS)
+            except subprocess.TimeoutExpired:
+                continue
+            ended = True
+            break
+    finally:
+        if not ended:
+            _stop(process)
+        for reader in readers:
+            reader.join(timeout=_READER_JOIN_SECONDS)
+        stdout.close()
+        stderr.close()
+    if control.cancelled:
+        raise ExtractionCancelled()
+    if parser is not None and on_progress is not None:
+        for percent in parser.close():
+            on_progress(percent)
+        return b"".join(stdout_chunks), parser.text, process.returncode
+    return b"".join(stdout_chunks), b"".join(stderr_chunks), process.returncode

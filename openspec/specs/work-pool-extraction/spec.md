@@ -2,7 +2,9 @@
 
 ## Purpose
 Extract everything under an input root in rounds until nothing changes, assembling multipart sets from volumes found anywhere in the root.
+
 ## Requirements
+
 ### Requirement: Uniform processing of input and extracted files
 The system SHALL keep one work pool per input root. An input root is a folder passed on the command line, or the parent folder of a file passed; a root nested inside another root is merged into the outer one. Every file found under an input root by the input scan, and every file extracted from such a file at any depth, SHALL be placed into that root's pool. Each newly added item SHALL be uncloaked, classified and grouped by the same rules, whichever directory, container or depth it came from. Items of different pools SHALL never be grouped, combined or moved between roots.
 
@@ -74,7 +76,7 @@ The system SHALL attempt multipart assembly only in a round in which no containe
 - **AND** extraction of `X.7z.001` SHALL include `X.7z.002`
 
 ### Requirement: Defer failed sets until quiescence
-A multipart set whose assembly fails during the loop SHALL be deferred, not failed. It SHALL be retried only after a new volume with its key has entered the pool since its last attempt. Only when the loop reaches quiescence, after any interactive prompt, SHALL a remaining deferred set be marked failed.
+A multipart set whose assembly fails during the loop SHALL be deferred, not failed. It SHALL be retried only after a new volume with its key has entered the pool since its last attempt, or, when it failed for a password, after the input root's password list has grown since its last attempt. Only when the loop reaches quiescence, after any interactive prompt, SHALL a remaining deferred set be marked failed.
 
 #### Scenario: Missing volume is inside another multipart set
 - **WHEN** the input root contains `X.7z.001` and the set `Y.part1.rar` + `Y.part2.rar`
@@ -86,7 +88,13 @@ A multipart set whose assembly fails during the loop SHALL be deferred, not fail
 
 #### Scenario: No retry without new volumes
 - **WHEN** a deferred set's key receives no new volume in a round
+- **AND** the input root's password list has not grown
 - **THEN** the set SHALL NOT be attempted again in that round
+
+#### Scenario: Retry after the password list grew
+- **GIVEN** a complete set was deferred because every known password failed
+- **WHEN** a password is added to the input root's list
+- **THEN** the set SHALL be attempted again before the user is prompted for it
 
 ### Requirement: Multipart assembly by widening scope
 For each multipart key (base name and format family) that has a primary candidate, the system SHALL search for a working volume combination in progressively wider scopes:
@@ -184,9 +192,10 @@ The system SHALL prompt the user for a multipart set's password at most once per
 
 - the loop has reached quiescence;
 - the set has a complete combination, with no missing index;
-- at least one probe failed with a password-type error, and every other probe failed only for a missing volume (missing-volume failures carry no password information).
+- at least one probe failed with a password-type error, and every other probe failed only for a missing volume (missing-volume failures carry no password information);
+- the input root's password list has not grown since the set's last attempt.
 
-A password the user enters SHALL be retried across the combinations in the same order, and SHALL be added to the password book.
+A password the user enters SHALL be retried across the combinations in the same order, and SHALL be added to the input root's password list and saved to the chosen book (see `password-books`). When the user skips the prompt and the list grew while the prompt was open, the set SHALL be attempted once more before it is marked failed.
 
 #### Scenario: Encrypted set with an unknown password
 - **WHEN** at quiescence every combination of a complete set fails with a password-type error using every known password
@@ -208,12 +217,17 @@ After a set extracts successfully, a leftover volume with the same key and index
 - **AND** it SHALL NOT cause `B.7z` to be kept
 
 ### Requirement: Terminate when a round makes no progress
-The system SHALL repeat rounds until a round opens no container and attempts no set, and SHALL then run the quiescence steps (prompts, then final failure marking). The system SHALL open each container at most once.
+The system SHALL repeat rounds until a round opens no container and attempts no set, and SHALL then run the quiescence steps (prompts, then final failure marking). The system SHALL open each container at most once. A cancellation request SHALL end the rounds at once, without the quiescence prompts, and finalization SHALL then follow the rules for a cancelled root (see `run-control`).
 
 #### Scenario: Pool becomes quiescent
 - **WHEN** a round opens no container and attempts no set
 - **AND** no quiescence prompt unlocks a set
 - **THEN** the loop SHALL stop and finalization SHALL begin
+
+#### Scenario: Cancelled before quiescence
+- **WHEN** cancellation is requested while containers are still pending
+- **THEN** the loop SHALL stop without opening them
+- **AND** no quiescence prompt SHALL be shown
 
 ### Requirement: Limit lineage depth
 The system SHALL NOT open an item whose extraction depth exceeds `max_depth` (default 10). Such an item SHALL become unresolved with reason "max depth".
@@ -231,7 +245,7 @@ The system SHALL clean up a derived container or derived multipart volume as soo
 - **THEN** `B.zip` SHALL be removed before the next round starts
 
 ### Requirement: Preserve every unresolved item before work cleanup
-Before removing the run work directory, the system SHALL move every unresolved derived item to the output folder, preserving its relative path. This covers orphan continuation volumes, failed sets, password-failed, unsupported or empty archives, and depth-limited items.
+Before removing the run work directory, the system SHALL move every unresolved derived item to the output folder, preserving its relative path. This covers orphan continuation volumes, failed sets, password-failed, unsupported or empty archives, and depth-limited items. It does not cover a derived item whose reason is `cancelled`: such an item SHALL be removed with the work directory, because every source it descends from is kept and the next run produces it again (see `run-control`).
 
 - The volumes of a failed set SHALL be placed together at the primary's output location.
 - Unresolved and kept source items SHALL stay at their original location.
@@ -258,8 +272,33 @@ Before removing the run work directory, the system SHALL move every unresolved d
 - **AND** the extracted files SHALL be in the output folder
 - **AND** no volume SHALL be deleted unless the set extracted successfully
 
+#### Scenario: Inner archive left unfinished by a cancel
+- **GIVEN** `outer.7z` yielded `inner.7z`, and the root is cancelled before `inner.7z` is opened
+- **WHEN** the root is finalized
+- **THEN** `inner.7z` SHALL NOT be in the output folder
+- **AND** `outer.7z` SHALL be kept
+
+#### Scenario: Password failure found before a cancel
+- **GIVEN** `outer.7z` yielded `locked.7z`, which failed for a password, and the root is cancelled afterwards
+- **WHEN** the root is finalized
+- **THEN** `locked.7z` SHALL be in the output folder
+
 ### Requirement: One output folder and work directory per input root
-For each input root, the system SHALL write extracted output to `<root>/unzipped/`, and SHALL create a run work directory inside that root. The system SHALL exclude both from the input scan, and SHALL report a leftover work directory from an interrupted run at startup.
+For each input root, the system SHALL write extracted output to one output folder: `<root>/unzipped/` by default, or the folder chosen for that root. It SHALL create a run work directory inside that root. The system SHALL exclude both from the input scan, and SHALL report a leftover work directory from an interrupted run at startup.
+
+A chosen output folder MAY be inside the input root or outside it, and SHALL be created when the first file is written to it. The system SHALL refuse a chosen output folder that:
+
+- is the input root or a folder that contains the input root;
+- is, or contains, a path given as input;
+- is, or is inside, a folder under the input root whose name starts with `temp.deepunzip-`;
+- is, or is inside, another input root of the same run, or is the output folder of another root;
+- cannot be written.
+
+Folders SHALL be compared as the same folder when they are the same place on disk, whatever spelling, letter case or symbolic link was used to name them; a folder that exists and one that does not SHALL NOT be treated as the same folder. The command line SHALL accept `--output DIR` only when the run has exactly one input root. A refused output folder, or `--output` with several roots, SHALL end the run with exit code 2 and a reason before any input is changed; with `--json` the output SHALL still contain `start`, an `error` with a machine-readable code, and `summary`.
+
+Human output SHALL show the real output folder. In JSON output, a location inside an output folder that is outside the input root SHALL be an absolute path.
+
+A file SHALL appear in the output folder under its final name only when it is complete, also when the output folder is on another volume.
 
 #### Scenario: Two input roots
 - **WHEN** the user passes `D:\a` and `E:\b`
@@ -271,8 +310,51 @@ For each input root, the system SHALL write extracted output to `<root>/unzipped
 - **THEN** its files SHALL NOT be scanned as inputs
 - **AND** the user SHALL be told about it
 
+#### Scenario: Chosen folder outside the root
+- **WHEN** the user runs `deepunzip D:\a --output E:\library`
+- **THEN** output from `D:\a` SHALL be written under `E:\library\`
+- **AND** `D:\a\unzipped\` SHALL NOT be created
+
+#### Scenario: Chosen folder inside the root
+- **GIVEN** `D:\a\done\` holds files from an earlier run
+- **WHEN** the user runs `deepunzip D:\a --output D:\a\done`
+- **THEN** the files in `D:\a\done\` SHALL NOT be scanned as inputs
+
+#### Scenario: Output folder with several roots
+- **WHEN** the user runs `deepunzip D:\a E:\b --output F:\out`
+- **THEN** the run SHALL exit with code 2
+- **AND** no input file SHALL be renamed, moved or deleted
+
+#### Scenario: Output folder equal to the root
+- **WHEN** the user runs `deepunzip D:\a --output D:\a`
+- **THEN** the run SHALL exit with code 2
+
+#### Scenario: Same folder under another spelling
+- **GIVEN** `D:\link` is a symbolic link to `D:\a`
+- **WHEN** the user runs `deepunzip D:\a --output D:\link`
+- **THEN** the run SHALL exit with code 2
+
+#### Scenario: Output folder contains the root
+- **WHEN** the user runs `deepunzip D:\a\b --output D:\a`
+- **THEN** the run SHALL exit with code 2
+
+#### Scenario: Refused output folder under --json
+- **WHEN** the user runs `deepunzip --json D:\a --output D:\a`
+- **THEN** stdout SHALL contain a `start` event, an `error` event with a code for the refused output folder, and a final `summary` with `"exit": 2`
+
+#### Scenario: Nothing to extract
+- **GIVEN** `D:\a` holds no archive
+- **WHEN** the user runs `deepunzip D:\a --output E:\library\new`
+- **THEN** `E:\library\new` SHALL NOT be created
+
+#### Scenario: Copy to another volume fails
+- **GIVEN** the output folder is on another volume
+- **WHEN** copying `movie.mkv` there fails halfway
+- **THEN** no file named `movie.mkv` SHALL be left in the output folder
+- **AND** the item SHALL be unresolved with reason "move failed"
+
 ### Requirement: Remove leftover work directories after a run
-After a root's run, the system SHALL remove each leftover work directory it reported at startup, to the recycle bin unless permanent deletion was chosen. It SHALL keep a leftover while a rename-history entry still points into it or while the run that owns it is still running, and SHALL keep all of them when the run kept its own work directory.
+After a root's run, the system SHALL remove each leftover work directory it reported at startup, to the recycle bin unless permanent deletion was chosen. It SHALL keep a leftover while a rename-history entry still points into it or while the run that owns it is still running, and SHALL keep all of them when the run kept its own work directory or was cancelled.
 
 #### Scenario: Leftover removed after the next run
 - **GIVEN** a `temp.deepunzip-<run-id>` directory from an interrupted run exists in the input root
@@ -296,8 +378,12 @@ After a root's run, the system SHALL remove each leftover work directory it repo
 - **WHEN** a run keeps its own work directory (a move failed, or a volume could not be moved back)
 - **THEN** every leftover work directory SHALL be kept
 
+#### Scenario: This run was cancelled
+- **WHEN** a run of the root is cancelled
+- **THEN** every leftover work directory SHALL be kept
+
 ### Requirement: Save a typed password as soon as it works
-A password the user typed at a prompt SHALL be saved to the password book as soon as it opens an archive or a set, not at the end of the run.
+A password the user typed at a prompt SHALL be saved as soon as it opens an archive or a set, not at the end of the run. It SHALL be saved to the global book unless the caller chose the input root's folder book (see `password-books`).
 
 #### Scenario: Run interrupted after a password was typed
 - **WHEN** the user types a password that opens `A.7z`

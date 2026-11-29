@@ -92,11 +92,15 @@ class FakeDetector:
     def __init__(self, renames):
         self.renames = renames
 
-    def uncloak_file(self, path, history=None):
+    def detect_cloaked_file(self, path):
+        """The preview `read_dir` asks for: the new path, or None."""
         target = self.renames.get(os.path.basename(path))
-        if target is None:
+        return os.path.join(os.path.dirname(path), target) if target else None
+
+    def uncloak_file(self, path, history=None):
+        new_path = self.detect_cloaked_file(path)
+        if new_path is None:
             return path
-        new_path = os.path.join(os.path.dirname(path), target)
         os.rename(path, new_path)
         if history is not None:
             history.record(path, new_path)
@@ -120,7 +124,8 @@ def _outputs(root):
 def test_contained_multipart_parts_preserved_to_output_when_extraction_fails(
     fake_7z, tmp_path
 ):
-    """Regression: multipart parts inside a container must not be deleted by temp cleanup."""
+    """Regression: multipart parts inside a container must not be deleted by
+    temp cleanup."""
     (tmp_path / "outer.7z").write_bytes(b"dummy")
     fake_7z["contents"]["outer.7z"] = {"A/MySet.7z.001": "p1", "B/MySet.7z.002": "p2"}
     fake_7z["failures"]["MySet.7z.001"] = ArchiveCorruptedError("CRC failed")
@@ -279,14 +284,14 @@ def test_leftover_is_kept_when_this_run_keeps_its_work_directory(
     leftover = _leftover_with_partial_output(tmp_path)
     (tmp_path / "A.7z").write_bytes(b"dummy")
     fake_7z["contents"]["A.7z"] = {"movie.mp4": "m"}
-    real_move = shutil.move
+    real_move = main.work_pool.move_file
 
     def move(src, dst):
         if src.endswith("movie.mp4"):
             raise OSError("path too long")
         return real_move(src, dst)
 
-    monkeypatch.setattr(main.work_pool.shutil, "move", move)
+    monkeypatch.setattr(main.work_pool, "move_file", move)
 
     (result,) = main.extract_files([str(tmp_path)])
 
@@ -305,7 +310,10 @@ def test_rename_history_reverts_on_extraction_failure(fake_7z, monkeypatch, tmp_
     cloaked = tmp_path / "1525.zip(1).001"
     cloaked.write_bytes(b"PK\x03\x04dummy-7z-data")
     detector = FakeDetector({"1525.zip(1).001": "1525.7z.001"})
-    monkeypatch.setattr(main.file_utils, "create_cloaked_detector", lambda: detector)
+    # extract_files hands the factory the rules it loaded; the fake ignores them.
+    monkeypatch.setattr(
+        main.file_utils, "create_cloaked_detector", lambda active=None: detector
+    )
     fake_7z["failures"]["1525.7z.001"] = ArchiveCorruptedError("CRC failed")
 
     main.extract_files([str(tmp_path)], use_recycle_bin=False)
@@ -321,7 +329,10 @@ def test_rename_history_cleared_on_extraction_success(fake_7z, monkeypatch, tmp_
     cloaked = tmp_path / "1525.7z隐藏"
     cloaked.write_bytes(b"PK\x03\x04dummy")
     detector = FakeDetector({"1525.7z隐藏": "1525.7z"})
-    monkeypatch.setattr(main.file_utils, "create_cloaked_detector", lambda: detector)
+    # extract_files hands the factory the rules it loaded; the fake ignores them.
+    monkeypatch.setattr(
+        main.file_utils, "create_cloaked_detector", lambda active=None: detector
+    )
     fake_7z["contents"]["1525.7z"] = {"data.txt": "x"}
 
     main.extract_files([str(tmp_path)], use_recycle_bin=False)
@@ -330,6 +341,105 @@ def test_rename_history_cleared_on_extraction_success(fake_7z, monkeypatch, tmp_
     assert not cloaked.exists()
     assert not (tmp_path / HISTORY_FILENAME).exists()
     assert _outputs(tmp_path) == ["data.txt"]
+
+
+def test_extract_files_previews_siblings_with_the_detector_that_renames(
+    fake_7z, monkeypatch, tmp_path
+):
+    """A file passed as input finds its sibling volumes through the run's
+    detector, which then renames them."""
+    first = tmp_path / "set.p1"
+    second = tmp_path / "set.p2"
+    first.write_bytes(b"volume 1")
+    second.write_bytes(b"volume 2")
+    detector = FakeDetector({"set.p1": "set.7z.001", "set.p2": "set.7z.002"})
+    monkeypatch.setattr(
+        main.file_utils, "create_cloaked_detector", lambda active=None: detector
+    )
+    fake_7z["contents"]["set.7z.001"] = {"data.txt": "x"}
+
+    main.extract_files([str(first)], use_recycle_bin=False)
+
+    assert _outputs(tmp_path) == ["data.txt"]
+    assert sorted(fake_7z["removed"]) == ["set.7z.001", "set.7z.002"]
+
+
+def _user_rule_for_p_of_n(program_dir):
+    """A user rules file for a disguise the built-in rules do not cover:
+    `show.7z.p1of2` -> `show.7z.001`."""
+    rule = {
+        "name": "p_of_n",
+        "filename_pattern": r"^(.+)\.7z\.p(\d)of\d$",
+        "ext_pattern": "",
+        "priority": 100,
+        "matching_type": "filename",
+        "type": "7z",
+        "enabled": True,
+    }
+    path = program_dir / "cloaked_file_rules.json"
+    path.write_text(json.dumps({"rules": [rule]}), encoding="utf-8")
+    return path
+
+
+def test_file_input_finds_its_sibling_volume_through_a_user_rule(
+    fake_7z, program_dir, tmp_path
+):
+    _user_rule_for_p_of_n(program_dir)
+    first = tmp_path / "show.7z.p1of2"
+    second = tmp_path / "show.7z.p2of2"
+    first.write_bytes(b"volume 1")
+    second.write_bytes(b"volume 2")
+    (tmp_path / "other.7z.p2of2").write_bytes(b"another set")
+    fake_7z["contents"]["show.7z.001"] = {"episode.mkv": "x"}
+
+    (result,) = main.extract_files([str(first)], use_recycle_bin=False)
+
+    assert not result.unresolved
+    assert _outputs(tmp_path) == ["episode.mkv"]
+    # Both volumes were renamed, extracted as one set and removed.
+    assert sorted(fake_7z["removed"]) == ["show.7z.001", "show.7z.002"]
+    assert (tmp_path / "other.7z.p2of2").exists()
+
+
+def test_file_input_without_the_user_rule_does_not_find_the_sibling(fake_7z, tmp_path):
+    first = tmp_path / "show.7z.p1of2"
+    second = tmp_path / "show.7z.p2of2"
+    first.write_bytes(b"volume 1")
+    second.write_bytes(b"volume 2")
+
+    main.extract_files([str(first)], use_recycle_bin=False)
+
+    assert first.exists() and second.exists()
+    assert fake_7z["extracted"] == []
+
+
+def test_user_rules_file_is_read_once_per_extract_files_call(
+    fake_7z, monkeypatch, program_dir, tmp_path
+):
+    rules_file = _user_rule_for_p_of_n(program_dir)
+    roots = [tmp_path / "a", tmp_path / "b"]
+    for root in roots:
+        root.mkdir()
+        (root / "show.7z.p1of2").write_bytes(b"volume 1")
+        (root / "show.7z.p2of2").write_bytes(b"volume 2")
+    fake_7z["contents"]["show.7z.001"] = {"episode.mkv": "x"}
+    reads = []
+    real_open = open
+
+    def counting_open(file, *args, **kwargs):
+        if isinstance(file, str) and os.path.abspath(file) == str(rules_file):
+            reads.append(file)
+        return real_open(file, *args, **kwargs)
+
+    monkeypatch.setattr("builtins.open", counting_open)
+    # Two roots, each with a file input that needs the sibling preview.
+    results = main.extract_files(
+        [str(root / "show.7z.p1of2") for root in roots], use_recycle_bin=False
+    )
+
+    assert len(reads) == 1
+    assert [bool(result.unresolved) for result in results] == [False, False]
+    assert fake_7z["extracted"] == ["show.7z.001", "show.7z.001"]
 
 
 def test_rename_history_recovery_prompt_yes_reverts(fake_7z, monkeypatch, tmp_path):
@@ -459,7 +569,7 @@ def _capture_cli_extract(monkeypatch) -> list:
     """Stub out the real extraction so CLI parsing can be observed in isolation."""
     calls: list = []
 
-    def run(paths, use_recycle_bin=True, json_mode=False):
+    def run(paths, use_recycle_bin=True, json_mode=False, **options):
         calls.append((paths, use_recycle_bin))
         return 0
 
