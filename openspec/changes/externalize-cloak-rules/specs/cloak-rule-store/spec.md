@@ -128,6 +128,7 @@ The system SHALL keep the following outside the rule set, and no rule list SHALL
 - a file whose name is already a proper archive or volume name SHALL NOT be renamed;
 - a rename decided by a rule SHALL, when the file's name does not contain `.7z`, `.rar` or `.zip`, be applied only if the file's content carries an archive signature; the file's name SHALL NOT count as that evidence;
 - a name with stray characters inside its archive extension or part number SHALL be repaired to a volume name when the result is unambiguous, whether or not any rule matches. This name repair does not ask for a signature, because a volume after the first carries none;
+- a whole archive whose name goes on after `.7z`, `.rar` or `.zip` with junk that neither continues the extension (a letter or a digit) nor holds another extension (no dot anywhere in it) SHALL be renamed to end at that extension, whether or not any rule matches, but only if the file's content carries an archive signature: a whole archive always has one;
 - a rename SHALL NOT produce a name that ends in `.auto`, SHALL NOT produce a path outside the folder the file is in, and SHALL NOT produce a numbered volume with the number zero, because numbered volumes start at 1; when a rule yields such a result the system SHALL refuse it and go on to the next rule, and then to the name repair.
 
 #### Scenario: Catch-all user rule
@@ -155,6 +156,26 @@ The system SHALL keep the following outside the rule set, and no rule list SHALL
 - **GIVEN** the built-in rules, and a text file named `backup.tar.1`
 - **WHEN** its folder is extracted
 - **THEN** `backup.tar.1` SHALL keep its name
+
+#### Scenario: Junk after a whole archive's extension
+- **GIVEN** a 7z archive named `11111.7z删除`
+- **WHEN** its folder is extracted
+- **THEN** the file SHALL be renamed to `11111.7z`
+
+#### Scenario: The same name on a file that is not an archive
+- **GIVEN** a text file named `11111.7z删除`
+- **WHEN** its folder is extracted
+- **THEN** the file SHALL keep its name
+
+#### Scenario: Junk that ends in a real extension
+- **GIVEN** an Android package named `MyApp.zip_v2.apk`
+- **WHEN** its folder is extracted
+- **THEN** the file SHALL keep its name
+
+#### Scenario: Another extension after the archive extension
+- **GIVEN** a zip archive named `notes.zip.txt`
+- **WHEN** its folder is extracted
+- **THEN** the file SHALL keep its name and SHALL still be opened as an archive
 
 #### Scenario: A volume number split by the disguise
 - **GIVEN** the built-in rules, and a file named `11111.7z.00删1`

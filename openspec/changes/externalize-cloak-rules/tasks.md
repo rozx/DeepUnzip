@@ -21,6 +21,7 @@
 - [x] 1.15 Update the two tests in `tests/test_main.py` that replace `create_cloaked_detector`, and their fake detector, for the new call.
 
 - [x] 1.16 No rename produces a numbered volume zero: `11111.7z.00删1` becomes `.001` through the name repair, a name that only yields zero keeps its name, other volume numbers and `r00` / `z01` names are unchanged, and no rule list can produce volume zero.
+- [x] 1.17 A whole archive with junk after `.7z` / `.rar` / `.zip` is renamed to end at the extension when its content is an archive, with any rule list; the same name on other content, a further extension (`.zip.txt`), and letters or digits that continue the extension are left alone.
 
 ## 2. Implementation
 

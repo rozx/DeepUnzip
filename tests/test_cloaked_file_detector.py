@@ -1395,3 +1395,70 @@ def test_no_rule_list_can_produce_volume_zero(tmp_path):
     decision = CloakedFileDetector.from_rules([rule]).detect_cloaked_file(str(path))
 
     assert decision is None
+
+
+# ---------------------------------------------------------------------------
+# A whole archive with junk after its extension: `11111.7z删除` -> `11111.7z`.
+# ---------------------------------------------------------------------------
+
+_MAGIC = {
+    "7z": b"7z\xbc\xaf\x27\x1c" + b"\x00" * 32,
+    "rar": b"Rar!\x1a\x07\x00" + b"\x00" * 32,
+    "zip": b"PK\x03\x04" + b"\x00" * 32,
+}
+
+
+def _result_for(tmp_path, name, content, detector=None):
+    from deepunzip.modules.file_utils import create_cloaked_detector
+
+    path = tmp_path / name
+    path.write_bytes(content)
+    detector = detector or create_cloaked_detector()
+    result = detector.detect_cloaked_file(str(path))
+    return os.path.basename(result) if result else None
+
+
+@pytest.mark.parametrize(
+    "name, kind, expected",
+    [
+        ("11111.7z删除", "7z", "11111.7z"),
+        ("show.rar删除", "rar", "show.rar"),
+        ("docs.zip隐藏", "zip", "docs.zip"),
+        ("movie.7z (1)", "7z", "movie.7z"),
+        ("pack.zip_bak", "zip", "pack.zip"),
+        ("a.zip备份.7z删除", "7z", "a.zip备份.7z"),
+        ("UPPER.7Z删除", "7z", "UPPER.7Z"),
+    ],
+)
+def test_junk_after_a_whole_archives_extension_is_removed(
+    tmp_path, name, kind, expected
+):
+    assert _result_for(tmp_path, name, _MAGIC[kind]) == expected
+
+
+@pytest.mark.parametrize("name", ["11111.7z删除", "notes.zip_readme", "x.rar删除"])
+def test_a_whole_archive_name_is_restored_only_for_archive_content(tmp_path, name):
+    """A single archive always carries a signature, so the name alone is not
+    enough here (unlike a later volume, which has none)."""
+    assert _result_for(tmp_path, name, b"just some text, not an archive\n") is None
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "notes.zip.txt",  # another extension: opened by content, not renamed
+        "library.bin",  # "rar" inside a word is no archive extension
+        "photo.7zip",  # letters continue the extension
+        "report.zip2",  # digits continue the extension
+        "MyApp.zip_v2.apk",  # the junk ends in a real extension: an Android package
+        "x.7z删除.bak",  # likewise: whatever follows the last dot decides
+    ],
+)
+def test_names_that_are_not_an_extension_plus_junk_are_left_alone(tmp_path, name):
+    assert _result_for(tmp_path, name, _MAGIC["7z"]) is None
+
+
+def test_whole_archive_name_repair_does_not_depend_on_the_rules(tmp_path):
+    no_rules = CloakedFileDetector.from_rules([])
+
+    assert _result_for(tmp_path, "11111.7z删除", _MAGIC["7z"], no_rules) == "11111.7z"

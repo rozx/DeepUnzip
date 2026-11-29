@@ -253,9 +253,10 @@ Resolution flow:
 3) Signature gate (`_verify_with_signature`): if the filename carries an explicit archive token — `.7z` / `.rar` / `.zip` (matched by `ARCHIVE_TOKEN_RE`) — the rename is trusted, because continuation parts (e.g. `name.7z.002删除`) legitimately carry no magic-byte signature. If there is NO such token, the type was only *guessed*, so the file's CONTENT must carry an archive signature (`archive_extension_utils.detect_archive_signature`) before renaming. The file name is not evidence: `photo.isolated.jpg` contains `iso` and `backup.tar_old` contains `tar`, and neither is renamed, whatever the rules say.
 4) Apply rename only if the new filename differs and passes the signature gate.
 5) Name repair: when no rule decided, a name with stray characters inside its archive extension or part number (`12.7z.0删02`, `1.part2.r删ar`) is rebuilt by `archive_extension_utils.uncloak_archive_filename` and accepted when the result is a multipart volume name. It runs with any rule list, including an empty one.
+6) Whole-archive repair: when nothing above decided, a name that goes on after `.7z` / `.rar` / `.zip` with junk (`11111.7z删除`, `movie.7z (1)`, `pack.zip_bak`; `WHOLE_ARCHIVE_WITH_JUNK_RE`) is cut back to the extension, but only if the file's content carries an archive signature. A whole archive always has one, so here the name alone is never trusted. Junk that continues the extension (`.7zip`, `.zip2`) or holds a dot, and so another extension (`.zip.txt`, `.7z.001`, `MyApp.zip_v2.apk`), is not this case.
 
 Examples (intended outcomes):
-- `11111.7z删除` -> `11111.7z`
+- `11111.7z删除` -> `11111.7z` (when the content is an archive)
 - `11111.7z.00删1` -> `11111.7z.001`
 - `archive.zip.z0隐藏1` -> `archive.zip.z01`
 - `file.rar.r00删除` -> `file.rar.r00`

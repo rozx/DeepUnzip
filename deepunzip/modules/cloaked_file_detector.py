@@ -34,6 +34,17 @@ ARCHIVE_TOKEN_RE = re.compile(
     re.IGNORECASE,
 )
 
+# A whole archive whose name goes on after `.7z` / `.rar` / `.zip` with junk:
+# `11111.7z删除`, `movie.7z (1)`, `pack.zip_bak`. The junk starts with a
+# character that can neither continue the extension (a letter or a digit, as
+# in `.7zip` or `.zip2`) nor start another one (a dot, as in `.zip.txt` or the
+# volume form `.7z.001`), and it holds no dot at all: `MyApp.zip_v2.apk` ends
+# in a real extension and is an Android package, not a zip with junk.
+WHOLE_ARCHIVE_WITH_JUNK_RE = re.compile(
+    r"^(?P<name>.+\.(?:7z|rar|zip))[^0-9A-Za-z.][^.]*$",
+    re.IGNORECASE | re.DOTALL,
+)
+
 # A name that already ends like this is a proper single archive and is never
 # renamed, whatever the rules say.
 # 已经以这些扩展名结尾的文件名是正常的单个压缩包，任何规则都不会改它。
@@ -540,6 +551,16 @@ class CloakedFileDetector:
             and re.search(multipart_regex, embedded, re.IGNORECASE)
         ):
             return CloakDecision(os.path.join(dirname, embedded), repaired=True)
+
+        # A whole archive with junk after its extension ("11111.7z删除"). A
+        # single archive always carries a signature, so here, unlike for a
+        # later volume, the name alone is not enough: the content must be an
+        # archive.
+        whole = WHOLE_ARCHIVE_WITH_JUNK_RE.match(filename)
+        if whole and detect_archive_signature(file_path):
+            return CloakDecision(
+                os.path.join(dirname, whole.group("name")), repaired=True
+            )
 
         return CloakDecision()
 
