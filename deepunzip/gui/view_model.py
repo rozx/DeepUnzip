@@ -227,6 +227,10 @@ class QueueEntry:
     # Whether each path was a folder when it was added, by its spelling in
     # `paths`: a path whose kind changed since is not what was added.
     folders: dict[str, bool] = field(default_factory=dict)
+    # Which folder on disk each folder path was when it was added (see
+    # `queue_model.folder_identity`): one replaced since, by another folder
+    # or by a link to one, is not what was added either.
+    identities: dict[str, tuple[int, ...]] = field(default_factory=dict)
 
     @property
     def output_dir(self) -> str:

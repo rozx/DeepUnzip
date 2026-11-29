@@ -14,6 +14,7 @@ openspec/changes/archive/2026-11-29-add-gui-app/design.md
 """
 
 import os
+import stat
 from typing import Optional, Sequence
 
 from deepunzip.gui.view_model import AddResult, EntryState, QueueEntry
@@ -110,18 +111,34 @@ def group_overlapping(
     return result
 
 
+def folder_identity(path: str) -> Optional[tuple[int, ...]]:
+    """The folder `path` names on disk: the entry itself (a link is not its
+    target) and what it leads to. None if it is not a folder now."""
+    try:
+        own, target = os.lstat(path), os.stat(path)
+    except OSError:
+        return None
+    if not stat.S_ISDIR(target.st_mode):
+        return None
+    return (own.st_dev, own.st_ino, target.st_dev, target.st_ino)
+
+
 def missing_path(entry: QueueEntry) -> Optional[str]:
     """The first path of `entry` that is no longer what was added, or None.
 
     That is a path that does not exist, and also one whose kind changed (a
-    folder that is now a file, or the reverse): the engine would then work
-    in another folder than the entry's root.
+    folder that is now a file, or the reverse), or a folder replaced by
+    another one or by a link: the engine would then work in another folder
+    than the one that was added.
     """
     for path in entry.paths:
         if not os.path.exists(path):
             return path
         was_folder = entry.folders.get(path)
         if was_folder is not None and was_folder != os.path.isdir(path):
+            return path
+        identity = entry.identities.get(path)
+        if identity is not None and identity != folder_identity(path):
             return path
         own_root = path if os.path.isdir(path) else os.path.dirname(path)
         if not _within(own_root, entry.root):
@@ -332,9 +349,26 @@ class QueueModel:
                 )
                 for path in group
             }
+            # Likewise which folder each folder path was.
+            identities: dict[str, tuple[int, ...]] = {}
+            for path in group:
+                if not folders[path]:
+                    continue
+                known_identity = next(
+                    (
+                        holder.identities[path]
+                        for holder in owners.get(_key(path), [])
+                        if path in holder.identities
+                    ),
+                    None,
+                )
+                identity = known_identity or folder_identity(path)
+                if identity is not None:
+                    identities[path] = identity
             if not members:
                 entry = QueueEntry(self._next_id, root, list(group))
                 entry.folders = folders
+                entry.identities = identities
                 self._insert(entry)
                 self._next_id += 1
                 continue
@@ -346,6 +380,7 @@ class QueueModel:
             keeper.root = root
             keeper.paths = list(group)
             keeper.folders = folders
+            keeper.identities = identities
         self._assign_defaults()
         return merged
 

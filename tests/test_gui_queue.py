@@ -632,3 +632,37 @@ def test_a_refused_entry_keeps_its_input_protected(tmp_path):
         sub_entry.id: output_location.IS_ROOT,
         file_entry.id: output_location.IN_OTHER_ROOT,
     }
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink"), reason="needs symbolic links")
+def test_a_queued_folder_replaced_by_a_link_is_not_what_was_added(tmp_path):
+    """A link to another folder passes `isdir`; it is still not the folder
+    the user chose, and its target must not be scanned."""
+    chosen = _folder(tmp_path, "chosen")
+    other = _folder(tmp_path, "other")
+    queue = QueueModel()
+    queue.add([str(chosen)])
+    (entry,) = queue.entries
+    assert missing_path(entry) is None
+
+    shutil.rmtree(chosen)
+    try:
+        os.symlink(other, chosen, target_is_directory=True)
+    except OSError:
+        pytest.skip("symbolic links are not allowed here")
+
+    assert missing_path(entry) == str(chosen)
+
+
+def test_a_queued_folder_replaced_by_another_folder_is_not_what_was_added(
+    tmp_path,
+):
+    chosen = _folder(tmp_path, "chosen")
+    queue = QueueModel()
+    queue.add([str(chosen)])
+    (entry,) = queue.entries
+
+    os.rename(chosen, tmp_path / "moved")
+    _folder(tmp_path, "chosen", files=("b.7z",))
+
+    assert missing_path(entry) == str(chosen)
