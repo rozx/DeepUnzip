@@ -537,27 +537,35 @@ def _version(text):
     return tuple(int(part) for part in text.split("."))
 
 
-def test_every_job_with_the_toolkit_runs_a_python_it_supports():
-    """On Python 3.11 the toolkit's Linux packages lose references and the
-    interpreter dies (tests/test_gui_refcounts.py): the graphical program and
-    its tests need Python 3.12 or later, and its packages are built there."""
+PYTHON = "3.13"
+
+
+def test_one_python_everywhere():
+    """The project, its type check, the graphical program's start check and
+    every job of every workflow name the same Python: 3.13. (The toolkit
+    itself needs 3.12 or later: on 3.11 its Linux packages lose references
+    and the interpreter dies, tests/test_gui_refcounts.py.)"""
+    import tomllib
+
     from deepunzip.gui.app import MINIMUM_PYTHON
 
+    pyproject = WORKFLOWS.parents[1] / "pyproject.toml"
+    project = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+    assert project["tool"]["poetry"]["dependencies"]["python"] == ">=3.13,<3.15"
+    assert project["tool"]["mypy"]["python_version"] == PYTHON
+    assert MINIMUM_PYTHON == _version(PYTHON)
+    for workflow in sorted(WORKFLOWS.glob("*.yml")):
+        text = workflow.read_text(encoding="utf-8")
+        named = re.findall(r"python(?:-version)?: (\S+)", text)
+        literal = [value.strip("'\"") for value in named if "${{" not in value]
+        assert literal and set(literal) == {PYTHON}, (workflow.name, named)
+
+
+def test_every_job_with_the_toolkit_runs_the_projects_python():
     jobs = _jobs_with_the_toolkit()
     assert sorted(name for name, _ in jobs) == ["build", "checks"]
     for name, job in jobs:
-        versions = re.findall(r"python(?:-version)?: '(\d+\.\d+)'", job)
-        assert versions, name
-        if name == "build":
-            assert versions == ["3.13"], versions
-        else:
-            # The checks job: the Linux runner has the toolkit and 3.13;
-            # Windows keeps the console program's oldest Python, 3.11.
-            linux = re.search(r"runner: ubuntu-24\.04\s+python: '(\S+)'", job)
-            windows = re.search(r"runner: windows-2025\s+python: '(\S+)'", job)
-            assert linux and windows, job[:400]
-            assert _version(linux.group(1)) >= MINIMUM_PYTHON
-            assert windows.group(1) == "3.11"
+        assert f"python-version: '{PYTHON}'" in job, name
 
 
 def test_every_job_with_the_toolkit_fails_when_it_does_not_load():

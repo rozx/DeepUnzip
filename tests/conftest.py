@@ -47,7 +47,7 @@ def _supported_python(monkeypatch):
     a Python it supports, whatever Python runs the tests: each test is about
     a later step of the start. The tests of the version check set the version
     themselves. Tests that start the program as a process of its own get the
-    real check; they need the toolkit, which installs on 3.12 or later only."""
+    real check; they run on the project's Python, 3.13."""
     entry_point = sys.modules.get("deepunzip.gui.app")
     if entry_point is not None and hasattr(entry_point, "MINIMUM_PYTHON"):
         minimum = entry_point.MINIMUM_PYTHON

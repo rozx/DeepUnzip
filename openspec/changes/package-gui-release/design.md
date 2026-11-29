@@ -60,10 +60,10 @@ Console assets keep their names. Graphical assets: `deepunzip-gui-vX.Y.Z-<target
 ### D7. Notices and bundled data
 The graphical package includes the toolkit's licence texts and a notice file that names the toolkit, its version, its licence and where its source is published, beside the 7-Zip licence. The graphical bundle also contains `7z/manifest.json`, which the settings page reads for the 7-Zip version.
 
-### D8. Python 3.12 or later for the graphical program
+### D8. One Python, 3.13
 Found while implementing this change: on Python 3.11, PySide6's Linux packages (6.9 to 6.12 tried) give back a reference they do not hold: to `True` for every signal emitted from Python, to `None` for every slot Qt calls and for every `property()` of a name that is not set. After some thousand calls the count reaches zero and the interpreter stops with a fatal error (`bool_dealloc`), in CI only at exit after every test had passed. The same packages on Python 3.12 and 3.13, and on macOS with 3.11, lose nothing; from 3.12 on these objects are immortal. A long extraction emits a signal per progress update, so a Linux package built on 3.11 would crash for users.
 
-So the `gui` group installs the toolkit on Python 3.12 or later only, the graphical program refuses an older Python before it loads the toolkit, CI runs the graphical tests and builds every package on Python 3.13, and a test counts the references around a few hundred calls so that a toolkit and Python that do not go together fail by name. The console program keeps Python 3.11, which the Windows checks job keeps testing. The Windows packages were not measured; they are built on 3.13 like the others, where the defect cannot do harm.
+The graphical program therefore needs 3.12 or later. The owner then chose one version for everything rather than two: the project requires Python 3.13, the type check targets it, the graphical program refuses an older Python before it loads the toolkit, and every CI job and every package (console and graphical) uses 3.13. 3.0.0 is a major release, every package already carried 3.13, and two versions had already hidden this defect once. A test counts the references around a few hundred calls so that a toolkit and Python that do not go together fail by name, and another holds the project, the type check, the start check and the workflows to the one version. The Windows packages were not measured; on 3.13 the defect cannot do harm.
 
 ## Risks / Trade-offs
 

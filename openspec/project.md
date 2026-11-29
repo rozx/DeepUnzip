@@ -9,7 +9,7 @@ Inspired by: https://github.com/TR-Supowe/Complex-Unzip-Tool
 ## Tech Stack
 
 ### Core Technologies
-- **Python**: 3.11+ (primary language)
+- **Python**: 3.13+ (primary language; one version for the project, CI and every package)
 - **Poetry**: Dependency management and packaging
 - **Typer**: CLI framework (version ^0.17.3)
 - **Rich**: Rich terminal output and progress display (version ^14.1.0)
@@ -19,9 +19,9 @@ Inspired by: https://github.com/TR-Supowe/Complex-Unzip-Tool
 
 ### Development Tools
 - **pytest**: Testing framework (version ^7.4.0)
-- **black**: Code formatter (line-length: 88, target: py38+)
+- **black**: Code formatter (line-length: 88, target: py312, the newest the pinned black knows)
 - **flake8**: Linter (max-line-length: 88, ignores E203, W503)
-- **mypy**: Static type checker (python_version: 3.11, strict mode)
+- **mypy**: Static type checker (python_version: 3.13, strict mode)
 - **PyInstaller**: Standalone executable builder (version ^6.15.0)
 
 ### Build & Packaging
@@ -256,7 +256,7 @@ One view per input root (`PasswordBooks.for_root`); another root's folder book i
 
 ### Technical Constraints
 - **Platform**: Windows x64, macOS Intel/Apple Silicon, Linux x64/ARM64
-- **Python Version**: 3.11+ required for development
+- **Python Version**: 3.13+ required for development
 - **Shell**: PowerShell on Windows; bash/zsh on macOS/Linux
 - **File System**: Use host-native paths via pathlib/os.path
 - **Encoding**: Multiple encoding support for password files (Chinese character support)
@@ -294,7 +294,7 @@ One view per input root (`PasswordBooks.for_root`); another root's folder book i
 - **send2trash** (^1.8.3): Safe file deletion to Recycle Bin
 
 ### Optional Dependencies (Poetry group `gui`)
-- **pyside6-essentials** (^6.12): Qt for Python, for the graphical program only. Install with `poetry install --with gui`; Python 3.12 or later only (on 3.11 its Linux packages lose references to `True` and `None` and the interpreter dies). Its wheels need macOS 14 or later, glibc 2.34 on Linux x64 and glibc 2.39 on Linux ARM64; these limits apply to the graphical program, not to the console program
+- **pyside6-essentials** (^6.12): Qt for Python, for the graphical program only. Install with `poetry install --with gui`. It could not run below Python 3.12 (on 3.11 its Linux packages lose references to `True` and `None` and the interpreter dies); the project uses 3.13. Its wheels need macOS 14 or later, glibc 2.34 on Linux x64 and glibc 2.39 on Linux ARM64; these limits apply to the graphical program, not to the console program
 
 ### Development Dependencies
 - **pytest** (^7.4.0): Testing framework
@@ -306,7 +306,7 @@ One view per input root (`PasswordBooks.for_root`); another root's folder book i
 
 ### Build Tools
 - **Poetry**: Dependency management and packaging
-- **Python**: 3.11+ interpreter
+- **Python**: 3.13+ interpreter
 - **PowerShell**: Default shell for Windows development
 
 ### No External Services
@@ -363,7 +363,7 @@ poetry run flake8 deepunzip/ tests/
 # Type check
 poetry run mypy deepunzip/
 
-# Graphical program (optional dependency group, Python 3.12 or later)
+# Graphical program (optional dependency group)
 poetry install --with gui
 poetry run deepunzip-gui
 poetry run build --gui

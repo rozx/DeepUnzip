@@ -401,38 +401,38 @@ def _on_python(monkeypatch, version):
     monkeypatch.setattr(app, "_python_version", lambda: version)
 
 
-def test_the_graphical_program_needs_python_3_12_or_later():
-    assert app.MINIMUM_PYTHON == (3, 12)
+def test_the_graphical_program_needs_python_3_13_or_later():
+    assert app.MINIMUM_PYTHON == (3, 13)
 
 
 def test_an_older_python_is_one_line_and_code_2_before_the_toolkit_is_tried(
     monkeypatch, capsys, boxes
 ):
-    _on_python(monkeypatch, (3, 11))
+    _on_python(monkeypatch, (3, 12))
     _no_toolkit(monkeypatch)
 
     assert app.main(["/some/folder"]) == 2
 
     printed = capsys.readouterr()
-    text = i18n.t("gui.start.python_too_old", version="3.11", minimum="3.12")
+    text = i18n.t("gui.start.python_too_old", version="3.12", minimum="3.13")
     # Started from a terminal: one line, no box, and not "install the group",
     # which would install nothing on this Python.
     assert printed.err == text + "\n"
-    assert "3.11" in text and "3.12" in text
+    assert "3.12" in text and "3.13" in text
     assert boxes == []
 
 
 def test_an_older_python_fails_the_self_check_with_its_reason(
     monkeypatch, tmp_path, boxes
 ):
-    _on_python(monkeypatch, (3, 11))
+    _on_python(monkeypatch, (3, 12))
     _toolkit_loads(monkeypatch)
     _no_window(monkeypatch)
     report = tmp_path / "report.txt"
 
     assert app.main(["--self-check", "--self-check-report", str(report)]) == 2
 
-    text = i18n.t("gui.start.python_too_old", version="3.11", minimum="3.12")
+    text = i18n.t("gui.start.python_too_old", version="3.12", minimum="3.13")
     assert report.read_text(encoding="utf-8") == text + "\n"
     assert boxes == []
 
@@ -440,17 +440,17 @@ def test_an_older_python_fails_the_self_check_with_its_reason(
 def test_a_package_on_an_older_python_is_broken_and_gets_a_box(
     monkeypatch, capsys, boxes
 ):
-    _on_python(monkeypatch, (3, 11))
+    _on_python(monkeypatch, (3, 12))
     monkeypatch.setattr(sys, "frozen", True, raising=False)
 
     assert app.main([]) == 2
 
-    text = i18n.t("gui.start.python_too_old", version="3.11", minimum="3.12")
+    text = i18n.t("gui.start.python_too_old", version="3.12", minimum="3.13")
     assert boxes == [text]
 
 
-@pytest.mark.parametrize("version", [(3, 12), (3, 13), (3, 14)])
-def test_python_3_12_and_later_start_as_before(monkeypatch, boxes, version):
+@pytest.mark.parametrize("version", [(3, 13), (3, 14)])
+def test_python_3_13_and_later_start_as_before(monkeypatch, boxes, version):
     _on_python(monkeypatch, version)
     _toolkit_loads(monkeypatch)
     _no_engine(monkeypatch)

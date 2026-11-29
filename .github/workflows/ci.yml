@@ -38,15 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Ubuntu runs the graphical program's tests, which need Python 3.12 or
-        # later: on 3.11 the toolkit's Linux packages lose references to True
-        # and None and the interpreter dies (tests/test_gui_refcounts.py).
-        # Windows tests the console program on its oldest Python.
-        include:
-          - runner: ubuntu-24.04
-            python: '3.13'
-          - runner: windows-2025
-            python: '3.11'
+        runner: [ubuntu-24.04, windows-2025]
     env:
       PYTHONUTF8: '1'
       POETRY_NO_INTERACTION: '1'
@@ -57,9 +49,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The project's one Python (pyproject.toml).
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
-          python-version: ${{ matrix.python }}
+          python-version: '3.13'
       - name: Install locked dependencies
         run: |
           python -m pip install poetry==2.5.1
@@ -134,8 +127,7 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
-      # 3.13: the graphical program needs 3.12 or later, and both packages
-      # carry the Python they were built with.
+      # The project's one Python; both packages carry it.
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.13'

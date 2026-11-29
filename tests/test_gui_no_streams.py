@@ -131,7 +131,7 @@ def test_the_program_runs_in_a_process_without_streams(tmp_path):
     # With the toolkit on a Python it supports the check passes; otherwise it
     # says what is wrong: the Python first, then the missing toolkit.
     if sys.version_info < app.MINIMUM_PYTHON:
-        assert "Python 3.12" in report.read_text(encoding="utf-8")
+        assert "Python 3.13" in report.read_text(encoding="utf-8")
         check = "self-check 2"
     elif importlib.util.find_spec("PySide6") is None:
         assert report.read_text(encoding="utf-8").count("PySide6") == 1

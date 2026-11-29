@@ -31,11 +31,12 @@ EXIT_NO_TOOLKIT = 2
 # self-check.
 EXIT_START_FAILED = 2
 
-# The oldest Python the graphical program runs on. On 3.11 the toolkit's
-# Linux packages give back references to True and None they do not hold,
-# and the interpreter stops with a fatal error after some thousand signals;
-# from 3.12 on those objects are immortal (tests/test_gui_refcounts.py).
-MINIMUM_PYTHON = (3, 12)
+# The oldest Python the graphical program runs on: the project's own. The
+# toolkit alone needs 3.12: on 3.11 its Linux packages give back references
+# to True and None they do not hold, and the interpreter stops with a fatal
+# error after some thousand signals; from 3.12 on those objects are immortal
+# (tests/test_gui_refcounts.py).
+MINIMUM_PYTHON = (3, 13)
 
 SELF_CHECK = "--self-check"
 SELF_CHECK_REPORT = "--self-check-report"

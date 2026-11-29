@@ -7,8 +7,8 @@ set. Nothing fails at once. After some thousand calls the count of `True`
 or `None` reaches zero and the interpreter stops with a fatal error
 (`bool_dealloc` / `none_dealloc`), in the middle of a run or when the
 program exits. From Python 3.12 on these objects are immortal and the same
-packages are harmless, which is why the graphical program needs Python 3.12
-or later (`pyproject.toml`, `deepunzip.gui.app`).
+packages are harmless. The project uses Python 3.13 throughout
+(`pyproject.toml`, `deepunzip.gui.app`).
 
 These tests count the references around a few hundred calls, so a toolkit
 and Python that do not go together fail here, by name, on every platform
@@ -31,7 +31,7 @@ CALLS = 200
 SINGLETONS = (True, False, None)
 WHY = (
     "PySide6 loses a reference on every call with this Python: "
-    "the graphical program needs Python 3.12 or later"
+    "the graphical program needs Python 3.12 or later (the project uses 3.13)"
 )
 
 

@@ -45,4 +45,4 @@
 - [ ] 5.4 Manual start by double click on Windows 11 and macOS 14 or later, from a freshly downloaded archive unpacked inside the Downloads folder: the window opens, no console window appears on Windows, extracting Downloads leaves the program intact, `passwords.txt` appears in the program folder (beside the app on macOS).
 - [ ] 5.5 Compare console archive sizes with the previous release: no growth from the toolkit.
 - [x] 5.6 `openspec validate package-gui-release --strict`.
-- [x] 5.7 Python 3.12 or later for the graphical program (design D8): toolkit marker in `pyproject.toml`, the start refuses an older Python, CI tests and builds on 3.13, the reference-count test.
+- [x] 5.7 One Python, 3.13 (design D8): `pyproject.toml` and mypy on 3.13, the start refuses an older Python, every CI job and package on 3.13, the reference-count test and the one-version test.

@@ -207,7 +207,7 @@ macOS 上第一次打开前要先去掉隔离属性（见上面的「macOS 提�
 
 ## 开发
 
-需要 Python 3.11+ 和 [Poetry](https://python-poetry.org/)；图形界面程序需要 Python 3.12 或更高版本。
+需要 Python 3.13+ 和 [Poetry](https://python-poetry.org/)。
 
 ```bash
 git clone https://github.com/rozx/DeepUnzip.git

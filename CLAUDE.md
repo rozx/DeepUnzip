@@ -16,7 +16,7 @@ Unit tests do **not** execute the real 7-Zip engine — the extraction engine's 
 ## Commands
 
 ```powershell
-poetry install                                  # install deps (Poetry, Python 3.11+)
+poetry install                                  # install deps (Poetry, Python 3.13+)
 
 poetry run pytest -q                            # run all tests
 poetry run pytest tests/test_archive_utils.py -q          # one file
@@ -33,7 +33,7 @@ poetry run build                                # build native standalone -> dis
 poetry run build --gui                          # graphical package -> dist/deepunzip-gui/ or dist/DeepUnzip.app
 poetry run bump-patch | bump-minor | bump-major # version bump (bump2version)
 
-poetry install --with gui                       # optional: PySide6 for the graphical program (Python 3.12+)
+poetry install --with gui                       # optional: PySide6 for the graphical program
 poetry run deepunzip-gui                        # the graphical program (paths as arguments are queued)
 ```
 
@@ -88,7 +88,7 @@ The optional graphical program's decisions live in modules that import no graphi
 
 ### Graphical program: the toolkit layer (PySide6, optional)
 
-PySide6 (`pyside6-essentials`) is in the optional Poetry group `gui`, on Python 3.12 or later only: on 3.11 its Linux packages lose references to `True` and `None` and the interpreter dies (`tests/test_gui_refcounts.py`), so `app.main` refuses an older Python and CI runs the graphical tests and builds on 3.13. The console program never imports it. Everything that imports it is in [app.py](deepunzip/gui/app.py) (the `deepunzip-gui` command: sets the language once, queues its arguments and macOS file-open events, and without the toolkit prints one line and returns 2), [bridge.py](deepunzip/gui/bridge.py) (`QtThreads`, the only module that knows both threads and Qt signals: `post` crosses to the interface thread through a queued signal and merges progress), [theme.py](deepunzip/gui/theme.py) (the one dark theme: constants and a style sheet) and [views/](deepunzip/gui/views/) (main window, rail, Tasks page, queue cards, detail pane, dialogs). **Views decide nothing:** they render the view model and call the controller; a rule that seems to be needed in a view belongs in the controller, with a toolkit-free test. The engine's two questions are dialogs that do not block the window. Tests need no display (`QT_QPA_PLATFORM=offscreen`, set by `tests/qt_support.py`) and skip without PySide6. Details: "Graphical program: toolkit layer" in [AGENTS.md](AGENTS.md).
+PySide6 (`pyside6-essentials`) is in the optional Poetry group `gui`. The project, CI and every package use one Python, 3.13 (`tests/test_release.py::test_one_python_everywhere`); the toolkit could not go below 3.12 anyway, because on 3.11 its Linux packages lose references to `True` and `None` and the interpreter dies (`tests/test_gui_refcounts.py`). `app.main` refuses an older Python before it loads the toolkit. The console program never imports it. Everything that imports it is in [app.py](deepunzip/gui/app.py) (the `deepunzip-gui` command: sets the language once, queues its arguments and macOS file-open events, and without the toolkit prints one line and returns 2), [bridge.py](deepunzip/gui/bridge.py) (`QtThreads`, the only module that knows both threads and Qt signals: `post` crosses to the interface thread through a queued signal and merges progress), [theme.py](deepunzip/gui/theme.py) (the one dark theme: constants and a style sheet) and [views/](deepunzip/gui/views/) (main window, rail, Tasks page, queue cards, detail pane, dialogs). **Views decide nothing:** they render the view model and call the controller; a rule that seems to be needed in a view belongs in the controller, with a toolkit-free test. The engine's two questions are dialogs that do not block the window. Tests need no display (`QT_QPA_PLATFORM=offscreen`, set by `tests/qt_support.py`) and skip without PySide6. Details: "Graphical program: toolkit layer" in [AGENTS.md](AGENTS.md).
 
 ### Graphical program: packages
 
