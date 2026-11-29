@@ -18,13 +18,20 @@ kept and a percentage never lands on the next archive.
 
 `QtBackground` is for short work beside the engine (the rules page's "try a
 file"): a job on a thread of its own, its result back on the interface thread.
+
+The Qt object that receives the wake (`_Wake`) lives on the interface thread
+and is destroyed only there. Python's garbage collector runs on whichever
+thread happens to allocate, also on the worker, and Qt may be delivering an
+event to the object at that moment; so the object is not Python's to destroy
+(see `_wake_for`).
 """
 
 import threading
+import weakref
 from collections import deque
 from typing import Any, Callable, Deque
 
-from PySide6.QtCore import QObject, Qt, Signal, Slot
+from PySide6.QtCore import QCoreApplication, QObject, Qt, Signal, Slot
 
 from deepunzip.gui import updates as up
 from deepunzip.gui.threads import WorkerThreads
@@ -36,14 +43,31 @@ class _Wake(QObject):
     wake = Signal()
 
     def __init__(self, on_wake: Callable[[], None]) -> None:
-        super().__init__()
-        self._on_wake = on_wake
+        # A child of the application object: Qt owns it, so the collector
+        # cannot destroy it on the thread it happens to run on.
+        super().__init__(QCoreApplication.instance())
+        # Weakly: this object must not keep its bridge alive.
+        self._on_wake = weakref.WeakMethod(on_wake)
         # Queued explicitly: the slot must never run on the emitting thread.
         self.wake.connect(self._woken, Qt.ConnectionType.QueuedConnection)
 
     @Slot()
     def _woken(self) -> None:
-        self._on_wake()
+        on_wake = self._on_wake()
+        if on_wake is not None:  # the bridge is gone: nobody waits
+            on_wake()
+
+
+def _wake_for(owner: object, on_wake: Callable[[], None]) -> _Wake:
+    """The wake of a bridge, which lives as long as `owner` does.
+
+    `on_wake` is a method of `owner`. When `owner` is dropped, on whatever
+    thread, the Qt object is handed to its own thread to be deleted
+    (`deleteLater` may be called from any thread).
+    """
+    wake = _Wake(on_wake)
+    weakref.finalize(owner, wake.deleteLater).atexit = False
+    return wake
 
 
 class QtThreads(WorkerThreads):
@@ -54,7 +78,7 @@ class QtThreads(WorkerThreads):
         super().__init__()
         self._lock = threading.Lock()
         self._waiting: Deque[Any] = deque()
-        self._wake = _Wake(self._deliver_waiting)
+        self._wake = _wake_for(self, self._deliver_waiting)
 
     def post(self, update: Any) -> None:
         """Called on the worker thread."""
@@ -108,7 +132,7 @@ class QtBackground:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._finished: Deque[Callable[[], None]] = deque()
-        self._wake = _Wake(self._deliver_finished)
+        self._wake = _wake_for(self, self._deliver_finished)
 
     def run(self, job: Callable[[], Any], done: Callable[[Any], None]) -> None:
         def work() -> None:

@@ -7,16 +7,20 @@ Nothing here depends on timing: a worker has ended before its updates are
 looked at, or events are processed until a condition holds.
 """
 
+import gc
 import threading
+import weakref
 
 import pytest
 
 pytest.importorskip("PySide6")
 
+from PySide6.QtCore import QObject, Qt, QThread, Slot  # noqa: E402
+
 import test_main  # noqa: E402
 import test_password_scopes  # noqa: E402
 from deepunzip.gui import updates as up  # noqa: E402
-from deepunzip.gui.bridge import QtThreads  # noqa: E402
+from deepunzip.gui.bridge import QtBackground, QtThreads  # noqa: E402
 from deepunzip.gui.controller import Controller  # noqa: E402
 from deepunzip.gui.view_model import BatchState, EntryState  # noqa: E402
 from deepunzip.modules import events as ev  # noqa: E402
@@ -197,3 +201,58 @@ def test_prompt_blocks_the_worker_until_the_interface_thread_answers(locked, tmp
     assert entry.state is EntryState.DONE
     assert locked["tried"]["mods.7z"] == ["", "typed"]
     assert threads.join(TIMEOUT) is True
+
+
+class _Witness(QObject):
+    """Told, on the thread that destroys it, when a Qt object is destroyed."""
+
+    def __init__(self):
+        super().__init__()
+        self.destroyed_on = []
+
+    @Slot()
+    def gone(self):
+        on_interface = QThread.currentThread() is self.thread()
+        self.destroyed_on.append("interface" if on_interface else "other")
+
+
+def _collect_on_another_thread():
+    worker = threading.Thread(target=gc.collect)
+    worker.start()
+    worker.join(TIMEOUT)
+    assert not worker.is_alive()
+
+
+@pytest.mark.parametrize("make", [QtThreads, QtBackground])
+def test_qt_object_of_a_dropped_bridge_is_never_destroyed_on_another_thread(make):
+    """The garbage collector may run on the worker thread. A Qt object that
+    lives on the interface thread must not be destroyed there: Qt may be
+    delivering an event to it at that moment."""
+    witness = _Witness()
+    bridge = make()
+    # As the controller does: the bridge and its user refer to each other.
+    bridge.deliver = lambda update, bridge=bridge: None
+    bridge._wake.destroyed.connect(witness.gone, Qt.ConnectionType.DirectConnection)
+    gc.collect()
+
+    del bridge
+    _collect_on_another_thread()
+
+    assert witness.destroyed_on == []
+    process_events()
+    assert witness.destroyed_on == ["interface"]
+
+
+@pytest.mark.parametrize("make", [QtThreads, QtBackground])
+def test_wake_that_arrives_after_its_bridge_was_dropped_does_nothing(make):
+    bridge = make()
+    wake = bridge._wake
+    dropped = weakref.ref(bridge)
+
+    del bridge
+    gc.collect()
+
+    # The wake does not keep its bridge alive, and waking nobody is harmless.
+    assert dropped() is None
+    wake.wake.emit()
+    process_events()
