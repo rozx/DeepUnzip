@@ -122,25 +122,39 @@ class RenameHistory:
         return [e for e in self.entries if e.get("kind") == KIND_UNCLOAK]
 
     def clear_for(self, renamed_path: str) -> int:
-        """Drop the entries of a source this run deleted. Returns count.
+        """Drop the entries of a source this run deleted (`clear_many`)."""
+        return self.clear_many([renamed_path])
 
-        That is its uncloak entries, and the relocation record of a volume
+    def clear_many(self, renamed_paths: list[str]) -> int:
+        """Drop the entries of sources this run deleted. Returns count.
+
+        That is their uncloak entries, and the relocation record of a volume
         found where an interrupted run had moved it: this run used it and
         deleted it, so no work directory needs to be kept for it. A volume
         that merely disappeared is not passed here and keeps its record.
-        """
-        # By place, not spelling: on a volume that ignores letter case the
-        # run may name the volume differently than the history did. (Imported
-        # here: output_location imports const, which imports this module.)
-        from deepunzip.modules.output_location import _same_place
 
-        target = os.path.abspath(renamed_path)
+        Matched by place, not spelling (on a volume that ignores letter case
+        the run may name a volume differently than the history did), with
+        one key per path (`output_location.place_key`), so a run that
+        deleted many sources stays linear.
+        """
+        # Imported here: output_location imports const, which imports this
+        # module.
+        from deepunzip.modules import output_location
+
+        if not renamed_paths:
+            return 0
+        rules: dict[str, bool] = {}
+        targets = {os.path.abspath(path) for path in renamed_paths}
+        keys = {output_location.place_key(path, rules) for path in targets}
 
         def deleted(entry: dict) -> bool:
             if entry.get("kind", KIND_UNCLOAK) not in (KIND_UNCLOAK, KIND_RELOCATION):
                 return False
             recorded = entry["renamed"]
-            return recorded == target or _same_place(recorded, target)
+            return recorded in targets or (
+                output_location.place_key(recorded, rules) in keys
+            )
 
         before = len(self.entries)
         self.entries = [e for e in self.entries if not deleted(e)]

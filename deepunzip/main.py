@@ -396,8 +396,7 @@ def run(
 
 def _reconcile_history(history: RenameHistory, result: work_pool.PoolResult) -> None:
     """Forget renames of deleted sources; put kept sources' names back."""
-    for path in result.deleted_sources:
-        history.clear_for(path)
+    history.clear_many(list(result.deleted_sources))
     count, _sample = history.revert_unbound()
     if count:
         events.notice("info", "history.reverted", count=count)

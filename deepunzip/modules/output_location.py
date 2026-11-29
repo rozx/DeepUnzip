@@ -81,6 +81,33 @@ def _same_place(first: str, second: str) -> bool:
     return first_names == second_names
 
 
+def place_key(path: str, cache: Optional[dict[str, bool]] = None) -> tuple:
+    """A key that is equal for two paths exactly when `_same_place` says
+    they are one place: the file's identity when it exists, else the nearest
+    existing folder's identity and the names below it, folded when that
+    folder's file system ignores letter case. One probe per path, so many
+    paths can be matched in linear time; `cache` remembers the case rule of
+    each folder already asked."""
+    if os.path.exists(path):
+        try:
+            found = os.stat(path)
+        except OSError:
+            return ("unknown", os.path.abspath(path))
+        return ("file", found.st_dev, found.st_ino)
+    base, names = _existing_ancestor(path)
+    try:
+        found = os.stat(base)
+    except OSError:
+        return ("unknown", os.path.abspath(path))
+    if cache is None:
+        cache = {}
+    if base not in cache:
+        cache[base] = _ignores_case(base)
+    if cache[base]:
+        names = [name.casefold() for name in names]
+    return ("below", found.st_dev, found.st_ino, tuple(names))
+
+
 def _existing_ancestor(path: str) -> tuple[str, list[str]]:
     """The nearest existing folder of `path`, and the names below it."""
     current = os.path.realpath(path)
