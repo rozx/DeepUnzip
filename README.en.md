@@ -39,7 +39,7 @@ Doing this by hand means opening archives one by one, trying passwords, moving v
 
 ## Features
 
-- Restores mangled file names using rules you can change: a `cloaked_file_rules.json` next to the program (the project root when running from source) replaces the built-in rules. If a file ends up not extracting, its original name is put back.
+- Restores mangled file names using rules you can change: a `cloaked_file_rules.json` in the folder of your files (see Passwords) replaces the built-in rules. If a file ends up not extracting, its original name is put back.
 - Handles `.7z.001`, `.part1.rar`, `.rar` + `.r00`, `.zip` + `.z01` and other multipart formats. Volumes may be spread over different folders or hidden inside other archives.
 - Tries the passwords in `passwords.txt` in order. A password you type during a run is used for the archives that follow and saved as soon as it opens a file.
 - Opens nested archives level by level until there is nothing new to extract.
@@ -103,14 +103,14 @@ By default the extracted files go to `unzipped/` in the input folder. `--output 
 
 Write one password per line in `passwords.txt`. There are two kinds of password book:
 
-- the global book: `passwords.txt` next to the program (next to `DeepUnzip.app` for the macOS app; the project root when running from source), used for every input folder;
+- the global book: `passwords.txt` in the folder of your files, used for every input folder. For the command-line program that is the program's own folder (the project root when running from source). The graphical program, wherever it is installed, uses a folder of yours: `~/Library/Application Support/DeepUnzip` on macOS, `%APPDATA%\DeepUnzip` on Windows, `~/.config/deepunzip` on Linux; its Settings page shows that folder and opens it. So the two programs keep separate global books;
 - a folder book: `passwords.txt` in the input folder (or the folder that holds the input file), used for that folder only.
 
 When several folders are processed in one run, each folder is tried with the global book and its own book; another folder's book is not used. Global passwords are tried first, then the folder's passwords.
 
 The empty password is always tried first. Lines starting with `#` are comments; write a password that starts with `#` as `\#abc`. The file may be UTF-8, GBK, Big5 or UTF-16.
 
-When no password works, DeepUnzip asks whether to enter a password, skip this archive, or skip all further password questions. A password you enter that opens a file is appended to the `passwords.txt` next to the program. The output never shows a password, only its position, such as "password #2".
+When no password works, DeepUnzip asks whether to enter a password, skip this archive, or skip all further password questions. A password you enter that opens a file is appended to the global book. The output never shows a password, only its position, such as "password #2".
 
 In the graphical program (`deepunzip-gui`) both books can be edited in place. Select a folder on the Tasks page: its Folder passwords tab shows that folder's book, where you can add a password, remove one, or move one to the global book. The Global passwords page shows the global book, where you can add and remove passwords; removing asks first. Passwords are shown as plain text, and every change is saved at once. A password added while a folder is being extracted is tried on the archives that are opened or retried after that. The number in front of a password is its current position; after the list has changed, the numbers in the result of a finished folder may no longer match it.
 
@@ -118,7 +118,7 @@ In the graphical program (`deepunzip-gui`) both books can be edited in place. Se
 
 The output is available in English, Simplified Chinese, Traditional Chinese, Japanese and Korean. It follows the system UI language, and systems in any other language get English. Set the `DEEPUNZIP_LANG` environment variable to `en`, `zh`, `zh-TW`, `ja` or `ko` to choose.
 
-The graphical program (`deepunzip-gui`) has a Settings page where you choose the language: follow the system, or one of the five. Its order is the `DEEPUNZIP_LANG` environment variable first, then the language saved on that page, then the system UI language, then English. A changed language applies the next time the program starts. The choice is kept in `deepunzip-gui-settings.json` next to the program; the command-line program never reads that file.
+The graphical program (`deepunzip-gui`) has a Settings page where you choose the language: follow the system, or one of the five. Its order is the `DEEPUNZIP_LANG` environment variable first, then the language saved on that page, then the system UI language, then English. A changed language applies the next time the program starts. The choice is kept in `deepunzip-gui-settings.json` in the folder of your files (see Passwords); the command-line program never reads that file.
 
 ### Exit codes
 
@@ -177,7 +177,7 @@ The program is not code-signed, so this may appear the first time you run it. Cl
 
 The programs are not notarized. In a terminal, run `xattr -d com.apple.quarantine ./deepunzip` for the command-line program, or `xattr -dr com.apple.quarantine DeepUnzip.app` for the graphical program, then start it again.
 
-For the graphical program, do this before you open it for the first time. While the quarantine attribute is still there, macOS may run the app from a temporary read-only copy, and then the files next to `DeepUnzip.app`, such as `passwords.txt`, are neither read nor saved.
+For the graphical program, do this before you open it for the first time.
 
 ### What does the graphical program need?
 
@@ -198,7 +198,7 @@ On macOS, remove the quarantine attribute before the first start (see "macOS say
 
 The easiest way is the **Rename rules** page of the graphical program (`deepunzip-gui`): create a rule, try it on a real file, and save it once the result is right. Saved rules apply to folders started afterwards. Without the graphical program, edit the file yourself as follows.
 
-Copy the built-in rules, [`deepunzip/config/cloaked_file_rules.json`](deepunzip/config/cloaked_file_rules.json), next to the program (the project root when running from source), keep the name `cloaked_file_rules.json`, and add a rule to the copy; the format is described in the "Renaming/Uncloaking rules" section of [AGENTS.md](AGENTS.md). That file replaces the built-in rules as a whole and survives an upgrade; if it has a mistake, DeepUnzip warns and uses the built-in rules. A file without `.7z`, `.rar` or `.zip` in its name is renamed only when its content really is an archive. New rules are welcome as contributions.
+Copy the built-in rules, [`deepunzip/config/cloaked_file_rules.json`](deepunzip/config/cloaked_file_rules.json), into the folder of your files (see Passwords), keep the name `cloaked_file_rules.json`, and add a rule to the copy; the format is described in the "Renaming/Uncloaking rules" section of [AGENTS.md](AGENTS.md). That file replaces the built-in rules as a whole and survives an upgrade; if it has a mistake, DeepUnzip warns and uses the built-in rules. A file without `.7z`, `.rar` or `.zip` in its name is renamed only when its content really is an archive. New rules are welcome as contributions.
 
 ### A folder starting with `temp.deepunzip-` showed up
 

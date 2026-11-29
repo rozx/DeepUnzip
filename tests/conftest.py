@@ -28,6 +28,8 @@ def program_dir(monkeypatch, tmp_path_factory):
     passwords.txt. Tests that need a specific folder patch the helper again."""
     folder = tmp_path_factory.mktemp("program")
     monkeypatch.setattr(program_folder_module, "program_folder", lambda: folder)
+    # The graphical program's switch to the user's folder never outlives a test.
+    monkeypatch.setattr(program_folder_module, "_per_user", False)
     return folder
 
 

@@ -203,8 +203,8 @@ def test_program_folder_as_a_root_shows_that_its_book_is_the_global_one(
     assert view.rows == () and view.badge == ""
     assert view.path == str(book)
     assert view.program_folder_text == (
-        "This folder is the program folder: its passwords.txt is the global "
-        "book, which is edited on the Global passwords page."
+        "This folder is where the program keeps your files: its passwords.txt "
+        "is the global book, which is edited on the Global passwords page."
     )
     # No second editor: an edit of "the folder book" is refused here.
     assert ui.editors.add_folder_password(entry_id, "new") is False

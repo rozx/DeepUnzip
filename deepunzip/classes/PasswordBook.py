@@ -170,6 +170,9 @@ class BookFile:
                 if password not in present
             )
 
+            # The first save creates the folder (the graphical program's
+            # folder of the user's files does not exist before it).
+            self.path.parent.mkdir(parents=True, exist_ok=True)
             backup = self._back_up(encoding)
             write_text_atomic(path, "".join(f"{line}\n" for line in kept))
 

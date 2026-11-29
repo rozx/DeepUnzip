@@ -22,6 +22,7 @@ import errno
 import hashlib
 import json
 import os
+from pathlib import Path
 from dataclasses import dataclass
 from typing import Any, Optional
 
@@ -277,6 +278,8 @@ def save(rules: list[Rule]) -> SaveResult:
     document["rules"] = rules
     try:
         text = json.dumps(document, ensure_ascii=False, indent="\t") + "\n"
+        # The first save creates the folder of the user's files.
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
         write_text_atomic(path, text)
     except (OSError, TypeError, ValueError) as exc:
         return SaveResult(False, path, error=str(exc))

@@ -16,6 +16,7 @@ See openspec/changes/add-gui-settings/design.md (D1).
 """
 
 import json
+from pathlib import Path
 from dataclasses import dataclass
 from typing import Any, Optional
 
@@ -83,6 +84,8 @@ class SettingsStore:
         stored["language"] = settings.language
         stored["permanent_delete"] = settings.permanent_delete
         text = json.dumps(stored, ensure_ascii=False, indent=2) + "\n"
+        # The first save creates the folder of the user's files.
+        Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         write_text_atomic(self.path, text)
 
     def _read(self) -> dict[str, Any]:

@@ -1049,6 +1049,21 @@ CATALOG: dict[str, dict[str, str]] = {
         "ja": "v{version}",
         "ko": "v{version}",
     },
+    # Who made the program, at the bottom of the rail.
+    "gui.rail.author": {
+        "en": "by {author}",
+        "zh": "作者 {author}",
+        "zh-TW": "作者 {author}",
+        "ja": "作者 {author}",
+        "ko": "만든 이 {author}",
+    },
+    "gui.settings.about.author": {
+        "en": "By {author}",
+        "zh": "作者：{author}",
+        "zh-TW": "作者：{author}",
+        "ja": "作者：{author}",
+        "ko": "만든 이: {author}",
+    },
     "gui.nav.tasks": {
         "en": "Tasks",
         "zh": "任务",
@@ -1519,13 +1534,14 @@ CATALOG: dict[str, dict[str, str]] = {
         "ko": "전역 비밀번호 열기",
     },
     "gui.books.folder.is_global": {
-        "en": "This folder is the program folder: its passwords.txt is the "
-        "global book, which is edited on the Global passwords page.",
-        "zh": "此文件夹就是程序文件夹：它的 passwords.txt 就是全局密码本，请在「全局密码」页面编辑。",
-        "zh-TW": "此資料夾就是程式資料夾：它的 passwords.txt 就是全域密碼本，請在「全域密碼」頁面編輯。",
-        "ja": "このフォルダーはプログラムのフォルダーです。その passwords.txt が"
+        "en": "This folder is where the program keeps your files: its "
+        "passwords.txt is the global book, which is edited on the Global "
+        "passwords page.",
+        "zh": "此文件夹就是程序保存你的文件的地方：它的 passwords.txt 就是全局密码本，请在「全局密码」页面编辑。",
+        "zh-TW": "此資料夾就是程式保存你的檔案的地方：它的 passwords.txt 就是全域密碼本，請在「全域密碼」頁面編輯。",
+        "ja": "このフォルダーはプログラムがあなたのファイルを保存する場所です。その passwords.txt が"
         "全体のパスワード帳で、「全体のパスワード」ページで編集します。",
-        "ko": "이 폴더는 프로그램 폴더입니다. 이 폴더의 passwords.txt가 전역 비밀번호 "
+        "ko": "이 폴더는 프로그램이 내 파일을 보관하는 곳입니다. 이 폴더의 passwords.txt가 전역 비밀번호 "
         "목록이며, '전역 비밀번호' 페이지에서 편집합니다.",
     },
     "gui.books.folder.no_file": {
@@ -1796,11 +1812,11 @@ CATALOG: dict[str, dict[str, str]] = {
         "ko": "내장 7-Zip {version}",
     },
     "gui.settings.about.folder": {
-        "en": "Program folder",
-        "zh": "程序文件夹",
-        "zh-TW": "程式資料夾",
-        "ja": "プログラムフォルダー",
-        "ko": "프로그램 폴더",
+        "en": "Folder of your files",
+        "zh": "你的文件所在的文件夹",
+        "zh-TW": "你的檔案所在的資料夾",
+        "ja": "あなたのファイルの保存先",
+        "ko": "내 파일이 있는 폴더",
     },
     "gui.settings.about.folder_note": {
         "en": "{passwords}, {rules} and {settings} are kept in this folder.",

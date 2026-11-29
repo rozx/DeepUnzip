@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Optional, Sequence
 
 from deepunzip.gui.settings import SettingsController
-from deepunzip.modules import i18n, seven_zip_runtime
+from deepunzip.modules import i18n, program_folder, seven_zip_runtime
 
 # Exit code when the graphical toolkit is not installed.
 EXIT_NO_TOOLKIT = 2
@@ -267,8 +267,6 @@ def _installation_problem() -> Optional[str]:
         return None
     from pathlib import Path
 
-    from deepunzip.modules import program_folder
-
     executable = Path(sys.executable).absolute()
     folder = program_folder.installation_folder()
     if folder is not None and executable.is_relative_to(folder.absolute()):
@@ -325,6 +323,9 @@ def _self_check(options: Options) -> int:
 
 
 def _settings_in_the_language_of_the_run() -> SettingsController:
+    # Before any file is read: the graphical program keeps the user's files
+    # in a folder of the user, never beside the program.
+    program_folder.use_user_folder()
     # The saved choices of the Settings page, read once.
     settings = SettingsController()
     # Once, before the first view is built: views translate when they are

@@ -2,24 +2,32 @@
 The program folder: where the files a user owns and edits are kept.
 程序文件夹：用户自己维护的文件（passwords.txt 等）所在的位置。
 
-- a release package: the folder of the executable;
-- a macOS app bundle: the folder that holds the bundle, never inside it;
-- a source run: the repository root.
+- the console program from a release package: the folder of the executable;
+- the console program from a source run: the repository root;
+- the graphical program, packaged or from source: a folder of the user
+  (`resolve_user_folder`), chosen by `use_user_folder()` at its start. A
+  graphical program often sits where the user cannot write (/Applications,
+  Program Files, a quarantined app's hidden copy).
 
-Never the working directory, and never the folder a packaged program unpacks
-itself into. Tests replace `program_folder` with a temporary folder.
+Never the working directory, never the folder a packaged program unpacks
+itself into, never inside an app bundle. Nothing here creates the folder: the
+first save does. Tests replace `program_folder` with a temporary folder.
 
 The installation folder is another thing: the folder that holds the program's
 own files when it is delivered as a folder (a one-folder package, or the app
 bundle itself). The input scan never enters it: see `file_utils.read_dir`.
 """
 
+import os
 import sys
 from pathlib import Path
+from typing import Mapping
 
 # The folder a one-folder package keeps its libraries in, next to the
 # executable (PyInstaller's name for it).
 INTERNAL_FOLDER = "_internal"
+# The graphical program's folder in the user's folders (lower case on Linux).
+USER_FOLDER_NAME = "DeepUnzip"
 
 
 def _app_bundle(executable: Path) -> Path | None:
@@ -50,7 +58,38 @@ def resolve_program_folder(
     return program.parent
 
 
+def resolve_user_folder(
+    platform: str, environment: Mapping[str, str], home: Path
+) -> Path:
+    """The graphical program's folder for the user's files: a folder of the
+    user who runs it, never beside the program (openspec gui-user-folder)."""
+    if platform == "darwin":
+        return home / "Library" / "Application Support" / USER_FOLDER_NAME
+    if platform == "win32":
+        roaming = environment.get("APPDATA")
+        base = Path(roaming) if roaming else home / "AppData" / "Roaming"
+        return base / USER_FOLDER_NAME
+    configuration = environment.get("XDG_CONFIG_HOME", "")
+    # The variable counts only as an absolute path (XDG base directories).
+    base = Path(configuration) if os.path.isabs(configuration) else home / ".config"
+    return base / USER_FOLDER_NAME.lower()
+
+
+# Set by the graphical program at its start (`use_user_folder`).
+_per_user = False
+
+
+def use_user_folder() -> None:
+    """From now on, `program_folder()` is the user's folder. The graphical
+    program calls this first; the console program never does. Nothing is
+    created here: the first save creates the folder."""
+    global _per_user
+    _per_user = True
+
+
 def program_folder() -> Path:
+    if _per_user:
+        return resolve_user_folder(sys.platform, os.environ, Path.home())
     return resolve_program_folder(
         frozen=bool(getattr(sys, "frozen", False)),
         executable=sys.executable,
