@@ -174,6 +174,33 @@ def test_what_happens_when_it_runs(program_dir, downloads):
     )
 
 
+def test_counting_large_password_books_stays_fast(program_dir, downloads):
+    """The plan is made on the interface thread on every update: counting
+    folder-only passwords must not compare each with the whole global list."""
+    import time
+
+    shared = [f"g{i}" for i in range(20000)]
+    own = [f"f{i}" for i in range(20000)] + shared[:5]
+    (program_dir / "passwords.txt").write_text(
+        "".join(p + "\n" for p in shared), encoding="utf-8"
+    )
+    (downloads / "passwords.txt").write_text(
+        "".join(p + "\n" for p in own), encoding="utf-8"
+    )
+    controller = _controller(program_dir, recycle_bin=False)
+    (entry_id,) = controller.add_paths([str(downloads)]).entry_ids
+    overviews = Overviews(controller, InlineBackground())
+    overviews.view(entry_id)  # the books are loaded once
+
+    started = time.monotonic()
+    view = overviews.view(entry_id)
+    assert time.monotonic() - started < 1.0
+
+    assert view.passwords == (
+        "Passwords: tries 40000 (20000 global, 20000 of this folder)"
+    )
+
+
 def test_no_password_yet_says_the_run_will_ask(program_dir, downloads):
     controller = _controller(program_dir)
     (entry_id,) = controller.add_paths([str(downloads)]).entry_ids

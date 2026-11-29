@@ -271,8 +271,9 @@ class Overviews:
     def _plan(self, root: str) -> tuple[str, str]:
         book = self._controller.books.for_root(root)
         shared = book.global_passwords()
+        known = set(shared)  # a list would make this quadratic in the books
         own = [
-            password for password in book.folder_passwords() if password not in shared
+            password for password in book.folder_passwords() if password not in known
         ]
         tried = len(dict.fromkeys([*shared, *own]))
         return (
