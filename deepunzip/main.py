@@ -119,6 +119,12 @@ class RecoveryQuestion:
 RecoveryAsk = Callable[[RecoveryQuestion], bool]
 
 
+def recovery_path(path: str, root: str) -> str:
+    """A pending rename's path as the question shows it: inside `root`
+    (recovery keeps only those), so relative to it."""
+    return os.path.relpath(path, root)
+
+
 def _console_recovery_question(interactive: bool) -> RecoveryAsk:
     """The command line's question: list the renames, then read stdin.
 
@@ -133,8 +139,8 @@ def _console_recovery_question(interactive: bool) -> RecoveryAsk:
             events.notice(
                 "info",
                 "recovery.entry",
-                renamed=os.path.basename(renamed),
-                original=os.path.basename(original),
+                renamed=recovery_path(renamed, question.root),
+                original=recovery_path(original, question.root),
             )
         if len(question.renames) > RECOVERY_LIST_LIMIT:
             more = len(question.renames) - RECOVERY_LIST_LIMIT
@@ -169,6 +175,11 @@ def _maybe_recover_pending_renames(
 
     pending = RenameHistory.load_pending(input_root)
     if pending is None:
+        return []
+    # Nothing outside the input root is renamed or moved back.
+    pending.confine_to_root()
+    if not pending.has_entries():
+        pending.delete_file()
         return []
 
     restored = pending.restore_relocations()

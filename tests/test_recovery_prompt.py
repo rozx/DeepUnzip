@@ -295,3 +295,80 @@ def test_callers_arguments_reach_the_pool_the_engine_and_the_recovery_step(
     assert seen["pool"]["output_dir"] == str(chosen)
     assert seen["recovery"] == (str(root), False, recover)
     assert sorted(os.listdir(chosen)) == ["a.txt"]
+
+
+# ------------------------------
+# Recovery stays inside the input root
+# ------------------------------
+
+
+def test_renames_outside_the_input_root_are_neither_asked_nor_reverted(tmp_path):
+    root, outside = tmp_path / "root", tmp_path / "outside"
+    root.mkdir()
+    outside.mkdir()
+    ((renamed, original),) = _pending_renames(root)
+    foreign = outside / "keep.txt"
+    foreign.write_bytes(b"not ours")
+    history = RenameHistory.load_pending(str(root))
+    history.record(str(outside / "moved.txt"), str(foreign))
+    asked = []
+
+    main._maybe_recover_pending_renames(
+        str(root), ask=lambda question: asked.append(question) or True
+    )
+
+    assert asked[0].renames == ((str(renamed), str(original)),)
+    assert original.exists() and not renamed.exists()
+    assert foreign.read_bytes() == b"not ours"
+    assert os.listdir(outside) == ["keep.txt"]
+
+
+def test_volume_moves_outside_the_input_root_are_not_restored(tmp_path):
+    root, outside = tmp_path / "root", tmp_path / "outside"
+    root.mkdir()
+    outside.mkdir()
+    foreign = outside / "keep.txt"
+    foreign.write_bytes(b"not ours")
+    RenameHistory(str(root)).record(
+        str(root / "taken.txt"), str(foreign), kind="relocation"
+    )
+
+    stranded = main._maybe_recover_pending_renames(str(root), interactive=False)
+
+    assert foreign.exists() and not (root / "taken.txt").exists()
+    assert stranded == []
+
+
+def test_renames_of_a_moved_folder_are_reverted_where_the_folder_is_now(tmp_path):
+    old, new = tmp_path / "old", tmp_path / "new"
+    old.mkdir()
+    _pending_renames(old)
+    os.rename(old, new)
+    asked = []
+
+    main._maybe_recover_pending_renames(
+        str(new), ask=lambda question: asked.append(question) or True
+    )
+
+    assert asked[0].other_root == str(old)
+    assert asked[0].renames == ((str(new / "left00.7z.001"), str(new / "left00.bin")),)
+    assert (new / "left00.bin").exists() and not (new / "left00.7z.001").exists()
+    assert not old.exists()
+
+
+def test_console_list_names_renames_by_their_path_in_the_root(
+    monkeypatch, notices, tmp_path
+):
+    (tmp_path / "sub").mkdir()
+    renamed = tmp_path / "sub" / "x.7z.001"
+    renamed.write_bytes(b"data")
+    RenameHistory(str(tmp_path)).record(str(tmp_path / "sub" / "x.bin"), str(renamed))
+    _no_stdin(monkeypatch)
+
+    main._maybe_recover_pending_renames(str(tmp_path), interactive=False)
+
+    entry = next(params for _l, key, params in notices if key == "recovery.entry")
+    assert entry == {
+        "renamed": os.path.join("sub", "x.7z.001"),
+        "original": os.path.join("sub", "x.bin"),
+    }

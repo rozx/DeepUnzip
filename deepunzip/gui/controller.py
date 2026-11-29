@@ -557,7 +557,10 @@ class Controller:
         if job.batch.control.cancelled:
             return False
         names = [
-            (os.path.basename(renamed), os.path.basename(original))
+            (
+                main.recovery_path(renamed, question.root),
+                main.recovery_path(original, question.root),
+            )
             for renamed, original in question.renames
         ]
         shown = names[: main.RECOVERY_LIST_LIMIT]

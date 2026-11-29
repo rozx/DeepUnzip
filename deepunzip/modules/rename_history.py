@@ -27,6 +27,16 @@ KIND_UNCLOAK = "uncloak"
 KIND_RELOCATION = "relocation"
 
 
+def _inside(path: str, folder: str) -> bool:
+    """Whether `path` is `folder` or below it (normalized, case as the OS)."""
+    path = os.path.normcase(os.path.normpath(path))
+    folder = os.path.normcase(os.path.normpath(folder))
+    try:
+        return os.path.commonpath([path, folder]) == folder
+    except ValueError:  # another drive
+        return False
+
+
 class RenameHistory:
     """In-memory + on-disk record of uncloak renames bound to archive groups."""
 
@@ -255,6 +265,40 @@ class RenameHistory:
     def root_matches(self, input_root: str) -> bool:
         """Whether this history was created against the given input root."""
         return os.path.abspath(input_root) == self.recorded_root
+
+    def confine_to_root(self) -> int:
+        """Keep only entries whose two paths are inside the input root.
+
+        Recovery renames and moves files by the paths in the file, so an
+        entry must not reach outside the folder it was found in. Paths of a
+        folder that was moved (inside `recorded_root`) are taken to where
+        the folder is now. Returns how many entries were dropped.
+        """
+        kept = []
+        for entry in self.entries:
+            moved = {
+                key: self._in_root(entry.get(key)) for key in ("renamed", "original")
+            }
+            if None not in moved.values():
+                kept.append({**entry, **moved})
+        dropped = len(self.entries) - len(kept)
+        if kept != self.entries:
+            self.entries = kept
+            self._persist()
+        return dropped
+
+    def _in_root(self, path: object) -> Optional[str]:
+        """`path` inside the input root (moved along with it), or None."""
+        if not isinstance(path, str):
+            return None
+        path = os.path.abspath(path)
+        if _inside(path, self.recorded_root) and not _inside(path, self.input_root):
+            path = os.path.join(
+                self.input_root, os.path.relpath(path, self.recorded_root)
+            )
+        if _inside(path, self.input_root) and path != self.input_root:
+            return path
+        return None
 
     def has_entries(self) -> bool:
         return bool(self.entries)
