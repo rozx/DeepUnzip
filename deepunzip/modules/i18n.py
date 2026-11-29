@@ -93,15 +93,6 @@ CATALOG: dict[str, dict[str, str]] = {
         "ja": "Enter キーを押すと終了します...",
         "ko": "Enter 키를 누르면 종료합니다...",
     },
-    "cli.deprecated_alias": {
-        "en": "`{alias}` is deprecated and will be removed in 3.0.0; "
-        "use `deepunzip` (or `dz`).",
-        "zh": "`{alias}` 已弃用，将在 3.0.0 移除；请使用 `deepunzip`（或 `dz`）。",
-        "zh-TW": "`{alias}` 已棄用，將在 3.0.0 移除；請改用 `deepunzip`（或 `dz`）。",
-        "ja": "`{alias}` は非推奨で、3.0.0 で削除されます。" "`deepunzip`（または `dz`）を使ってください。",
-        "ko": "`{alias}` 명령은 더 이상 권장되지 않으며 3.0.0에서 제거됩니다. "
-        "`deepunzip` 또는 `dz`를 사용하세요.",
-    },
     # ---------- errors ----------
     "error.no_input": {
         "en": "None of the given paths exists: {paths}",

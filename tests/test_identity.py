@@ -2,7 +2,6 @@
 
 import json
 import os
-import sys
 import tomllib
 from pathlib import Path
 
@@ -35,8 +34,17 @@ def test_package_metadata():
 def test_commands_and_aliases():
     scripts = _pyproject()["tool"]["poetry"]["scripts"]
     assert scripts["deepunzip"] == scripts["dz"] == "deepunzip.main:app"
-    assert scripts["main"] == "deepunzip.main:main_alias"
-    assert scripts["cuz"] == "deepunzip.main:cuz_alias"
+
+
+def test_the_aliases_deprecated_in_2_0_0_are_gone_in_3_0_0():
+    """`main` and `cuz` said they would be removed in 3.0.0."""
+    scripts = _pyproject()["tool"]["poetry"]["scripts"]
+    assert "main" not in scripts and "cuz" not in scripts
+    assert all(
+        not hasattr(main, name)
+        for name in ("main_alias", "cuz_alias", "_deprecated_alias")
+    )
+    assert "cli.deprecated_alias" not in i18n.CATALOG
 
 
 @pytest.mark.parametrize("language, product", [("en", "DeepUnzip"), ("zh", "深度解压")])
@@ -45,24 +53,6 @@ def test_version_names_the_product(language, product):
     result = CliRunner().invoke(main.app, ["--version"])
     assert result.exit_code == 0
     assert result.output.strip() == f"{product} {deepunzip.__version__}"
-
-
-@pytest.mark.parametrize("alias", ["main_alias", "cuz_alias"])
-def test_deprecated_alias_names_deepunzip_on_stderr(monkeypatch, capsys, alias):
-    monkeypatch.setattr(sys, "argv", [alias.split("_")[0], "--version"])
-    with pytest.raises(SystemExit) as exc:
-        getattr(main, alias)()
-    assert exc.value.code == 0
-    captured = capsys.readouterr()
-    assert "deepunzip" in captured.err and len(captured.err.splitlines()) == 1
-    assert "DeepUnzip" in captured.out
-
-
-def test_deprecated_alias_is_silent_with_json(monkeypatch, capsys):
-    monkeypatch.setattr(sys, "argv", ["cuz", "--json", "--version"])
-    with pytest.raises(SystemExit):
-        main.cuz_alias()
-    assert capsys.readouterr().err == ""
 
 
 def test_history_left_by_1_3_2_is_still_recovered(monkeypatch, tmp_path):

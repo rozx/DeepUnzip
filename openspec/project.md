@@ -25,7 +25,7 @@ Inspired by: https://github.com/TR-Supowe/Complex-Unzip-Tool
 - **PyInstaller**: Standalone executable builder (version ^6.15.0)
 
 ### Build & Packaging
-- **Poetry scripts**: `deepunzip`, `dz` (deprecated aliases: `main`, `cuz`), `deepunzip-gui` (the graphical program; needs the `gui` group), `build`, `bump`, `bump-patch`, `bump-minor`, `bump-major`
+- **Poetry scripts**: `deepunzip`, `dz`, `deepunzip-gui` (the graphical program; needs the `gui` group), `build`, `bump`, `bump-patch`, `bump-minor`, `bump-major`
 - **Custom build scripts**: `scripts/build.py`, `scripts/build.bat`, `scripts/generate_icon.py`
 - **Version management**: `bump2version` (version ^1.0.1)
 
@@ -326,7 +326,7 @@ One view per input root (`PasswordBooks.for_root`); another root's folder book i
 ### Entry Points
 - **CLI Entry**: `deepunzip/__main__.py` and `deepunzip/main.py`
 - **Graphical Entry**: `deepunzip/gui/app.py` (`main`); without PySide6 it prints one line naming the `gui` group and exits with code 2
-- **Poetry Scripts**: `deepunzip`, `dz` (deprecated aliases: `main`, `cuz`), `deepunzip-gui`, `build`, `bump`, `bump-patch`, `bump-minor`, `bump-major`
+- **Poetry Scripts**: `deepunzip`, `dz`, `deepunzip-gui`, `build`, `bump`, `bump-patch`, `bump-minor`, `bump-major`
 - **Standalone Executable**: `dist/deepunzip.exe` on Windows; `dist/deepunzip` on macOS/Linux (build on the target OS/architecture)
 
 ### Testing Infrastructure
