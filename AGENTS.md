@@ -320,6 +320,16 @@ A caller (the planned graphical interface) can pause a run and cancel it. The co
 - **Events.** `RunPaused`, `RunResumed` and `RunCancelled` name the input root and are emitted by the pool thread, the only thread that emits. The terminal, plain and JSON renderers ignore them, so `schema_version` stays 1. `unresolved` may carry the reason `cancelled`.
 - Tests: `tests/test_run_control.py` (control, 7-Zip helpers, engine), `tests/test_run_control_pool.py` (pool), `tests/test_run_control_main.py` (`extract_files`, renderers), and the runner in `tests/test_seven_zip_progress.py`, which stops a real but harmless child process (the Python interpreter), never 7-Zip.
 
+## Engine entry point for other callers
+`main.extract_files` is what a caller other than the command line uses (the graphical program, `openspec/changes/add-gui-app/`). Every parameter that is not given means what it means on the command line.
+
+- A caller passes its own `books`, `save_destination`, `output_dirs`, `control`, `prompt` and `recover`. With `prompt` and `recover` given nothing reads stdin, whatever `interactive` says.
+- **The interrupted-run question is a callable.** `_maybe_recover_pending_renames(root, interactive, ask)` calls `ask(RecoveryQuestion)` only when renames are pending. The question carries the input root, how many moved volumes were restored without asking, the pending renames as (current path, original path), and the folder the history was written for when it is another one. `True` reverts, `False` keeps the names. When only volumes were restored nothing is asked; the `recovery.restored` notice says it.
+- The command line's callable (`main._console_recovery_question`) emits the same notices as before (count, other folder, the first ten renames, "and N more") and reads stdin when the run is interactive; without a terminal it prints the list and answers "keep". A caller's callable shows the list itself, so those notices are not emitted for it; `recovery.restored`, `recovery.skipped` and `recovery.reverted` always are.
+- `extract_files` does not do what `main.run` does around it: it installs no event sink, does not drop paths that do not exist, and does not check that the 7-Zip engine can be found (a missing engine would be reported as "not a valid archive" for every file, after names were restored). A caller does these itself.
+- **macOS system language.** `i18n.system_language` reads `LC_ALL`, `LC_MESSAGES` and `LANG` first. On macOS, when none is set (an app started by double click), it takes the first of the user's preferred languages that the catalog has, from `~/Library/Preferences/.GlobalPreferences.plist` (`i18n.macos_preferred_languages`, a file read, no program is started). The platform, the environment and the reader are parameters, so tests inject them.
+- Tests: `tests/test_recovery_prompt.py`, `tests/test_system_language.py`.
+
 ## Multipart sets across containers
 Multipart volumes may come from the input root or from any container, at any depth. The work pool (`deepunzip/modules/work_pool.py`, with pure helpers in `multipart_assembly.py`) treats them uniformly.
 

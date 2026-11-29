@@ -14,7 +14,7 @@ tests/test_i18n.py fails if a key lacks a language or a placeholder differs.
 
 import os
 import sys
-from typing import Callable, Mapping, Optional
+from typing import Callable, Mapping, Optional, Sequence
 
 LANGUAGES = ("en", "zh", "zh-TW", "ja", "ko")
 
@@ -914,9 +914,41 @@ def posix_language(env: Mapping[str, str]) -> Optional[str]:
     return None
 
 
-def system_language() -> Optional[str]:
-    """The operating system's UI language, or None when it cannot be read."""
-    if sys.platform == "win32":
+# Where macOS keeps the user's preferred languages (key AppleLanguages).
+MACOS_PREFERENCES = "~/Library/Preferences/.GlobalPreferences.plist"
+
+
+def macos_preferred_languages(path: Optional[str] = None) -> list[str]:
+    """The user's preferred languages on macOS, most preferred first.
+
+    Read from the user's global preferences file; empty when it cannot be
+    read. No program is started for this, so it is safe at import time.
+    """
+    import plistlib
+
+    try:
+        with open(os.path.expanduser(path or MACOS_PREFERENCES), "rb") as handle:
+            languages = plistlib.load(handle).get("AppleLanguages")
+    except Exception:  # unreadable or not a property list: no language
+        return []
+    if not isinstance(languages, list):
+        return []
+    return [name for name in languages if isinstance(name, str)]
+
+
+def system_language(
+    platform: Optional[str] = None,
+    env: Optional[Mapping[str, str]] = None,
+    preferred_languages: Callable[[], Sequence[str]] = macos_preferred_languages,
+) -> Optional[str]:
+    """The operating system's UI language, or None when it cannot be read.
+
+    On macOS a program started by double click has no locale variables; the
+    first of the user's preferred languages that the catalog has is used
+    then, which is how the system picks an app's language.
+    """
+    platform = sys.platform if platform is None else platform
+    if platform == "win32":
         try:
             import ctypes
 
@@ -924,7 +956,14 @@ def system_language() -> Optional[str]:
             return language_from_langid(int(windll.kernel32.GetUserDefaultUILanguage()))
         except (AttributeError, OSError):
             return None
-    return posix_language(os.environ)
+    language = posix_language(os.environ if env is None else env)
+    if language is not None or platform != "darwin":
+        return language
+    for name in preferred_languages():
+        language = normalize_language(name)
+        if language is not None:
+            return language
+    return None
 
 
 def resolve_language(

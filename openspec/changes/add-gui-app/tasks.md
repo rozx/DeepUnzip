@@ -1,14 +1,14 @@
 ## 0. Preconditions
 
-- [ ] 0.1 `scope-password-books`, `add-output-location` and `add-run-control` are implemented and archived. If any of them changed after this change was written, revalidate this change against the canonical specs before starting.
+- [x] 0.1 `scope-password-books`, `add-output-location` and `add-run-control` are implemented and archived. If any of them changed after this change was written, revalidate this change against the canonical specs before starting.
 
 ## 1. Engine entry point (tests first)
 
-- [ ] 1.1 Test: `extract_files` called as today behaves as today; tests that patch `builtins.input` and pass no prompt still pass (a prompt that is not given is the stdin prompt when the run is interactive).
-- [ ] 1.2 Test: the recovery callable receives the restored-volume count, the pending renames and the other-folder flag, and its answer decides the revert; it is not called when only volumes were restored.
-- [ ] 1.3 Test: the book store, `output_dirs`, the control, both prompt callables and the destination callable reach the pool, the engine and the recovery step.
-- [ ] 1.4 Test: on macOS without `LANG`, `system_language` reads the user's preferred languages (the reader is injected in the test).
-- [ ] 1.5 Implement: `_maybe_recover_pending_renames` takes the callable; the console's callable keeps today's output and stdin behaviour; `i18n.system_language` macOS fallback.
+- [x] 1.1 Test: `extract_files` called as today behaves as today; tests that patch `builtins.input` and pass no prompt still pass (a prompt that is not given is the stdin prompt when the run is interactive).
+- [x] 1.2 Test: the recovery callable receives the restored-volume count, the pending renames and the other-folder flag, and its answer decides the revert; it is not called when only volumes were restored.
+- [x] 1.3 Test: the book store, `output_dirs`, the control, both prompt callables and the destination callable reach the pool, the engine and the recovery step.
+- [x] 1.4 Test: on macOS without `LANG`, `system_language` reads the user's preferred languages (the reader is injected in the test).
+- [x] 1.5 Implement: `_maybe_recover_pending_renames` takes the callable; the console's callable keeps today's output and stdin behaviour; `i18n.system_language` macOS fallback.
 
 ## 2. Controller and queue (tests first, no Qt import)
 

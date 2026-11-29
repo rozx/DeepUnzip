@@ -74,6 +74,10 @@ A caller can pass a [RunControl](deepunzip/modules/run_control.py) to `extract_f
 - **A cancel waits for** scanning the root, recovery, hashing volumes, moving results to the output and source cleanup: they finish the step in progress.
 - **Events:** `RunPaused`, `RunResumed`, `RunCancelled`, from the pool thread; the three renderers ignore them (`schema_version` stays 1).
 
+### Callers other than the command line
+
+`main.extract_files` takes everything a caller needs as parameters: `books`, `save_destination`, `output_dirs`, `control`, `prompt` and `recover`. `recover` answers the interrupted-run question: it gets a `main.RecoveryQuestion` (restored-volume count, pending renames, the other folder if the history was written for one) and returns `True` to revert; it is called only when renames are pending. The command line's own callable (`_console_recovery_question`) prints the list and reads stdin exactly as before. `extract_files` installs no sink and does not check the 7-Zip engine: `main.run` does, and so must any other caller. On macOS `i18n.system_language` falls back to the user's preferred languages when no locale variable is set (an app started by double click). Details: "Engine entry point for other callers" in [AGENTS.md](AGENTS.md).
+
 ### Multipart: primary vs. continuation (cross-cutting invariant)
 
 7-Zip must be invoked on the **primary** volume, never a continuation part. This distinction exists in a few places and must stay consistent:

@@ -12,6 +12,7 @@ import os
 import platform
 import sys
 import time
+from dataclasses import dataclass
 from typing import Annotated, Callable, List, Mapping, Optional, TextIO
 
 import typer
@@ -97,14 +98,65 @@ def _prompt_for_password(archive_path: str) -> work_pool.PromptAnswer:
         events.notice("warning", "prompt.invalid")
 
 
+@dataclass(frozen=True)
+class RecoveryQuestion:
+    """What the interrupted-run question is about.
+
+    `restored` is how many moved source volumes were put back without asking.
+    `renames` are the pending renames as (current path, original path), in
+    the order they were recorded. `other_root` is the folder the history was
+    written for when that is not `root` (the folder was moved or renamed).
+    """
+
+    root: str
+    restored: int
+    renames: tuple[tuple[str, str], ...]
+    other_root: Optional[str] = None
+
+
+# Answers the interrupted-run question: True reverts the renames, False
+# keeps the current names (the default).
+RecoveryAsk = Callable[[RecoveryQuestion], bool]
+
+
+def _console_recovery_question(interactive: bool) -> RecoveryAsk:
+    """The command line's question: list the renames, then read stdin.
+
+    Without a terminal the list is still printed and the answer is "keep".
+    """
+
+    def ask(question: RecoveryQuestion) -> bool:
+        events.notice("warning", "recovery.pending", count=len(question.renames))
+        if question.other_root is not None:
+            events.notice("warning", "recovery.other_root", root=question.other_root)
+        for renamed, original in question.renames[:RECOVERY_LIST_LIMIT]:
+            events.notice(
+                "info",
+                "recovery.entry",
+                renamed=os.path.basename(renamed),
+                original=os.path.basename(original),
+            )
+        if len(question.renames) > RECOVERY_LIST_LIMIT:
+            more = len(question.renames) - RECOVERY_LIST_LIMIT
+            events.notice("info", "recovery.more", count=more)
+        choice = _ask(t("recovery.ask")) if interactive else None
+        return (choice or "").lower() in ("y", "yes")
+
+    return ask
+
+
 def _maybe_recover_pending_renames(
-    input_root: str, interactive: bool = True
+    input_root: str, interactive: bool = True, ask: Optional[RecoveryAsk] = None
 ) -> list[dict]:
     """Recover what an interrupted run left in `input_root`.
 
     Leftover work directories are reported. Source volumes that were moved
     for multipart assembly are restored without asking; uncloak renames are
-    only reverted if the user agrees (default, and non-interactive: no).
+    only reverted if `ask` says so. `ask` gets the question's data and is
+    only called when renames are pending. Without one the command line's
+    question is used: it lists the renames and reads stdin when
+    `interactive` (default, and non-interactive: keep the names). A caller's
+    own `ask` is used whether or not the run is interactive.
 
     Returns the relocation entries that could not be restored, so the caller
     can carry them into this run's history instead of losing them.
@@ -127,22 +179,17 @@ def _maybe_recover_pending_renames(
         pending.delete_file()
         return stranded
 
-    events.notice("warning", "recovery.pending", count=len(pending.entries))
-    if not pending.root_matches(input_root):
-        events.notice("warning", "recovery.other_root", root=pending.recorded_root)
-    for entry in pending.entries[:RECOVERY_LIST_LIMIT]:
-        events.notice(
-            "info",
-            "recovery.entry",
-            renamed=os.path.basename(entry["renamed"]),
-            original=os.path.basename(entry["original"]),
-        )
-    if len(pending.entries) > RECOVERY_LIST_LIMIT:
-        more = len(pending.entries) - RECOVERY_LIST_LIMIT
-        events.notice("info", "recovery.more", count=more)
-
-    choice = _ask(t("recovery.ask")) if interactive else None
-    if (choice or "").lower() not in ("y", "yes"):
+    if ask is None:
+        ask = _console_recovery_question(interactive)
+    question = RecoveryQuestion(
+        root=input_root,
+        restored=restored,
+        renames=tuple((e["renamed"], e["original"]) for e in pending.entries),
+        other_root=(
+            None if pending.root_matches(input_root) else pending.recorded_root
+        ),
+    )
+    if not ask(question):
         events.notice("info", "recovery.skipped")
         return stranded
 
@@ -443,6 +490,7 @@ def extract_files(
     output_dirs: Optional[Mapping[str, str]] = None,
     control: Optional[RunControl] = None,
     prompt: Optional[Callable[[str], work_pool.PromptAnswer]] = None,
+    recover: Optional[RecoveryAsk] = None,
 ) -> list[work_pool.PoolResult]:
     """Run one work pool per input root; return the results in root order.
 
@@ -466,6 +514,12 @@ def extract_files(
     when `interactive`. A caller's own prompt is used whether or not stdin is
     interactive, and a caller that cancels must also end the prompt it is
     showing (by returning None): the answer is then not tried.
+
+    `recover` answers the interrupted-run question of a root (see
+    `RecoveryQuestion`); the default lists the pending renames and reads
+    stdin when `interactive`. A caller's own `recover` is used whether or
+    not stdin is interactive, so with `prompt` and `recover` nothing reads
+    stdin.
     """
     chosen_output = output_location.resolve_output_dirs(
         work_pool.group_input_roots(paths), output_dirs or {}
@@ -505,7 +559,7 @@ def extract_files(
             control=control,
         )
         leftovers = work_pool.leftover_work_dirs(root)
-        stranded = _maybe_recover_pending_renames(root, interactive)
+        stranded = _maybe_recover_pending_renames(root, interactive, recover)
 
         history = RenameHistory(root)
         for entry in stranded:
