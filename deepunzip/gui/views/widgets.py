@@ -1,0 +1,218 @@
+"""
+Small building blocks of the views.
+视图的小部件。
+
+Widgets say what they are with Qt properties (`role`, `tone`, `mono`, ...);
+`theme.style_sheet` gives each its look.
+"""
+
+import html
+from typing import Optional, Sequence
+
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QResizeEvent
+from PySide6.QtWidgets import (
+    QFrame,
+    QLabel,
+    QLayout,
+    QProgressBar,
+    QPushButton,
+    QScrollArea,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
+)
+
+# Lets a long path wrap after a separator instead of running out of view.
+_BREAK = chr(0x200B)  # zero-width space
+
+
+def breakable(text: str) -> str:
+    """`text` for a wrapping label: it may break after a path separator."""
+    return text.replace("/", "/" + _BREAK).replace("\\", "\\" + _BREAK)
+
+
+def plain_tooltip(text: str) -> str:
+    """A tooltip that shows `text` as it is. Qt guesses whether a tooltip is
+    markup, and a file name may look like markup."""
+    return f"<qt>{html.escape(text)}</qt>" if text else ""
+
+
+def restyle(widget: QWidget, deep: bool = False, **properties: object) -> None:
+    """Set style properties and apply the style sheet again when one changed.
+
+    `deep` also restyles the children, for a rule like `#banner QLabel`.
+    """
+    changed = False
+    for name, value in properties.items():
+        if widget.property(name) != value:
+            widget.setProperty(name, value)
+            changed = True
+    if not changed:
+        return
+    targets = [widget, *widget.findChildren(QWidget)] if deep else [widget]
+    for target in targets:
+        style = target.style()
+        style.unpolish(target)
+        style.polish(target)
+
+
+def label(
+    text: str = "",
+    role: str = "",
+    *,
+    mono: bool = False,
+    tone: str = "",
+    wrap: bool = False,
+) -> QLabel:
+    """A text label. Texts are always plain: a file name is never markup."""
+    widget = QLabel(breakable(text) if wrap else text)
+    widget.setTextFormat(Qt.TextFormat.PlainText)
+    widget.setWordWrap(wrap)
+    if role:
+        widget.setProperty("role", role)
+    if mono:
+        widget.setProperty("mono", True)
+    if tone:
+        widget.setProperty("tone", tone)
+    return widget
+
+
+def button(text: str, role: str = "", tip: str = "") -> QPushButton:
+    widget = QPushButton(text)
+    widget.setCursor(Qt.CursorShape.PointingHandCursor)
+    # Enter in a dialog presses its default button only.
+    widget.setAutoDefault(False)
+    if role:
+        widget.setProperty("role", role)
+    if tip:
+        widget.setToolTip(tip)
+    return widget
+
+
+def progress(role: str = "") -> QProgressBar:
+    """A bar from 0 to 100 without text."""
+    bar = QProgressBar()
+    bar.setRange(0, 100)
+    bar.setTextVisible(False)
+    if role:
+        bar.setProperty("role", role)
+    return bar
+
+
+def frame(role: str = "plain", name: str = "") -> QFrame:
+    widget = QFrame()
+    widget.setProperty("role", role)
+    if name:
+        widget.setObjectName(name)
+    return widget
+
+
+def card(spacing: int = 8) -> tuple[QFrame, QVBoxLayout]:
+    """A surface with a border, and its layout."""
+    widget = frame("card")
+    layout = QVBoxLayout(widget)
+    layout.setContentsMargins(14, 12, 14, 12)
+    layout.setSpacing(spacing)
+    return widget, layout
+
+
+def scroll(content: QWidget) -> QScrollArea:
+    area = QScrollArea()
+    area.setWidgetResizable(True)
+    area.setFrameShape(QFrame.Shape.NoFrame)
+    area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    area.setWidget(content)
+    return area
+
+
+def clear(layout: QLayout) -> None:
+    """Remove everything from `layout`."""
+    while layout.count():
+        item = layout.takeAt(0)
+        widget = item.widget() if item is not None else None
+        if widget is not None:
+            widget.setParent(None)
+            widget.deleteLater()
+
+
+class ElidedLabel(QLabel):
+    """One line that is shortened in the middle when it does not fit, so
+    both ends of a path stay readable. The tooltip has the whole text."""
+
+    def __init__(self, text: str = "", role: str = "", tone: str = "") -> None:
+        super().__init__()
+        self._full = ""
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        # Takes the width the layout has, whatever the text needs.
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.setMinimumWidth(40)
+        if role:
+            self.setProperty("role", role)
+        else:
+            self.setProperty("mono", True)
+        if tone:
+            self.setProperty("tone", tone)
+        self.set_full_text(text)
+
+    def full_text(self) -> str:
+        return self._full
+
+    def set_full_text(self, text: str) -> None:
+        if text == self._full and self.text():
+            return
+        self._full = text
+        self.setToolTip(plain_tooltip(text))
+        self._elide()
+
+    def _elide(self) -> None:
+        width = max(int(self.width()) - 2, 0)
+        shown = self.fontMetrics().elidedText(
+            self._full, Qt.TextElideMode.ElideMiddle, width
+        )
+        if shown != self.text():
+            self.setText(shown)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._elide()
+
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self._elide()
+
+
+class Lines(QFrame):
+    """A column of one-line texts, each with a tone; rebuilt only when the
+    lines change."""
+
+    def __init__(self, mono: bool = True) -> None:
+        super().__init__()
+        self.setProperty("role", "plain")
+        self._mono = mono
+        self._shown: Optional[tuple[tuple[str, str], ...]] = None
+        self._layout = QVBoxLayout(self)
+        self._layout.setContentsMargins(0, 0, 0, 0)
+        self._layout.setSpacing(6)
+
+    def set_lines(self, lines: Sequence[tuple[str, str]]) -> None:
+        """`lines` are (text, tone) pairs."""
+        wanted = tuple(lines)
+        if wanted == self._shown:
+            return
+        self._shown = wanted
+        clear(self._layout)
+        for text, tone in wanted:
+            if self._mono:
+                self._layout.addWidget(ElidedLabel(text, tone=tone))
+            else:
+                self._layout.addWidget(label(text, tone=tone, wrap=True))
+
+    def texts(self) -> list[str]:
+        return [text for text, _tone in self._shown or ()]
+
+
+def section(title: str) -> QLabel:
+    """The small heading above a group."""
+    return label(title, "section")

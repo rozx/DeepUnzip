@@ -142,14 +142,16 @@ class Controller:
     def batch_view(self) -> vm.BatchView:
         batch = self._batch
         state = batch.state if batch is not None else BatchState.IDLE
+        waiting = len(self._queue.waiting())
         return vm.BatchView(
             state=state,
             text="" if batch is None else t(f"gui.batch.{state.value}"),
-            can_start=batch is None and bool(self._queue.waiting()),
+            can_start=batch is None and waiting > 0,
             can_pause=state is BatchState.RUNNING,
             can_resume=state in (BatchState.PAUSING, BatchState.PAUSED),
             can_cancel=batch is not None and state is not BatchState.CANCELLING,
             safe_to_exit=batch is None,
+            waiting=waiting,
         )
 
     def subscribe(self, listener: Callable[[vm.Change], None]) -> None:

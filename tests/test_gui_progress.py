@@ -12,7 +12,13 @@ import test_main
 from deepunzip.classes.ArchiveTypes import ArchivePasswordError
 from deepunzip.gui import updates as up
 from deepunzip.gui.controller import Controller
-from deepunzip.gui.view_model import CurrentItem, EntryState, LiveLine, Message
+from deepunzip.gui.view_model import (
+    CurrentItem,
+    EntryState,
+    LiveLine,
+    LiveView,
+    Message,
+)
 from deepunzip.modules import events as ev
 from deepunzip.modules import work_pool as wp
 from deepunzip.modules.rename_history import RenameHistory
@@ -97,6 +103,27 @@ def test_each_engine_event_updates_the_running_view(fake_7z, monkeypatch, tmp_pa
     assert (lives[4].done, lives[4].pending) == (1, 1)
     assert lives[4].archives_text == "1/2 archives"
     assert (lives[5].round, lives[5].round_text) == (2, "round 2")
+
+
+@pytest.mark.parametrize(
+    "done, pending, current, expected",
+    [
+        (0, 0, None, 0),  # nothing is known yet
+        (0, 1, None, 0),
+        (0, 1, 41, 41),  # one archive: its own percentage
+        (1, 1, None, 50),
+        (1, 1, 50, 75),  # the pending count includes the one in work
+        (3, 0, None, 100),
+        (2, 1, 100, 100),
+    ],
+)
+def test_overall_percent_counts_finished_archives_and_the_one_in_work(
+    done, pending, current, expected
+):
+    item = None if current is None else CurrentItem(1, "a.7z", current)
+    live = LiveView(done=done, pending=pending, current=item)
+
+    assert live.overall_percent == expected
 
 
 def test_a_set_in_progress_shows_its_percentage(fake_7z, monkeypatch, tmp_path):

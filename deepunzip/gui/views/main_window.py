@@ -1,0 +1,189 @@
+"""
+The main window: the rail, the pages, drag and drop, the engine's questions
+as dialogs, and closing.
+主窗口：导航栏、页面、拖放、以对话框显示的引擎询问，以及关闭。
+"""
+
+from typing import Callable, Optional, Sequence
+
+from PySide6.QtCore import QMimeData
+from PySide6.QtGui import (
+    QCloseEvent,
+    QDragEnterEvent,
+    QDragLeaveEvent,
+    QDropEvent,
+)
+from PySide6.QtWidgets import QHBoxLayout, QMainWindow, QStackedWidget, QWidget
+
+from deepunzip.gui import theme
+from deepunzip.gui import view_model as vm
+from deepunzip.gui.controller import Controller
+from deepunzip.gui.views.dialogs import (
+    CloseDialog,
+    PasswordDialog,
+    Question,
+    RecoveryDialog,
+)
+from deepunzip.gui.views.rail import Rail
+from deepunzip.gui.views.services import Services, system_services
+from deepunzip.gui.views.tasks_page import TasksPage
+from deepunzip.modules.i18n import t
+
+
+def _local_paths(mime: QMimeData) -> list[str]:
+    """The folders and files of a drop; nothing for text or web addresses."""
+    if not mime.hasUrls():
+        return []
+    return [str(url.toLocalFile()) for url in mime.urls() if url.isLocalFile()]
+
+
+class MainWindow(QMainWindow):
+    def __init__(
+        self, controller: Controller, services: Optional[Services] = None
+    ) -> None:
+        super().__init__()
+        self._controller = controller
+        self._services = services or system_services()
+        self._question: Optional[Question] = None
+        self._close_dialog: Optional[CloseDialog] = None
+        # The user confirmed closing; the batch is being cancelled.
+        self._exit_confirmed = False
+        self._may_close = False
+
+        self.setWindowTitle(t("product"))
+        self.resize(*theme.WINDOW_SIZE)
+        self.setMinimumSize(*theme.WINDOW_MINIMUM)
+        self.setAcceptDrops(True)
+
+        central = QWidget()
+        row = QHBoxLayout(central)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(0)
+        self.rail = Rail(self._services.open_url)
+        row.addWidget(self.rail)
+        # One page for now; later changes add theirs next to it.
+        self.pages = QStackedWidget()
+        self.tasks = TasksPage(controller, self._services)
+        self.pages.addWidget(self.tasks)
+        row.addWidget(self.pages, 1)
+        self.setCentralWidget(central)
+
+        controller.subscribe(self._on_change)
+        self._sync_question()
+
+    # ---------- paths into the queue ----------
+
+    def add_paths(self, paths: Sequence[str]) -> None:
+        """Queue folders and files. Nothing starts."""
+        self.tasks.add_paths(paths)
+
+    def dragEnterEvent(self, event: QDragEnterEvent) -> None:
+        if _local_paths(event.mimeData()):
+            self.tasks.set_dragging(True)
+            event.acceptProposedAction()
+
+    def dragLeaveEvent(self, event: QDragLeaveEvent) -> None:
+        self.tasks.set_dragging(False)
+
+    def dropEvent(self, event: QDropEvent) -> None:
+        self.tasks.set_dragging(False)
+        paths = _local_paths(event.mimeData())
+        if paths:
+            event.acceptProposedAction()
+            self.add_paths(paths)
+
+    # ---------- the controller's changes ----------
+
+    def _on_change(self, change: vm.Change) -> None:
+        if change.kind == "prompt":
+            self._sync_question()
+        elif change.kind == "exit":
+            self._exit_now()
+
+    # ---------- the engine's questions ----------
+
+    def question(self) -> Optional[Question]:
+        """The dialog of the open prompt, if there is one."""
+        return self._question
+
+    def _sync_question(self) -> None:
+        """Show the dialog of the controller's prompt and no other."""
+        prompt = self._controller.prompt
+        shown = self._question
+        if shown is not None and shown.prompt is not prompt:
+            self._question = None
+            shown.close_settled()
+            shown.deleteLater()
+        if prompt is None or self._question is not None:
+            return
+        dialog: Question
+        if isinstance(prompt, vm.PasswordPrompt):
+            password = PasswordDialog(prompt, self)
+            password.used.connect(
+                lambda typed, destination: self._answer(
+                    password,
+                    lambda: self._controller.answer_password(typed, destination),
+                )
+            )
+            password.skipped.connect(
+                lambda: self._answer(password, self._controller.skip_password)
+            )
+            password.skipped_all.connect(
+                lambda: self._answer(password, self._controller.skip_all_passwords)
+            )
+            dialog = password
+        else:
+            recovery = RecoveryDialog(prompt, self)
+            recovery.answered.connect(
+                lambda revert: self._answer(
+                    recovery, lambda: self._controller.answer_recovery(revert)
+                )
+            )
+            dialog = recovery
+        dialog.dismissed.connect(
+            lambda: self._answer(dialog, self._controller.close_prompt)
+        )
+        self._question = dialog
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
+
+    def _answer(self, dialog: Question, give: Callable[[], bool]) -> None:
+        """Pass an answer on, but only to the prompt the dialog was for."""
+        if self._controller.prompt is dialog.prompt:
+            give()
+        self._sync_question()
+
+    # ---------- closing ----------
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        if self._may_close or self._controller.batch_view().safe_to_exit:
+            event.accept()
+            return
+        event.ignore()
+        if self._exit_confirmed:
+            return  # already on its way out; the folder is being finished
+        if self._close_dialog is None:
+            self._close_dialog = CloseDialog(self)
+            self._close_dialog.confirmed.connect(self._confirm_exit)
+            self._close_dialog.finished.connect(self._forget_close_dialog)
+            self._close_dialog.open()
+
+    def close_dialog(self) -> Optional[CloseDialog]:
+        return self._close_dialog
+
+    def _forget_close_dialog(self) -> None:
+        dialog, self._close_dialog = self._close_dialog, None
+        if dialog is not None:
+            dialog.deleteLater()
+
+    def _confirm_exit(self) -> None:
+        self._exit_confirmed = True
+        if self._controller.request_exit():
+            self._exit_now()
+
+    def _exit_now(self) -> None:
+        if self._may_close:
+            return
+        self._may_close = True
+        self.close()

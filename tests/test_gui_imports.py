@@ -75,6 +75,29 @@ def test_the_controller_layer_exists_and_imports_no_graphical_toolkit():
         assert toolkits == [], name
 
 
+def test_the_toolkit_layer_exists_next_to_the_controller_layer():
+    names = {str(path.relative_to(GUI)) for path in _modules()}
+
+    assert set(QT_FREE) <= names
+    assert {"app.py", "bridge.py", "theme.py"} <= names
+    assert any(name.startswith("views") for name in names)
+
+
+def test_views_only_know_the_view_model_the_controller_and_the_catalog():
+    """A view renders and forwards: it imports no engine module, and no
+    threads (the bridge is the only module that knows both threads and Qt)."""
+    allowed = ("deepunzip", "deepunzip.gui", "deepunzip.modules.i18n")
+    for path in sorted((GUI / "views").glob("*.py")) + [GUI / "theme.py"]:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for module in _imports(tree):
+            if module.split(".")[0] == "deepunzip":
+                assert module in allowed or module.startswith("deepunzip.gui."), (
+                    path.name,
+                    module,
+                )
+            assert module.split(".")[0] not in ("threading", "queue"), path.name
+
+
 def test_no_module_of_the_package_translates_at_import_time():
     for path in _modules():
         visitor = _ImportTimeCalls()

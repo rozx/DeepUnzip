@@ -112,6 +112,17 @@ class LiveView:
     archives_text: str = ""
     round_text: str = ""
 
+    @property
+    def overall_percent(self) -> int:
+        """How far the entry is, 0 to 100: the finished archives plus the
+        share of the one in work, of all that are known now. It can go back
+        when an archive turns out to hold more archives."""
+        total = self.done + self.pending  # the pending ones include `current`
+        if total <= 0:
+            return 0
+        share = self.current.percent / 100 if self.current is not None else 0.0
+        return max(0, min(100, int((self.done + share) * 100 / total)))
+
 
 # ------------------------------
 # The result of an entry
@@ -296,6 +307,8 @@ class BatchView:
     can_cancel: bool
     # False while a batch runs: closing the window then asks first.
     safe_to_exit: bool
+    # How many entries wait: what Start would take.
+    waiting: int = 0
 
 
 @dataclass(frozen=True)

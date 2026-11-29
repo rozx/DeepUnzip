@@ -73,6 +73,27 @@ def test_start_runs_the_waiting_entries_in_queue_order(fake_7z, tmp_path):
     assert view.state is BatchState.IDLE and not view.can_start  # nothing waits
 
 
+def test_batch_view_counts_the_entries_that_start_would_take(fake_7z, tmp_path):
+    a, b, c = (make_root(fake_7z, tmp_path, name) for name in "abc")
+    controller = Controller()
+    assert controller.batch_view().waiting == 0
+
+    controller.add_paths([str(a), str(b)])
+    assert controller.batch_view().waiting == 2
+
+    during = []
+    when(
+        controller,
+        lambda: entry_of(controller, a).state is EntryState.RUNNING,
+        lambda: during.append(controller.batch_view().waiting),
+    )
+    controller.start()
+    controller.add_paths([str(c)])
+
+    assert during == [1]  # b; a is running
+    assert controller.batch_view().waiting == 1  # c
+
+
 def test_start_with_nothing_waiting_does_nothing(fake_7z, tmp_path):
     controller = Controller()
 
