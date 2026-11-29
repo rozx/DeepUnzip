@@ -464,3 +464,63 @@ def test_the_real_program_fails_its_self_check_without_the_engine(tmp_path):
     assert report.read_text(encoding="utf-8") == ENGINE_MISSING + "\n"
     assert ENGINE_MISSING in done.stderr.splitlines()
     assert "the event loop was started" not in done.stdout
+
+
+# ------------------------------
+# A package knows where it is installed
+# ------------------------------
+# The scan skips the program's own installation (`read_dir`); in a package
+# that depends on `installation_folder()` finding it. The self-check is what
+# runs inside every package the release builds, so it checks that too.
+
+
+def _frozen(monkeypatch, executable):
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(executable))
+
+
+def _installed_at(monkeypatch, folder):
+    from deepunzip.modules import program_folder
+
+    monkeypatch.setattr(program_folder, "installation_folder", lambda: folder)
+
+
+def _passing(monkeypatch):
+    _toolkit_loads(monkeypatch)
+    _engine_found(monkeypatch)
+    _window_builds(monkeypatch)
+
+
+def test_a_package_that_finds_its_installation_passes(monkeypatch, tmp_path):
+    _passing(monkeypatch)
+    installation = tmp_path / "deepunzip-gui"
+    _frozen(monkeypatch, installation / "deepunzip-gui")
+    _installed_at(monkeypatch, installation)
+    report = tmp_path / "report.txt"
+
+    assert app.main(["--self-check", "--self-check-report", str(report)]) == 0
+    assert report.read_text(encoding="utf-8") == "ok\n"
+
+
+@pytest.mark.parametrize("found", [None, "elsewhere"])
+def test_a_package_that_cannot_find_its_installation_fails(
+    monkeypatch, tmp_path, found
+):
+    """Without it the program could extract, and recycle, its own files."""
+    _passing(monkeypatch)
+    executable = tmp_path / "deepunzip-gui" / "deepunzip-gui"
+    _frozen(monkeypatch, executable)
+    _installed_at(monkeypatch, None if found is None else tmp_path / found)
+    report = tmp_path / "report.txt"
+
+    assert app.main(["--self-check", "--self-check-report", str(report)]) == 2
+    text = i18n.t("gui.self_check.installation_unknown", executable=executable)
+    assert report.read_text(encoding="utf-8") == text + "\n"
+
+
+def test_a_source_run_has_no_installation_to_find(monkeypatch, tmp_path):
+    _passing(monkeypatch)
+    _installed_at(monkeypatch, None)
+    report = tmp_path / "report.txt"
+
+    assert app.main(["--self-check", "--self-check-report", str(report)]) == 0

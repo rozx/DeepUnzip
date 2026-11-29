@@ -2317,6 +2317,14 @@ CATALOG: dict[str, dict[str, str]] = {
         "ko": "계속 편집",
     },
     # ---------- gui: self-check and start-up errors ----------
+    "gui.self_check.installation_unknown": {
+        "en": "The program cannot tell where it is installed ({executable}), so "
+        "it could extract its own files.",
+        "zh": "程序无法确定自己的安装位置（{executable}），可能会解压到自己的文件。",
+        "zh-TW": "程式無法確定自己的安裝位置（{executable}），可能會解壓縮到自己的檔案。",
+        "ja": "プログラムが自身のインストール先（{executable}）を特定できないため、" "自分のファイルを展開してしまうおそれがあります。",
+        "ko": "프로그램이 설치된 위치({executable})를 알 수 없어 자기 파일을 " "압축 해제할 수 있습니다.",
+    },
     "gui.start.python_too_old": {
         "en": "The graphical program needs Python {minimum} or later; this is "
         "Python {version}. Set up the environment with a newer Python, for "

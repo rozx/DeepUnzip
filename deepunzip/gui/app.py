@@ -259,6 +259,22 @@ def _write_report(path: Optional[str], text: str) -> Optional[str]:
     return None
 
 
+def _installation_problem() -> Optional[str]:
+    """A package must find its own installation: the scan skips it there, so
+    the program never extracts, renames or recycles its own files."""
+    if not getattr(sys, "frozen", False):
+        return None
+    from pathlib import Path
+
+    from deepunzip.modules import program_folder
+
+    executable = Path(sys.executable).absolute()
+    folder = program_folder.installation_folder()
+    if folder is not None and executable.is_relative_to(folder.absolute()):
+        return None
+    return i18n.t("gui.self_check.installation_unknown", executable=executable)
+
+
 def _window_problem(settings: SettingsController) -> Optional[str]:
     """Build the window as a start does, without showing it."""
     try:
@@ -284,7 +300,7 @@ def _self_check_problem(options: Options) -> Optional[str]:
     problem = _start_problem()
     if problem is not None:
         return problem.text
-    return _window_problem(settings)
+    return _installation_problem() or _window_problem(settings)
 
 
 def _self_check(options: Options) -> int:
