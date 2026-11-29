@@ -1,6 +1,7 @@
 """One passwords.txt as an object: merge save, backup, thread safety."""
 
 import os
+import stat
 import threading
 
 import pytest
@@ -430,3 +431,35 @@ def test_save_with_keep_does_not_rewrite_a_file_that_has_it(tmp_path):
 
     assert book.save(keep=("alpha",)) is None
     assert path.stat().st_mtime_ns == before
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="named pipes are POSIX")
+def test_a_named_pipe_in_the_book_slot_loads_as_empty_without_blocking(tmp_path):
+    pipe = tmp_path / "passwords.txt"
+    os.mkfifo(pipe)
+    loaded: list[list[str]] = []
+    worker = threading.Thread(
+        target=lambda: loaded.append(BookFile(pipe).entries()), daemon=True
+    )
+    worker.start()
+    worker.join(timeout=5)
+    if worker.is_alive():
+        # Unblock the reader so the test process can exit.
+        with open(pipe, "w"):
+            pass
+        pytest.fail("opening a named pipe as a password book blocked")
+    assert loaded == [[]]
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="named pipes are POSIX")
+def test_a_save_does_not_replace_a_named_pipe_in_the_book_slot(tmp_path):
+    pipe = tmp_path / "passwords.txt"
+    os.mkfifo(pipe)
+    book = BookFile(pipe)
+    book.add("new-secret")
+
+    with pytest.raises(OSError):
+        book.save()
+
+    assert stat.S_ISFIFO(os.lstat(pipe).st_mode)
+    assert book.has_unsaved_changes()

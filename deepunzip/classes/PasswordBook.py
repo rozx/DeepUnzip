@@ -16,6 +16,7 @@ folder file. Nothing here prints or emits; callers report what a save did.
 import io
 import os
 import re
+import stat
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -59,6 +60,13 @@ def _password_line(password: str) -> str:
     return password
 
 
+def _regular_or_missing(path: str) -> bool:
+    try:
+        return stat.S_ISREG(os.stat(path).st_mode)
+    except OSError:
+        return True  # missing or unreadable: open() below handles it
+
+
 def _read_lines(path: str, strict: bool = False) -> tuple[list[str], str]:
     """Read a book's lines and say how they were decoded ("" when unread).
 
@@ -66,6 +74,12 @@ def _read_lines(path: str, strict: bool = False) -> tuple[list[str], str]:
     book only when not `strict`; a save reads strictly, so a book it cannot
     read is never replaced by the passwords it added.
     """
+    if not _regular_or_missing(path):
+        # A named pipe or device would block open() or never end: no book,
+        # and a save must not replace it with a regular file.
+        if strict:
+            raise OSError(f"not a regular file: {path}")
+        return [], ""
     try:
         with open(path, "rb") as handle:
             data = handle.read()
