@@ -224,6 +224,9 @@ class QueueEntry:
     live: Optional[LiveView] = None
     messages: list[Message] = field(default_factory=list)
     result: Optional[ResultView] = None
+    # Whether each path was a folder when it was added, by its spelling in
+    # `paths`: a path whose kind changed since is not what was added.
+    folders: dict[str, bool] = field(default_factory=dict)
 
     @property
     def output_dir(self) -> str:

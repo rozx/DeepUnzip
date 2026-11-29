@@ -120,6 +120,9 @@ def missing_path(entry: QueueEntry) -> Optional[str]:
     for path in entry.paths:
         if not os.path.exists(path):
             return path
+        was_folder = entry.folders.get(path)
+        if was_folder is not None and was_folder != os.path.isdir(path):
+            return path
         own_root = path if os.path.isdir(path) else os.path.dirname(path)
         if not _within(own_root, entry.root):
             return path
@@ -313,8 +316,22 @@ class QueueModel:
                 for holder in owners.get(_key(path), []):
                     if holder not in members:
                         members.append(holder)
+            # Kinds as they were added; a new path's kind is the one seen now.
+            folders = {
+                path: next(
+                    (
+                        holder.folders[path]
+                        for holder in owners.get(_key(path), [])
+                        if path in holder.folders
+                    ),
+                    os.path.isdir(path),
+                )
+                for path in group
+            }
             if not members:
-                self._insert(QueueEntry(self._next_id, root, list(group)))
+                entry = QueueEntry(self._next_id, root, list(group))
+                entry.folders = folders
+                self._insert(entry)
                 self._next_id += 1
                 continue
             # The first entry takes the others in and keeps its own output.
@@ -324,6 +341,7 @@ class QueueModel:
                     self.entries.remove(other)
             keeper.root = root
             keeper.paths = list(group)
+            keeper.folders = folders
         self._assign_defaults()
         return merged
 

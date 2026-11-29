@@ -540,3 +540,76 @@ def test_a_path_inside_a_queued_folder_is_reported_not_listed(fake_7z, tmp_path)
         f"{a / 'a.7z'} is inside {a}, which is already queued: it is extracted "
         "with it.",
     )
+
+
+# ------------------------------
+# A batch runs only what Start took
+# ------------------------------
+
+
+def test_folder_added_around_a_pending_file_does_not_widen_the_batch(fake_7z, tmp_path):
+    """Dropping the parent folder of a pending file merges it into that
+    entry; the wider entry waits for the next Start."""
+    a = make_root(fake_7z, tmp_path, "a")
+    outer = make_root(
+        fake_7z, tmp_path, "outer", {"one.7z": {"one.txt": "1"}, "two.7z": {"2": "2"}}
+    )
+    controller = Controller()
+    controller.add_paths([str(a), str(outer / "one.7z")])
+    when(
+        controller,
+        lambda: entry_of(controller, a).state is EntryState.RUNNING,
+        lambda: controller.add_paths([str(outer)]),
+    )
+
+    controller.start()
+
+    assert states(controller) == [("a", "done"), ("outer", "waiting")]
+    assert fake_7z["extracted"] == ["a.7z"]
+    assert sorted(os.listdir(outer)) == ["one.7z", "two.7z"]
+
+
+def test_queued_file_replaced_by_a_folder_fails_and_is_not_regrouped(fake_7z, tmp_path):
+    """A file that became a folder is not taken in as a folder and extracted
+    recursively."""
+    root = make_root(
+        fake_7z, tmp_path, "root", {"one.7z": {"one.txt": "1"}, "two.7z": {"2": "2"}}
+    )
+    controller = Controller()
+    controller.add_paths([str(root / "one.7z"), str(root / "two.7z")])
+    (root / "two.7z").unlink()
+    (root / "two.7z").mkdir()
+    (root / "two.7z" / "inner.7z").write_bytes(b"dummy")
+    fake_7z["contents"]["inner.7z"] = {"inner.txt": "i"}
+    controller.add_paths([str(make_root(fake_7z, tmp_path, "late"))])
+
+    controller.start()
+
+    assert states(controller) == [("root", "failed"), ("late", "done")]
+    assert str(root / "two.7z") in controller.entries[0].failure
+    assert fake_7z["extracted"] == ["late.7z"]
+    assert os.listdir(root / "two.7z") == ["inner.7z"]
+
+
+def test_output_folders_changed_during_a_batch_are_checked_again(fake_7z, tmp_path):
+    """A default folder set while the batch runs must not send a pending
+    entry's files into a later entry's input."""
+    a, b, c = (make_root(fake_7z, tmp_path, name) for name in "abc")
+    folder = {"value": None}
+    controller = Controller(default_output_folder=lambda: folder["value"])
+    controller.add_paths([str(a), str(b), str(c)])
+
+    def into_c():
+        folder["value"] = str(c)  # b's output would be c/b, inside c
+        controller.refresh_outputs()
+
+    when(
+        controller, lambda: entry_of(controller, a).state is EntryState.RUNNING, into_c
+    )
+
+    controller.start()
+
+    assert states(controller)[0] == ("a", "done")
+    assert entry_of(controller, b).state is EntryState.FAILED
+    assert not (c / "b").exists()
+    assert "b.7z" not in fake_7z["extracted"]

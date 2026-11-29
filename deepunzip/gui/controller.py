@@ -45,6 +45,9 @@ class _Batch:
 
     control: RunControl
     pending: list[int]
+    # What Start took of each pending entry: its root and paths. An entry
+    # that changed since (a folder added around it) waits for a new Start.
+    taken: dict[int, tuple[str, tuple[str, ...]]] = field(default_factory=dict)
     state: BatchState = BatchState.RUNNING
     # The job whose engine call is under way; None between two entries.
     job: Optional["_Job"] = None
@@ -257,7 +260,11 @@ class Controller:
         runnable = self._check(self._queue.waiting())
         if not runnable:
             return False
-        self._batch = _Batch(RunControl(), [entry.id for entry in runnable])
+        self._batch = _Batch(
+            RunControl(),
+            [entry.id for entry in runnable],
+            {entry.id: _taken(entry) for entry in runnable},
+        )
         # The window's own sink, for the length of the batch.
         events.set_sink(self._on_event)
         self._changed("batch")
@@ -298,8 +305,14 @@ class Controller:
                 self._end_batch()  # what did not start stays waiting
                 return
             entry = self._queue.get(batch.pending[0])
-            if entry is None or not entry.is_waiting:
-                batch.pending.pop(0)  # removed, or merged away, meanwhile
+            if (
+                entry is None
+                or not entry.is_waiting
+                or batch.taken.get(entry.id) != _taken(entry)
+            ):
+                # Removed, or merged away, meanwhile; or it took in paths
+                # Start did not take: it waits for the next Start.
+                batch.pending.pop(0)
                 continue
             if batch.control.pause_requested:
                 # A pause reached between two entries: the next one stays
@@ -311,6 +324,17 @@ class Controller:
             batch.pending.pop(0)
             # Again, right before it runs: it may have waited for hours.
             problem = _problem(entry)
+            if problem is None:
+                # Its folder may have changed since Start (the Settings
+                # page): checked again with the entries still to come.
+                later = [
+                    other
+                    for other in map(self._queue.get, batch.pending)
+                    if other is not None and other.is_waiting
+                ]
+                refused = refused_outputs([*later, entry]).get(entry.id)
+                if refused is not None:
+                    problem = _refusal_text(refused)
             if problem is not None:
                 self._fail(entry, problem)
                 continue
@@ -720,6 +744,10 @@ def _problem(entry: vm.QueueEntry) -> Optional[str]:
     if root_in_use(entry.root):
         return t("gui.failed.in_use", root=entry.root)
     return None
+
+
+def _taken(entry: vm.QueueEntry) -> tuple[str, tuple[str, ...]]:
+    return entry.root, tuple(entry.paths)
 
 
 def _refusal_text(refused: output_location.OutputRefused) -> str:
