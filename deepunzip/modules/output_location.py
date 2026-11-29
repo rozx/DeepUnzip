@@ -178,12 +178,13 @@ def _check(
                 raise OutputRefused(
                     CONTAINS_INPUT, absolute, root, os.path.abspath(path)
                 )
+    # Below the root it may be named like the root's own work directory;
+    # anywhere on its resolved path, even above the root, it may be the
+    # work directory of another folder.
     in_work_dir = (
-        any(name.casefold().startswith(WORK_DIR_PREFIX) for name in below_root)
-        if below_root is not None
-        # Outside the root it may be the work directory of another folder.
-        else inside_work_dir(absolute)
-    )
+        below_root is not None
+        and any(name.casefold().startswith(WORK_DIR_PREFIX) for name in below_root)
+    ) or inside_work_dir(absolute)
     if in_work_dir:
         # It would be removed as the leftover of an interrupted run.
         raise OutputRefused(IN_WORK_DIR, absolute, root)

@@ -569,6 +569,12 @@ def test_move_without_hard_links_publishes_under_a_free_name(tmp_path, monkeypat
     assert not source.exists() and os.listdir(target.parent) == ["a.txt"]
 
 
+def test_output_of_a_root_inside_a_work_directory_is_refused(tmp_path):
+    root = _folder(tmp_path / "other" / "temp.deepunzip-1234" / "in")
+
+    assert _refusal([root], {root: root / "out"}).code == "output_in_work_dir"
+
+
 # ------------------------------
 # The engine: extract_files
 # ------------------------------
