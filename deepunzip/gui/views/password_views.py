@@ -27,10 +27,12 @@ from PySide6.QtWidgets import (
 
 from deepunzip.gui import theme
 from deepunzip.gui.password_books import (
+    ROW_PAGE,
     BookEditors,
     FolderBookView,
     GlobalBookView,
     PasswordRow,
+    page_of,
 )
 from deepunzip.gui.views import widgets
 from deepunzip.modules.i18n import t
@@ -109,8 +111,10 @@ class BookPanel(QFrame):
         super().__init__()
         self.setProperty("role", "plain")
         self._movable = movable
-        self._shown: Optional[tuple[Sequence[PasswordRow], str]] = None
+        self._shown: Optional[tuple[tuple[PasswordRow, ...], str, int]] = None
         self._rows: list[PasswordRowView] = []
+        # How many rows are shown: a long book is shown a page at a time.
+        self._limit = ROW_PAGE
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(theme.SPACING)
@@ -136,6 +140,10 @@ class BookPanel(QFrame):
         column.addWidget(widgets.section(t("gui.books.section")))
         self.list_card, self._list = widgets.card(4)
         column.addWidget(self.list_card)
+        self.more_button = widgets.button("")
+        self.more_button.setVisible(False)
+        self.more_button.clicked.connect(self._show_more)
+        column.addWidget(self.more_button)
         self.empty = widgets.label(role="secondary", wrap=True)
         column.addWidget(self.empty)
 
@@ -144,6 +152,16 @@ class BookPanel(QFrame):
 
     def _add(self) -> None:
         self.add.emit(str(self.field.text()))
+
+    def _show_more(self) -> None:
+        self._limit += ROW_PAGE
+        if self._shown is not None:
+            rows, confirm_text, _limit = self._shown
+            self._show_rows(rows, confirm_text)
+
+    def first_page(self) -> None:
+        """Another book is shown: start again at its first page."""
+        self._limit = ROW_PAGE
 
     def clear_field(self) -> None:
         """The editors took what was typed."""
@@ -166,13 +184,19 @@ class BookPanel(QFrame):
         self.empty.setText(widgets.breakable(empty_text))
         self.empty.setVisible(bool(empty_text))
         self.list_card.setVisible(bool(rows))
-        wanted = (tuple(rows), confirm_text)
+        self._show_rows(tuple(rows), confirm_text)
+
+    def _show_rows(self, rows: tuple[PasswordRow, ...], confirm_text: str) -> None:
+        wanted = (rows, confirm_text, self._limit)
         if wanted == self._shown:
             return
         self._shown = wanted
+        page, more = page_of(rows, self._limit)
+        self.more_button.setText(more)
+        self.more_button.setVisible(bool(more))
         widgets.clear(self._list)
         self._rows = []
-        for row in rows:
+        for row in page:
             view = PasswordRowView(row, self._movable, confirm_text)
             view.remove.connect(self.remove)
             view.move_to_global.connect(self.move_to_global)
@@ -288,6 +312,7 @@ class FolderPasswordsTab(QFrame):
             # What was typed was meant for the book shown until now: the same
             # entry may stand for an enclosing folder after a regrouping.
             self.book.clear_field()
+            self.book.first_page()
         self._shown = view
         self.badge_changed.emit(view.badge if view is not None else "")
         if view is None:

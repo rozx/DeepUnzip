@@ -525,6 +525,23 @@ def test_removing_on_the_global_page_asks_on_the_row_first(opened, program_dir):
     assert _shown(ui.page.book) == [("#1", "g1")]
 
 
+def test_a_long_global_book_is_shown_a_page_at_a_time(opened, program_dir):
+    from deepunzip.gui.password_books import ROW_PAGE
+
+    count = ROW_PAGE + 3
+    _write(program_dir / "passwords.txt", "".join(f"g{n}\n" for n in range(count)))
+    ui = opened()
+    ui.open_global_page()
+
+    assert len(ui.page.book.rows()) == ROW_PAGE
+    assert ui.page.book.more_button.isVisible()
+
+    _click(ui.page.book.more_button)
+
+    assert len(ui.page.book.rows()) == count
+    assert not ui.page.book.more_button.isVisible()
+
+
 def test_empty_global_book_says_so(opened, program_dir):
     ui = opened()
     ui.open_global_page()

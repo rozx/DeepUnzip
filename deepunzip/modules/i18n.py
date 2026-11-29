@@ -1821,6 +1821,13 @@ CATALOG: dict[str, dict[str, str]] = {
         "ja": "全体のパスワード帳にもあります",
         "ko": "전역 목록에도 있음",
     },
+    "gui.books.show_more": {
+        "en": "Show {count} more ({hidden} not shown)",
+        "zh": "再显示 {count} 个（还有 {hidden} 个未显示）",
+        "zh-TW": "再顯示 {count} 個（還有 {hidden} 個未顯示）",
+        "ja": "さらに {count} 個表示（未表示 {hidden} 個）",
+        "ko": "{count}개 더 보기 (표시되지 않은 항목 {hidden}개)",
+    },
     "gui.books.duplicate": {
         "en": "This password is already in the book.",
         "zh": "密码本里已经有这个密码。",

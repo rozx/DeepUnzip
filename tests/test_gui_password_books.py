@@ -821,3 +821,33 @@ def test_views_are_told_after_each_edit_and_when_an_entry_changes(
     ui.changes.clear()
     ui.controller.start()  # a typed password may have been saved by the run
     assert ui.changes
+
+
+# ------------------------------
+# A long book is shown a page at a time
+# ------------------------------
+
+
+def _rows(count):
+    return tuple(
+        pb.PasswordRow(password=f"p{n}", number=n, number_text=f"#{n}")
+        for n in range(1, count + 1)
+    )
+
+
+def test_a_short_book_is_shown_whole():
+    rows = _rows(3)
+
+    assert pb.page_of(rows, pb.ROW_PAGE) == (rows, "")
+
+
+def test_a_long_book_shows_one_page_and_offers_the_next():
+    rows = _rows(pb.ROW_PAGE * 2 + 5)
+
+    shown, more = pb.page_of(rows, pb.ROW_PAGE)
+
+    assert shown == rows[: pb.ROW_PAGE]
+    assert more == f"Show {pb.ROW_PAGE} more ({pb.ROW_PAGE + 5} not shown)"
+    shown, more = pb.page_of(rows, pb.ROW_PAGE * 2)
+    assert len(shown) == pb.ROW_PAGE * 2
+    assert more == "Show 5 more (5 not shown)"

@@ -86,6 +86,24 @@ class GlobalBookView:
     notice: str = ""
 
 
+# How many rows of a book are shown before "show more": every row is a
+# handful of widgets, and a book may hold a whole password dictionary.
+ROW_PAGE = 200
+
+
+def page_of(
+    rows: tuple[PasswordRow, ...], limit: int
+) -> tuple[tuple[PasswordRow, ...], str]:
+    """The first `limit` rows, and the text of the button that shows the
+    next page ("" when every row is shown)."""
+    hidden = len(rows) - limit
+    if hidden <= 0:
+        return rows, ""
+    return rows[:limit], t(
+        "gui.books.show_more", count=min(hidden, ROW_PAGE), hidden=hidden
+    )
+
+
 def _number_text(number: int) -> str:
     return f"#{number}"
 
