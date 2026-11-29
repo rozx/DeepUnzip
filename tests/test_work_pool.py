@@ -502,7 +502,8 @@ def test_an_empty_file_being_reserved_is_not_an_identical_copy(tmp_path):
     links are not possible) it is not yet the file it will be, so it does
     not stand for an empty extracted file, whose archive could then go."""
     write(tmp_path / "unzipped" / "a.txt", "")
-    write(tmp_path / "unzipped" / (wp.RESERVING_PREFIX + "a.txt"), "")
+    marker = wp._reservation_marker(str(tmp_path / "unzipped" / "a.txt"))
+    write(type(tmp_path)(marker), "")  # unreadable owner: a live reservation
     write(tmp_path / "A.7z", archive({"a.txt": ""}))
     result, _ = run_pool(tmp_path, sources=_scanned(tmp_path, "A.7z"))
     assert "a_1.txt" in output_files(tmp_path)
@@ -514,7 +515,7 @@ def test_publishing_without_hard_links_marks_the_reservation(monkeypatch, tmp_pa
     source.write_text("content", encoding="utf-8")
     destination = tmp_path / "out" / "a.txt"
     destination.parent.mkdir()
-    marker = destination.parent / (wp.RESERVING_PREFIX + "a.txt")
+    marker = type(tmp_path)(wp._reservation_marker(str(destination)))
     seen: list[bool] = []
     real_replace = os.replace
 
