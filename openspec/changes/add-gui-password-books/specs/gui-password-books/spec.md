@@ -18,7 +18,7 @@ For every entry selected in the queue, whether waiting, running or finished, the
 - **THEN** the view SHALL say that its passwords are the global book
 
 ### Requirement: Edit the folder book
-In the folder passwords view the user SHALL be able to add a password, remove one, and move one to the global book. Each edit SHALL be saved to the folder book at once, and the view SHALL then show the book as it is on disk, including lines added to the file by other means. An edit that cannot be saved SHALL show the error and SHALL leave the list as it is on disk.
+In the folder passwords view the user SHALL be able to add a password, remove one, and move one to the global book. Each edit SHALL be saved to the folder book at once, and the view SHALL then show the book as it is on disk, including lines added to the file by other means. An edit that cannot be saved SHALL show the error and SHALL be taken back, so that the list is as it was before the edit.
 
 #### Scenario: Add the first password
 - **GIVEN** `D:\mods` has no `passwords.txt`

@@ -20,6 +20,11 @@ QT_FREE = [
     "result_view.py",
     "threads.py",
     "controller.py",
+    "password_books.py",
+    "rule_editor.py",
+    "settings_store.py",
+    "settings.py",
+    "links.py",
 ]
 
 

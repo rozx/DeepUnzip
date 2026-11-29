@@ -53,7 +53,7 @@ When neither pattern of an enabled rule contains `7z`, `rar` or `zip`, the page 
 ## Risks / Trade-offs
 
 - [A user saves a rule that renames too much] → the behaviour outside the rules still applies (proper names are skipped, and a file without an archive word in its name must be an archive by content), renames of sources are reverted when a source is kept, and Restore is one click. Renames of files that came out of archives are final; the hint in D9 says so.
-- [A pattern that takes very long freezes "try a file", and a saved one stalls a run] → not prevented; rules are trusted local configuration. "Try a file" runs off the interface thread so the window stays responsive enough to be closed.
+- [A pattern that takes very long freezes "try a file", and a saved one stalls a run] → not prevented; rules are trusted local configuration. "Try a file" runs off the interface thread, which keeps the window responsive while the file is read, but not while a pattern is matched: the interpreter's regular-expression matcher does not let another thread run until the match ends, so a pattern with runaway backtracking holds the window for as long as it takes (measured: `^(a+)+$` on 27 letters and one more, about 2.5 seconds). Bounding that needs a separate process or a matcher with a timeout, which this change does not add.
 - [A user file written by a newer version with fields this version does not know] → unknown fields are kept in the working copy and written back unchanged.
 - [The program's folder is read-only] → Save shows the store's error; the working copy stays open.
 

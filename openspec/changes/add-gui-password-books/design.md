@@ -33,7 +33,7 @@ Each row shows the number the password has now in the selected root's list: glob
 The controller calls the store's add, remove and move on the interface thread. Because the running engine holds the same objects, a new password is tried on archives and sets that are opened or retried afterwards, and a removed one is not tried on later attempts; neither interrupts the attempt in progress. An archive that was already given up for a password in this run stays unresolved; "queue again" retries it.
 
 ### D5. Save on every edit
-There is no Save button: each add, remove or move writes the file at once, like the console saves a learned password at once. The view shows the list as the store reports it after the save, so a line someone added to the file by hand appears, and a failed save shows the error with the list unchanged.
+There is no Save button: each add, remove or move writes the file at once, like the console saves a learned password at once. The view shows the list as the store reports it after the save, so a line someone added to the file by hand appears, and a failed save shows the error with the list unchanged: the editor takes back its own edit and does not reload the book from the file, because a reload would also drop a password the engine learned and could not save yet, which must stay in memory for the rest of the run.
 
 ## Risks / Trade-offs
 

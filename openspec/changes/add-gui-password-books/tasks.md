@@ -7,7 +7,7 @@
 - [x] 1.1 Folder view model: path, passwords as text, current numbers continuing after the global count, a password in both books not listed twice, count of global passwords.
 - [x] 1.2 A root that is the program folder shows the "this is the global book" state instead of an editor.
 - [x] 1.3 Folder edits: add (creates the file), remove, move to global; each writes at once; the view model then equals the store's list, including a line added to the file by hand.
-- [x] 1.4 A failed save shows the error and the list equals the file on disk.
+- [x] 1.4 A failed save shows the error and the edit is taken back: the list is as it was before the edit.
 - [x] 1.5 Global view model and edits: add appends, remove asks for confirmation and keeps comments and order.
 - [x] 1.6 The controller edits the same store the worker passes to the engine (one object per file).
 - [x] 1.7 End to end with the fake engine: a password added during a run retries a deferred set before its dialog; one added while the dialog is open and then skipped gives one more attempt; an archive already unresolved stays unresolved and extracts on "queue again".

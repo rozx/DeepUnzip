@@ -362,11 +362,11 @@ def test_the_page_is_added_to_the_rail_at_the_place_of_settings(window):
     settings = SettingsController(env={})
 
     page = add_settings_page(opened, settings, recorder.services())
+    # Added after Settings, and still before it in the rail.
     opened.add_page("Rules", QLabel("rules"), rail_module.ORDER_RULES)
-    opened.add_page("Passwords", QLabel("p"), rail_module.ORDER_PASSWORDS)
 
     titles = [button.text() for button in opened.rail.page_buttons()]
-    assert titles == ["Tasks", "Passwords", "Rules", "Settings"]
+    assert titles == ["Tasks", "Global passwords", "Rules", "Settings"]
     assert opened.pages.currentWidget() is opened.tasks
 
     _click(opened.rail.page_buttons()[-1])
@@ -510,7 +510,8 @@ def test_the_environment_variable_beats_the_saved_language_of_the_program(tmp_pa
 
     lines = _start_program(tmp_path, language="en")
 
-    assert _first_and_last(lines[0]) == ("Tasks", "Settings")
+    # The program as it starts has all four pages, in this order.
+    assert lines[0] == "Tasks|Global passwords|Rename rules|Settings"
     assert lines[1:] == ["ko", "False", "True"]
 
 

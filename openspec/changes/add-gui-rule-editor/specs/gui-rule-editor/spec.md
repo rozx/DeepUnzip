@@ -15,7 +15,7 @@ The window SHALL have a page that lists the active uncloaking rules in the order
 - **AND** saving the list SHALL remove that note
 
 ### Requirement: Edit, create and delete rules
-The user SHALL be able to change a rule's name, priority, matching type, archive type, file name pattern, extension pattern and enabled state, to create a rule, and to delete one. Edits SHALL change a working copy and SHALL NOT affect extraction until saved. Fields the editor does not know SHALL be kept unchanged. The editor SHALL say, for the selected matching type, what each pattern is matched against, and SHALL NOT offer a pattern field the matching type does not use. For an enabled rule whose patterns name no archive type, it SHALL show a hint that the rule also renames files inside archives and that those renames are not undone.
+The user SHALL be able to change a rule's name, priority, matching type, archive type, file name pattern, extension pattern and enabled state, to create a rule, and to delete one. Edits SHALL change a working copy and SHALL NOT affect extraction until saved. Fields the editor does not know SHALL be kept unchanged. The editor SHALL say, for the selected matching type, what each pattern is matched against, and SHALL NOT offer a pattern field the matching type does not use, except while that field holds a pattern with a problem: validation checks both patterns whatever the matching type, so the field SHALL stay editable until the problem is fixed. For an enabled rule whose patterns name no archive type, it SHALL show a hint that the rule also renames files inside archives and that those renames are not undone.
 
 #### Scenario: Disable a rule
 - **WHEN** the user switches a rule off and saves
@@ -29,6 +29,11 @@ The user SHALL be able to change a rule's name, priority, matching type, archive
 #### Scenario: Leave with unsaved edits
 - **WHEN** the user leaves the page with unsaved edits
 - **THEN** the window SHALL ask whether to save or discard them
+
+#### Scenario: Close the window with unsaved edits
+- **WHEN** the user closes the window while the page shows unsaved edits
+- **THEN** the window SHALL ask whether to save or discard them before it closes
+- **AND** it SHALL stay open when the user chooses to keep editing
 
 ### Requirement: Validate before saving
 The page SHALL check the working copy with the rule store's validation after every edit, SHALL show each problem at the rule and field it belongs to, and SHALL NOT allow saving while any rule is invalid. A save that the store refuses or cannot write SHALL show the store's error and keep the working copy.
