@@ -634,6 +634,35 @@ def test_a_refused_entry_keeps_its_input_protected(tmp_path):
     }
 
 
+def test_a_default_output_inside_another_entrys_input_is_refused(tmp_path):
+    """With no folder chosen, `p/archive.zip` writes to `p/unzipped`, which
+    is the input of the entry queued for that existing folder."""
+    parent = tmp_path / "p"
+    unzipped = _folder(parent, "unzipped", files=("old.7z",))
+    (parent / "archive.zip").write_bytes(b"data")
+    queue = QueueModel()
+    queue.add([str(parent / "archive.zip"), str(unzipped)])
+    file_entry, folder_entry = queue.entries
+    assert (file_entry.root, folder_entry.root) == (str(parent), str(unzipped))
+    assert file_entry.given_output is None and folder_entry.given_output is None
+
+    refused = refused_outputs(queue.entries)
+
+    assert {entry_id: r.code for entry_id, r in refused.items()} == {
+        file_entry.id: output_location.IN_OTHER_ROOT,
+    }
+
+
+def test_a_file_and_a_sibling_folder_keep_their_default_outputs(tmp_path):
+    parent = tmp_path / "p"
+    sub = _folder(parent, "sub")
+    (parent / "x.7z").write_bytes(b"data")
+    queue = QueueModel()
+    queue.add([str(parent / "x.7z"), str(sub)])
+
+    assert refused_outputs(queue.entries) == {}
+
+
 @pytest.mark.skipif(not hasattr(os, "symlink"), reason="needs symbolic links")
 def test_a_queued_folder_replaced_by_a_link_is_not_what_was_added(tmp_path):
     """A link to another folder passes `isdir`; it is still not the folder

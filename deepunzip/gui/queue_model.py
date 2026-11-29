@@ -18,6 +18,7 @@ from typing import Optional, Sequence
 
 from deepunzip.gui.view_model import AddResult, EntryState, QueueEntry
 from deepunzip.modules import output_location, work_pool
+from deepunzip.modules.const import OUTPUT_FOLDER
 
 
 def _key(path: str) -> str:
@@ -193,7 +194,7 @@ def refused_outputs(
         }
         try:
             output_location.resolve_output_dirs(roots, chosen)
-            return refused
+            return _refuse_defaults_in_inputs(remaining, refused)
         except output_location.OutputRefused as refusal:
             culprit = next(
                 (e for e in remaining if _key(e.root) == _key(refusal.root)),
@@ -205,6 +206,36 @@ def refused_outputs(
                 # Its own `<root>/unzipped` is refused: nothing to leave out.
                 dropped.add(culprit.id)
             refused.setdefault(culprit.id, refusal)
+
+
+def _refuse_defaults_in_inputs(
+    entries: Sequence[QueueEntry],
+    refused: dict[int, output_location.OutputRefused],
+) -> dict[int, output_location.OutputRefused]:
+    """Refuse an entry whose own `<root>/unzipped` is, or holds, another
+    entry's input path. The validator above checks chosen folders only: a
+    default is left to the engine, which sees one root at a time."""
+    for entry in entries:
+        if entry.given_output is not None or entry.id in refused:
+            continue
+        default = os.path.join(entry.root, OUTPUT_FOLDER)
+        for other in entries:
+            if other is entry:
+                continue
+            for path in other.paths:
+                if _within(default, path):
+                    code = output_location.IN_OTHER_ROOT
+                elif _within(path, default):
+                    code = output_location.CONTAINS_INPUT
+                else:
+                    continue
+                refused[entry.id] = output_location.OutputRefused(
+                    code, default, root=entry.root, other=path
+                )
+                break
+            if entry.id in refused:
+                break
+    return refused
 
 
 def default_output_name(root: str) -> str:
