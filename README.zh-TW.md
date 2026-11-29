@@ -74,11 +74,11 @@
 3. macOS / Linux：解開 `.tar.gz`，在終端機執行：
 
    ```bash
-   tar -xzf deepunzip-v2.1.0-macos-arm64.tar.gz
+   tar -xzf deepunzip-v3.0.0-macos-arm64.tar.gz
    ./deepunzip ~/Downloads/archives
    ```
 
-不論用哪個程式，解出的檔案都在輸入資料夾裡的 `unzipped/` 下。
+不論用哪個程式，解出的檔案預設都在輸入資料夾裡的 `unzipped/` 下。
 
 ## 用法
 
@@ -118,7 +118,7 @@ deepunzip [選項] <檔案或資料夾>...
 
 所有密碼都不對時，程式會詢問：輸入密碼、略過這個壓縮檔，或略過之後所有的密碼詢問。輸入的密碼如果解開了檔案，會加到全域密碼本。輸出不會出現密碼本身，只會寫「密碼 #2」這樣的序號。
 
-在圖形介面（`deepunzip-gui`）裡，兩種密碼本都可以直接編輯。在「任務」頁面選取一個資料夾，它的「資料夾密碼」分頁顯示這個資料夾的密碼本，可以新增密碼、移除密碼，或把密碼移到全域密碼本；「全域密碼」頁面顯示全域密碼本，可以新增和移除密碼，移除前會先確認。密碼以明文顯示，每次修改都會立即儲存。解壓縮過程中新增的密碼，會用在這之後開啟或重試的壓縮檔上。每個密碼前面的序號是它目前的位置；密碼清單變動之後，已完成的資料夾的結果裡的序號可能與它對不上。
+在圖形介面（`deepunzip-gui`）裡，兩種密碼本都可以直接編輯。在「任務」頁面選取一個資料夾，它的「資料夾密碼」分頁顯示這個資料夾的密碼本，可以新增密碼、移除密碼，或把密碼移到全域密碼本；「全域密碼」頁面顯示全域密碼本，可以新增和移除密碼，移除前會先確認。密碼以明文顯示，每次修改都會立即儲存。解壓縮過程中新增的密碼，會用在這之後開啟或重試的壓縮檔上。解壓縮中需要輸入密碼時，視窗會跳出對話框，可以選擇「儲存到全域密碼本」或「儲存到此資料夾的密碼本」。每個密碼前面的序號是它目前的位置；密碼清單變動之後，已完成的資料夾的結果裡的序號可能與它對不上。
 
 ### 語言
 
@@ -159,15 +159,15 @@ deepunzip [選項] <檔案或資料夾>...
 
 | 平台 | 命令列程式 | 圖形介面程式 |
 | --- | --- | --- |
-| Windows x64 | `deepunzip-v2.1.0-windows-x64.zip` | `deepunzip-gui-v2.1.0-windows-x64.zip` |
-| macOS Intel | `deepunzip-v2.1.0-macos-x64.tar.gz` | `deepunzip-gui-v2.1.0-macos-x64.tar.gz` |
-| macOS Apple Silicon | `deepunzip-v2.1.0-macos-arm64.tar.gz` | `deepunzip-gui-v2.1.0-macos-arm64.tar.gz` |
-| Linux x64 | `deepunzip-v2.1.0-linux-x64.tar.gz` | `deepunzip-gui-v2.1.0-linux-x64.tar.gz` |
-| Linux ARM64 | `deepunzip-v2.1.0-linux-arm64.tar.gz` | `deepunzip-gui-v2.1.0-linux-arm64.tar.gz` |
+| Windows x64 | `deepunzip-v3.0.0-windows-x64.zip` | `deepunzip-gui-v3.0.0-windows-x64.zip` |
+| macOS Intel | `deepunzip-v3.0.0-macos-x64.tar.gz` | `deepunzip-gui-v3.0.0-macos-x64.tar.gz` |
+| macOS Apple Silicon | `deepunzip-v3.0.0-macos-arm64.tar.gz` | `deepunzip-gui-v3.0.0-macos-arm64.tar.gz` |
+| Linux x64 | `deepunzip-v3.0.0-linux-x64.tar.gz` | `deepunzip-gui-v3.0.0-linux-x64.tar.gz` |
+| Linux ARM64 | `deepunzip-v3.0.0-linux-arm64.tar.gz` | `deepunzip-gui-v3.0.0-linux-arm64.tar.gz` |
 
 每個套件包含程式、內附的 7-Zip 和授權檔案，Release 頁面另有 `SHA256SUMS`，列出全部十個套件的校驗值。圖形介面套件解開後是一個 `deepunzip-gui` 資料夾（macOS 上是 `DeepUnzip.app`），另外附有圖形介面函式庫 Qt for Python 的授權條款全文，放在 `licenses/pyside6/` 裡。Linux 版在 Ubuntu 24.04 上建置。程式沒有程式碼簽章，macOS 版也沒有經過公證。7-Zip 的來源和校驗值見 [7z/README.md](7z/README.md)。
 
-這一版的變更見[發布說明](docs/releaseNotes/v2.1.0.md)。
+這一版的變更見[發布說明](docs/releaseNotes/v3.0.0.md)。
 
 ## 常見問題
 

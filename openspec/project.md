@@ -336,7 +336,7 @@ One view per input root (`PasswordBooks.for_root`); another root's folder book i
 - **Graphical program**: the controller layer is tested without a toolkit (`tests/test_gui_*.py` on `InlineThreads`); the bridge and the window are tested on Qt's offscreen platform (`tests/test_gui_bridge.py`, `tests/test_gui_window.py`, `tests/qt_support.py`) and are skipped when PySide6 is not installed. CI installs the `gui` group on the Ubuntu runner only
 
 ### Documentation
-- **README.md**: User-facing documentation (bilingual: English/Chinese)
+- **README.md**: User-facing documentation in Simplified Chinese, with translations `README.en.md`, `README.zh-TW.md`, `README.ja.md` and `README.ko.md` in the same structure; their screenshots (`docs/images/`) come from `scripts/generate_screenshots.py`
 - **AGENTS.md**: AI agent guidelines and project conventions
 - **Release Notes**: `docs/releaseNotes/vX.Y.Z.md`, bilingual, written by the `release-ready` skill (`.claude/skills/release-ready/`) on the `release/vX.Y.Z` branch
 - **OpenSpec**: `openspec/` directory for spec-driven development

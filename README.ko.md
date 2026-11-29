@@ -74,11 +74,11 @@ DeepUnzip은 중첩되고, 암호가 걸리고, 분할되고, 이름이 위장�
 3. macOS / Linux: `.tar.gz`를 풀고 터미널에서 실행합니다.
 
    ```bash
-   tar -xzf deepunzip-v2.1.0-macos-arm64.tar.gz
+   tar -xzf deepunzip-v3.0.0-macos-arm64.tar.gz
    ./deepunzip ~/Downloads/archives
    ```
 
-어느 프로그램을 쓰든 풀린 파일은 입력한 폴더 안의 `unzipped/`에 들어갑니다.
+어느 프로그램을 쓰든 풀린 파일은 기본적으로 입력한 폴더 안의 `unzipped/`에 들어갑니다.
 
 ## 사용법
 
@@ -118,7 +118,7 @@ deepunzip [옵션] <파일 또는 폴더>...
 
 맞는 비밀번호가 없으면 비밀번호를 입력할지, 이 압축 파일을 건너뛸지, 이후의 비밀번호 질문을 모두 건너뛸지 묻습니다. 입력한 비밀번호로 파일을 열었다면 전역 목록에 추가합니다. 출력에는 비밀번호 자체가 나오지 않고 "비밀번호 #2" 같은 번호만 표시합니다.
 
-그래픽 프로그램(`deepunzip-gui`)에서는 두 목록을 모두 바로 편집할 수 있습니다. '작업' 페이지에서 폴더를 선택하면 '폴더 비밀번호' 탭에 그 폴더의 목록이 표시되며, 비밀번호를 추가하거나 삭제하거나 전역 목록으로 옮길 수 있습니다. '전역 비밀번호' 페이지에는 전역 목록이 표시되며, 비밀번호를 추가하고 삭제할 수 있습니다(삭제 전에 확인합니다). 비밀번호는 그대로 표시되고, 변경할 때마다 바로 저장합니다. 압축을 푸는 동안 추가한 비밀번호는 그 뒤에 열거나 다시 시도하는 압축 파일에 사용합니다. 비밀번호 앞의 번호는 현재 위치입니다. 목록이 바뀐 뒤에는 이미 끝난 폴더의 결과에 표시된 번호와 맞지 않을 수 있습니다.
+그래픽 프로그램(`deepunzip-gui`)에서는 두 목록을 모두 바로 편집할 수 있습니다. '작업' 페이지에서 폴더를 선택하면 '폴더 비밀번호' 탭에 그 폴더의 목록이 표시되며, 비밀번호를 추가하거나 삭제하거나 전역 목록으로 옮길 수 있습니다. '전역 비밀번호' 페이지에는 전역 목록이 표시되며, 비밀번호를 추가하고 삭제할 수 있습니다(삭제 전에 확인합니다). 비밀번호는 그대로 표시되고, 변경할 때마다 바로 저장합니다. 압축을 푸는 동안 추가한 비밀번호는 그 뒤에 열거나 다시 시도하는 압축 파일에 사용합니다. 압축을 푸는 중에 비밀번호를 입력해야 하면 창에 대화 상자가 열리고, '전역 비밀번호 목록에 저장'과 '이 폴더의 비밀번호 목록에 저장' 중에서 고를 수 있습니다. 비밀번호 앞의 번호는 현재 위치입니다. 목록이 바뀐 뒤에는 이미 끝난 폴더의 결과에 표시된 번호와 맞지 않을 수 있습니다.
 
 ### 언어
 
@@ -159,15 +159,15 @@ deepunzip [옵션] <파일 또는 폴더>...
 
 | 플랫폼 | 명령줄 프로그램 | 그래픽 프로그램 |
 | --- | --- | --- |
-| Windows x64 | `deepunzip-v2.1.0-windows-x64.zip` | `deepunzip-gui-v2.1.0-windows-x64.zip` |
-| macOS Intel | `deepunzip-v2.1.0-macos-x64.tar.gz` | `deepunzip-gui-v2.1.0-macos-x64.tar.gz` |
-| macOS Apple Silicon | `deepunzip-v2.1.0-macos-arm64.tar.gz` | `deepunzip-gui-v2.1.0-macos-arm64.tar.gz` |
-| Linux x64 | `deepunzip-v2.1.0-linux-x64.tar.gz` | `deepunzip-gui-v2.1.0-linux-x64.tar.gz` |
-| Linux ARM64 | `deepunzip-v2.1.0-linux-arm64.tar.gz` | `deepunzip-gui-v2.1.0-linux-arm64.tar.gz` |
+| Windows x64 | `deepunzip-v3.0.0-windows-x64.zip` | `deepunzip-gui-v3.0.0-windows-x64.zip` |
+| macOS Intel | `deepunzip-v3.0.0-macos-x64.tar.gz` | `deepunzip-gui-v3.0.0-macos-x64.tar.gz` |
+| macOS Apple Silicon | `deepunzip-v3.0.0-macos-arm64.tar.gz` | `deepunzip-gui-v3.0.0-macos-arm64.tar.gz` |
+| Linux x64 | `deepunzip-v3.0.0-linux-x64.tar.gz` | `deepunzip-gui-v3.0.0-linux-x64.tar.gz` |
+| Linux ARM64 | `deepunzip-v3.0.0-linux-arm64.tar.gz` | `deepunzip-gui-v3.0.0-linux-arm64.tar.gz` |
 
 각 패키지에는 프로그램, 함께 들어 있는 7-Zip, 라이선스 파일이 있으며, 릴리스 페이지에는 압축 파일 열 개를 모두 적은 `SHA256SUMS`도 있습니다. 그래픽 프로그램 패키지는 풀면 `deepunzip-gui` 폴더(macOS에서는 `DeepUnzip.app`)가 되며, 사용한 GUI 툴킷인 Qt for Python의 라이선스 전문도 `licenses/pyside6/`에 들어 있습니다. Linux 버전은 Ubuntu 24.04에서 빌드합니다. 프로그램에는 코드 서명이 없고, macOS 버전은 공증도 받지 않았습니다. 7-Zip의 출처와 체크섬은 [7z/README.md](7z/README.md)를 참고하세요.
 
-이번 버전의 변경 사항은 [릴리스 노트](docs/releaseNotes/v2.1.0.md)를 참고하세요.
+이번 버전의 변경 사항은 [릴리스 노트](docs/releaseNotes/v3.0.0.md)를 참고하세요.
 
 ## 자주 묻는 질문
 

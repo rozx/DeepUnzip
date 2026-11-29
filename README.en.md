@@ -74,11 +74,11 @@ Extracted files go into an `unzipped` folder inside each input folder. To put th
 3. macOS / Linux: unpack the `.tar.gz` and run it in a terminal:
 
    ```bash
-   tar -xzf deepunzip-v2.1.0-macos-arm64.tar.gz
+   tar -xzf deepunzip-v3.0.0-macos-arm64.tar.gz
    ./deepunzip ~/Downloads/archives
    ```
 
-With either program, extracted files end up in `unzipped/` inside the folder you gave it.
+With either program, extracted files go by default to `unzipped/` inside the folder you gave it.
 
 ## Usage
 
@@ -118,7 +118,7 @@ The empty password is always tried first. Lines starting with `#` are comments; 
 
 When no password works, DeepUnzip asks whether to enter a password, skip this archive, or skip all further password questions. A password you enter that opens a file is appended to the global book. The output never shows a password, only its position, such as "password #2".
 
-In the graphical program (`deepunzip-gui`) both books can be edited in place. Select a folder on the Tasks page: its Folder passwords tab shows that folder's book, where you can add a password, remove one, or move one to the global book. The Global passwords page shows the global book, where you can add and remove passwords; removing asks first. Passwords are shown as plain text, and every change is saved at once. A password added while a folder is being extracted is tried on the archives that are opened or retried after that. The number in front of a password is its current position; after the list has changed, the numbers in the result of a finished folder may no longer match it.
+In the graphical program (`deepunzip-gui`) both books can be edited in place. Select a folder on the Tasks page: its Folder passwords tab shows that folder's book, where you can add a password, remove one, or move one to the global book. The Global passwords page shows the global book, where you can add and remove passwords; removing asks first. Passwords are shown as plain text, and every change is saved at once. A password added while a folder is being extracted is tried on the archives that are opened or retried after that. When a password has to be typed during a run, the window asks in a dialog, where you choose "Save to the global password book" or "Save to this folder's password book". The number in front of a password is its current position; after the list has changed, the numbers in the result of a finished folder may no longer match it.
 
 ### Language
 
@@ -159,15 +159,15 @@ If a run is interrupted, the next run puts moved volumes back where they were, a
 
 | Platform | Command-line program | Graphical program |
 | --- | --- | --- |
-| Windows x64 | `deepunzip-v2.1.0-windows-x64.zip` | `deepunzip-gui-v2.1.0-windows-x64.zip` |
-| macOS Intel | `deepunzip-v2.1.0-macos-x64.tar.gz` | `deepunzip-gui-v2.1.0-macos-x64.tar.gz` |
-| macOS Apple Silicon | `deepunzip-v2.1.0-macos-arm64.tar.gz` | `deepunzip-gui-v2.1.0-macos-arm64.tar.gz` |
-| Linux x64 | `deepunzip-v2.1.0-linux-x64.tar.gz` | `deepunzip-gui-v2.1.0-linux-x64.tar.gz` |
-| Linux ARM64 | `deepunzip-v2.1.0-linux-arm64.tar.gz` | `deepunzip-gui-v2.1.0-linux-arm64.tar.gz` |
+| Windows x64 | `deepunzip-v3.0.0-windows-x64.zip` | `deepunzip-gui-v3.0.0-windows-x64.zip` |
+| macOS Intel | `deepunzip-v3.0.0-macos-x64.tar.gz` | `deepunzip-gui-v3.0.0-macos-x64.tar.gz` |
+| macOS Apple Silicon | `deepunzip-v3.0.0-macos-arm64.tar.gz` | `deepunzip-gui-v3.0.0-macos-arm64.tar.gz` |
+| Linux x64 | `deepunzip-v3.0.0-linux-x64.tar.gz` | `deepunzip-gui-v3.0.0-linux-x64.tar.gz` |
+| Linux ARM64 | `deepunzip-v3.0.0-linux-arm64.tar.gz` | `deepunzip-gui-v3.0.0-linux-arm64.tar.gz` |
 
 Each package contains the program, the bundled 7-Zip and the license files; the release page also has `SHA256SUMS`, which lists all ten archives. A graphical package unpacks to a `deepunzip-gui` folder (to `DeepUnzip.app` on macOS) and also carries the license texts of its graphical toolkit, Qt for Python, in `licenses/pyside6/`. The Linux builds are made on Ubuntu 24.04. The programs are not code-signed, and the macOS builds are not notarized. See [7z/README.md](7z/README.md) for where 7-Zip comes from and its checksums.
 
-See the [release notes](docs/releaseNotes/v2.1.0.md) for what changed in this version.
+See the [release notes](docs/releaseNotes/v3.0.0.md) for what changed in this version.
 
 ## FAQ
 

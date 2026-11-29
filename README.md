@@ -75,11 +75,11 @@
 3. macOS / Linux：解开 `.tar.gz`，在终端运行：
 
    ```bash
-   tar -xzf deepunzip-v2.1.0-macos-arm64.tar.gz
+   tar -xzf deepunzip-v3.0.0-macos-arm64.tar.gz
    ./deepunzip ~/Downloads/资源
    ```
 
-不论用哪个程序，解出的文件都在输入文件夹里的 `unzipped/` 下。
+不论用哪个程序，解出的文件默认都在输入文件夹里的 `unzipped/` 下。
 
 ## 用法
 
@@ -119,7 +119,7 @@ deepunzip [选项] <文件或文件夹>...
 
 所有密码都不对时，程序会询问：输入密码、跳过这个压缩包，或者跳过之后所有的密码询问。输入的密码如果解开了文件，会追加到全局密码本。输出里不会出现密码本身，只会写「密码 #2」这样的序号。
 
-在图形界面（`deepunzip-gui`）里，两种密码本都可以直接编辑。在「任务」页面选中一个文件夹，它的「文件夹密码」标签页显示这个文件夹的密码本，可以添加密码、移除密码，或者把密码移到全局密码本；「全局密码」页面显示全局密码本，可以添加和移除密码，移除前会先确认。密码以明文显示，每次修改都会立即保存。解压过程中添加的密码，会用在这之后打开或重试的压缩包上。每个密码前面的序号是它现在的位置；密码列表改动之后，已完成的文件夹的结果里的序号可能与它对不上。
+在图形界面（`deepunzip-gui`）里，两种密码本都可以直接编辑。在「任务」页面选中一个文件夹，它的「文件夹密码」标签页显示这个文件夹的密码本，可以添加密码、移除密码，或者把密码移到全局密码本；「全局密码」页面显示全局密码本，可以添加和移除密码，移除前会先确认。密码以明文显示，每次修改都会立即保存。解压过程中添加的密码，会用在这之后打开或重试的压缩包上。解压中需要输入密码时，窗口会弹出对话框，可以选择「保存到全局密码本」或「保存到此文件夹的密码本」。每个密码前面的序号是它现在的位置；密码列表改动之后，已完成的文件夹的结果里的序号可能与它对不上。
 
 ### 语言
 
@@ -160,15 +160,15 @@ deepunzip [选项] <文件或文件夹>...
 
 | 平台 | 命令行程序 | 图形界面程序 |
 | --- | --- | --- |
-| Windows x64 | `deepunzip-v2.1.0-windows-x64.zip` | `deepunzip-gui-v2.1.0-windows-x64.zip` |
-| macOS Intel | `deepunzip-v2.1.0-macos-x64.tar.gz` | `deepunzip-gui-v2.1.0-macos-x64.tar.gz` |
-| macOS Apple Silicon | `deepunzip-v2.1.0-macos-arm64.tar.gz` | `deepunzip-gui-v2.1.0-macos-arm64.tar.gz` |
-| Linux x64 | `deepunzip-v2.1.0-linux-x64.tar.gz` | `deepunzip-gui-v2.1.0-linux-x64.tar.gz` |
-| Linux ARM64 | `deepunzip-v2.1.0-linux-arm64.tar.gz` | `deepunzip-gui-v2.1.0-linux-arm64.tar.gz` |
+| Windows x64 | `deepunzip-v3.0.0-windows-x64.zip` | `deepunzip-gui-v3.0.0-windows-x64.zip` |
+| macOS Intel | `deepunzip-v3.0.0-macos-x64.tar.gz` | `deepunzip-gui-v3.0.0-macos-x64.tar.gz` |
+| macOS Apple Silicon | `deepunzip-v3.0.0-macos-arm64.tar.gz` | `deepunzip-gui-v3.0.0-macos-arm64.tar.gz` |
+| Linux x64 | `deepunzip-v3.0.0-linux-x64.tar.gz` | `deepunzip-gui-v3.0.0-linux-x64.tar.gz` |
+| Linux ARM64 | `deepunzip-v3.0.0-linux-arm64.tar.gz` | `deepunzip-gui-v3.0.0-linux-arm64.tar.gz` |
 
 每个包含有程序、自带的 7-Zip 和许可证文件，Release 页面另有 `SHA256SUMS`，列出全部十个包的校验值。图形界面包解开后是一个 `deepunzip-gui` 文件夹（macOS 上是 `DeepUnzip.app`），另外带有图形界面库 Qt for Python 的许可证文本，放在 `licenses/pyside6/` 里。Linux 版在 Ubuntu 24.04 上构建。程序没有做代码签名，macOS 版也没有公证。7-Zip 的来源和校验值见 [7z/README.md](7z/README.md)。
 
-这一版的变化见[发布说明](docs/releaseNotes/v2.1.0.md)。
+这一版的变化见[发布说明](docs/releaseNotes/v3.0.0.md)。
 
 ## 常见问题
 
