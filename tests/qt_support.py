@@ -11,6 +11,13 @@ import time
 
 # Before the first application object, whatever the environment says.
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
+# On Windows the offscreen platform reads fonts only from QT_QPA_FONTDIR (by
+# default a folder the toolkit does not ship), finds none, and measures text
+# with a fallback almost twice as wide as a real font: give it the system's.
+if os.name == "nt" and "QT_QPA_FONTDIR" not in os.environ:
+    _fonts = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
+    if os.path.isdir(_fonts):
+        os.environ["QT_QPA_FONTDIR"] = _fonts
 
 from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
