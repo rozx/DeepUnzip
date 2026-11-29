@@ -526,3 +526,17 @@ def test_start_uses_the_default_folder_of_the_settings(fake_7z, monkeypatch, tmp
     ((paths, kwargs),) = calls
     assert kwargs["output_dirs"] == {str(a): str(out / "a")}
     assert os.listdir(out / "a") == ["a.txt"]
+
+
+def test_a_path_inside_a_queued_folder_is_reported_not_listed(fake_7z, tmp_path):
+    a = make_root(fake_7z, tmp_path, "a")
+    controller = Controller()
+    controller.add_paths([str(a)])
+
+    added = controller.add_paths([str(a / "a.7z")])
+
+    assert [entry.paths for entry in controller.entries] == [[str(a)]]
+    assert added.problems == (
+        f"{a / 'a.7z'} is inside {a}, which is already queued: it is extracted "
+        "with it.",
+    )

@@ -29,6 +29,86 @@ def _within(path: str, folder: str) -> bool:
     return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
 
 
+def group_overlapping(
+    paths: Sequence[str],
+) -> list[tuple[str, list[str], list[str]]]:
+    """Group paths into the queue's entries: `(root, listed, covered)`.
+
+    Paths share an entry only when their contents overlap (a file or folder
+    inside a queued folder: it would be extracted twice) or when they are
+    files of one folder. A file next to a queued folder, or in its parent
+    folder, gets an entry of its own: nothing of it is in the folder. The
+    root is the outermost folder of the group, or the folder of its files.
+    `covered` are the paths another path of the group holds; they are not
+    listed. Groups keep the order in which they first appear.
+    """
+    items = []
+    for path in paths:
+        absolute = os.path.abspath(path)
+        is_folder = os.path.isdir(absolute)
+        items.append(
+            (path, is_folder, absolute if is_folder else os.path.dirname(absolute))
+        )
+    leader = list(range(len(items)))
+
+    def find(index: int) -> int:
+        while leader[index] != index:
+            leader[index] = leader[leader[index]]
+            index = leader[index]
+        return index
+
+    for i, (first, first_folder, first_root) in enumerate(items):
+        for j in range(i + 1, len(items)):
+            second, second_folder, second_root = items[j]
+            files_of_one_folder = (
+                not first_folder
+                and not second_folder
+                and _key(first_root) == _key(second_root)
+            )
+            overlap = (first_folder and _within(second, first)) or (
+                second_folder and _within(first, second)
+            )
+            if files_of_one_folder or overlap:
+                leader[find(j)] = find(i)
+
+    groups: dict[int, list[int]] = {}
+    for index in range(len(items)):
+        groups.setdefault(find(index), []).append(index)
+    result = []
+    for members in groups.values():
+        folders = [items[index][0] for index in members if items[index][1]]
+        listed: list[str] = []
+        covered: list[str] = []
+        for index in members:
+            path = items[index][0]
+            holder = next(
+                (
+                    folder
+                    for folder in folders
+                    if _key(folder) != _key(path) and _within(path, folder)
+                ),
+                None,
+            )
+            if holder is not None:
+                covered.append(path)
+            elif all(_key(path) != _key(other) for other in listed):
+                listed.append(path)
+        outer = next(
+            (
+                folder
+                for folder in folders
+                if not any(
+                    _key(other) != _key(folder) and _within(folder, other)
+                    for other in folders
+                )
+            ),
+            None,
+        )
+        root = os.path.abspath(outer) if outer is not None else items[members[0]][2]
+        result.append((root, listed, covered))
+    return result
+
+
 def missing_path(entry: QueueEntry) -> Optional[str]:
     """The first path of `entry` that is no longer what was added, or None.
 
@@ -166,14 +246,16 @@ class QueueModel:
                 existing.append(absolute)
             else:
                 missing.append(path)
-        self._regroup(existing)
-        wanted = {_key(path) for path in existing}
+        merged = self._regroup(existing)
+        # The entries that hold the paths now, also by a folder around them.
         holders = tuple(
             entry.id
             for entry in self._groupable()
-            if any(_key(path) in wanted for path in entry.paths)
+            if any(_within(path, held) for path in existing for held in entry.paths)
         )
-        return AddResult(holders, tuple(missing))
+        # Only what changed here can be newly held by a folder around it.
+        notes = tuple(merged)
+        return AddResult(holders, tuple(missing), merged=notes)
 
     def wait_again(self, entry_id: int) -> None:
         """Put an entry that was taken for a run, but not started, back.
@@ -195,7 +277,7 @@ class QueueModel:
         """The waiting entries whose paths are still what was added."""
         return [entry for entry in self.waiting() if missing_path(entry) is None]
 
-    def _regroup(self, new_paths: Sequence[str]) -> None:
+    def _regroup(self, new_paths: Sequence[str]) -> list[tuple[str, str]]:
         """Group the paths of the waiting entries, plus `new_paths`, by root.
 
         Grouping looks at the disk as it is now, and a path that is gone
@@ -203,7 +285,11 @@ class QueueModel:
         that vanished, or changed its kind, is left out and keeps its root:
         it must not turn into an entry for the parent folder, nor pull other
         entries in. It fails at Start with its own reason.
+
+        Returns `(path, root)` for each path that is now held by the queued
+        folder `root` around it instead of being listed on its own.
         """
+        merged: list[tuple[str, str]] = []
         owners: dict[str, list[QueueEntry]] = {}
         ordered: list[str] = []
         for entry in self._groupable():
@@ -219,9 +305,10 @@ class QueueModel:
                 known.add(_key(path))
                 ordered.append(path)
 
-        for root, group in work_pool.group_input_roots(ordered):
+        for root, group, covered in group_overlapping(ordered):
+            merged.extend((path, root) for path in covered)
             members: list[QueueEntry] = []
-            for path in group:
+            for path in [*group, *covered]:
                 for holder in owners.get(_key(path), []):
                     if holder not in members:
                         members.append(holder)
@@ -237,6 +324,7 @@ class QueueModel:
             keeper.root = root
             keeper.paths = list(group)
         self._assign_defaults()
+        return merged
 
     def _insert(self, entry: QueueEntry) -> None:
         """Place a new entry after the last entry of its root, else last."""

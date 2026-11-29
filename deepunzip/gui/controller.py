@@ -178,8 +178,12 @@ class Controller:
         """Queue folders and files. Nothing is scanned, renamed or started."""
         added = self._queue.add(paths)
         problems = tuple(t("gui.add.missing", path=path) for path in added.missing)
+        # Said, so that a path that is not listed on its own is no surprise.
+        problems += tuple(
+            t("gui.add.merged", path=path, root=root) for path, root in added.merged
+        )
         self._changed("queue")
-        return vm.AddResult(added.entry_ids, added.missing, problems)
+        return vm.AddResult(added.entry_ids, added.missing, problems, added.merged)
 
     def remove(self, entry_id: int) -> bool:
         """Remove an entry that is not running from the queue; no file is

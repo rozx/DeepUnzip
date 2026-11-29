@@ -78,8 +78,10 @@ def test_nested_folder_merges_into_the_waiting_entry_of_the_outer_root(tmp_path)
 
     added = queue.add([str(sub)])
 
-    assert _shape(queue) == [(str(a), [str(a), str(sub)], EntryState.WAITING)]
+    # `sub` is extracted with `a`: it is not listed twice, and the user is told.
+    assert _shape(queue) == [(str(a), [str(a)], EntryState.WAITING)]
     assert added.entry_ids == (first,)
+    assert added.merged == ((str(sub), str(a)),)
 
 
 def test_outer_folder_added_later_takes_over_the_entries_inside_it(tmp_path):
@@ -90,13 +92,63 @@ def test_outer_folder_added_later_takes_over_the_entries_inside_it(tmp_path):
     (first,) = queue.add([str(x)]).entry_ids
     queue.add([str(other), str(y)])
 
-    queue.add([str(a)])
+    added = queue.add([str(a)])
 
     assert _shape(queue) == [
-        (str(a), [str(x), str(y), str(a)], EntryState.WAITING),
+        (str(a), [str(a)], EntryState.WAITING),
         (str(other), [str(other)], EntryState.WAITING),
     ]
     assert queue.entries[0].id == first
+    assert added.merged == ((str(x), str(a)), (str(y), str(a)))
+
+
+def test_a_file_next_to_a_queued_folder_gets_an_entry_of_its_own(tmp_path):
+    """The file's folder holds the queued folder, but nothing overlaps: the
+    folder's entry stays as it is (it used to turn into its parent)."""
+    downloads = _folder(tmp_path, "Downloads", files=("x.zip",))
+    inner = _folder(downloads, "BDNetdown")
+    queue = QueueModel()
+    queue.add([str(inner)])
+
+    added = queue.add([str(downloads / "x.zip")])
+
+    assert _shape(queue) == [
+        (str(inner), [str(inner)], EntryState.WAITING),
+        (str(downloads), [str(downloads / "x.zip")], EntryState.WAITING),
+    ]
+    assert added.merged == ()
+
+
+def test_files_of_different_folders_are_entries_of_their_own(tmp_path):
+    downloads = _folder(tmp_path, "Downloads", files=("x.zip",))
+    inner = _folder(downloads, "BDNetdown", files=("a.7z",))
+    queue = QueueModel()
+
+    queue.add([str(downloads / "x.zip"), str(inner / "a.7z")])
+
+    assert [entry.root for entry in queue.entries] == [str(downloads), str(inner)]
+
+
+def test_a_file_inside_a_queued_folder_is_part_of_it(tmp_path):
+    a = _folder(tmp_path, "a", files=("in.7z",))
+    queue = QueueModel()
+    queue.add([str(a)])
+
+    added = queue.add([str(a / "in.7z")])
+
+    assert _shape(queue) == [(str(a), [str(a)], EntryState.WAITING)]
+    assert added.merged == ((str(a / "in.7z"), str(a)),)
+
+
+def test_a_folder_added_around_queued_files_takes_them_in(tmp_path):
+    a = _folder(tmp_path, "a", files=("in.7z",))
+    queue = QueueModel()
+    queue.add([str(a / "in.7z")])
+
+    added = queue.add([str(a)])
+
+    assert _shape(queue) == [(str(a), [str(a)], EntryState.WAITING)]
+    assert added.merged == ((str(a / "in.7z"), str(a)),)
 
 
 def test_the_same_path_twice_is_listed_once(tmp_path):
@@ -193,7 +245,8 @@ def test_entry_that_waits_again_takes_over_a_later_entry_of_its_root(tmp_path):
 
     queue.wait_again(first.id)
 
-    assert _shape(queue) == [(str(a), [str(a), str(a / "late.7z")], EntryState.WAITING)]
+    # `late.7z` is in `a`: it is extracted with it and not listed again.
+    assert _shape(queue) == [(str(a), [str(a)], EntryState.WAITING)]
     assert queue.entries[0] is first
 
 
@@ -527,7 +580,7 @@ def test_changed_entry_is_left_alone_when_another_entry_waits_again(tmp_path):
     outer = _folder(tmp_path, "outer")
     sub = _folder(outer, "sub")
     queue = QueueModel()
-    queue.add([str(outer / "a.7z"), str(sub)])
+    queue.add([str(outer)])
     (merged,) = queue.entries
     merged.state = EntryState.RUNNING
     queue.add([str(sub)])
@@ -538,7 +591,7 @@ def test_changed_entry_is_left_alone_when_another_entry_waits_again(tmp_path):
 
     # The entry of the vanished folder is not merged: it fails on its own.
     assert _shape(queue) == [
-        (str(outer), [str(outer / "a.7z"), str(sub)], EntryState.WAITING),
+        (str(outer), [str(outer)], EntryState.WAITING),
         (str(sub), [str(sub)], EntryState.WAITING),
     ]
     assert queue.entries[1] is waiting

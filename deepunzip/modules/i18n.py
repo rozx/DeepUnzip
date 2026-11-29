@@ -1056,6 +1056,15 @@ CATALOG: dict[str, dict[str, str]] = {
         "ja": "作者：{author}",
         "ko": "만든 이: {author}",
     },
+    # A path that lies in a queued folder: it is extracted with it.
+    "gui.add.merged": {
+        "en": "{path} is inside {root}, which is already queued: it is "
+        "extracted with it.",
+        "zh": "{path} 在已加入队列的 {root} 里面，会随它一起解压。",
+        "zh-TW": "{path} 在已加入佇列的 {root} 裡面，會隨它一起解壓縮。",
+        "ja": "{path} はキューにある {root} の中にあるため、一緒に展開されます。",
+        "ko": "{path}은(는) 대기열에 있는 {root} 안에 있으므로 함께 압축 해제됩니다.",
+    },
     # The queue's Clear: every entry that is not running.
     "gui.queue.clear": {
         "en": "Clear",

@@ -341,6 +341,9 @@ class AddResult:
     missing: tuple[str, ...] = ()
     # One line per path that was not queued, for the view to show.
     problems: tuple[str, ...] = ()
+    # (path, root): a path that is extracted with the queued folder `root`
+    # it lies in, so it is not listed on its own.
+    merged: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
