@@ -264,3 +264,169 @@ def test_reads_and_edits_from_two_threads(tmp_path):
 
     assert errors == []
     assert len(book.entries()) == 301
+
+
+# ---------- review findings: what a save must never lose or expose ----------
+
+posix_only = pytest.mark.skipif(os.name == "nt", reason="POSIX permissions")
+
+
+def test_save_refuses_when_the_book_cannot_be_read_again(monkeypatch, tmp_path):
+    """An unreadable book is not an empty one: replacing it would erase it."""
+    book, path = _book(tmp_path, "old-secret\n")
+    book.add("new-secret")
+    real_open = open
+
+    def refuse(file, mode="r", *args, **kwargs):
+        if str(file) == str(path) and "r" in mode:
+            raise PermissionError("Permission denied")
+        return real_open(file, mode, *args, **kwargs)
+
+    monkeypatch.setattr("builtins.open", refuse)
+    with pytest.raises(PermissionError):
+        book.save()
+    monkeypatch.undo()
+
+    assert path.read_text(encoding="utf-8") == "old-secret\n"
+    assert book.has_unsaved_changes()
+    assert book.entries() == ["old-secret", "new-secret"]
+
+
+@posix_only
+def test_save_keeps_a_private_book_private(tmp_path):
+    book, path = _book(tmp_path, "secret\n")
+    path.chmod(0o600)
+    old_umask = os.umask(0o022)
+    try:
+        book.add("another")
+        book.save()
+    finally:
+        os.umask(old_umask)
+
+    assert path.stat().st_mode & 0o777 == 0o600
+
+
+@posix_only
+def test_save_keeps_the_mode_of_a_shared_book(tmp_path):
+    book, path = _book(tmp_path, "secret\n")
+    path.chmod(0o640)
+
+    book.add("another")
+    book.save()
+
+    assert path.stat().st_mode & 0o777 == 0o640
+
+
+@posix_only
+def test_a_new_book_is_readable_by_its_owner_only(tmp_path):
+    book, path = _book(tmp_path)
+
+    book.add("first")
+    book.save()
+
+    assert path.stat().st_mode & 0o777 == 0o600
+
+
+@posix_only
+def test_a_link_at_the_staging_name_is_not_followed(tmp_path):
+    book, path = _book(tmp_path, "alpha\n")
+    victim = tmp_path / "victim.txt"
+    victim.write_text("do not touch\n", encoding="utf-8")
+    (tmp_path / "passwords.txt.tmp").symlink_to(victim)
+
+    book.add("beta")
+    book.save()
+
+    assert victim.read_text(encoding="utf-8") == "do not touch\n"
+    assert path.read_text(encoding="utf-8") == "alpha\nbeta\n"
+    assert not (tmp_path / "passwords.txt.tmp").exists()
+
+
+def test_a_failed_save_removes_only_its_own_staging_file(monkeypatch, tmp_path):
+    book, path = _book(tmp_path, "alpha\n")
+    book.add("beta")
+
+    def fail(src, dst):
+        # Someone else's file now has the staging name: it is not ours.
+        os.rename(src, str(tmp_path / "ours-moved-away"))
+        with open(src, "w", encoding="utf-8") as handle:
+            handle.write("someone else's\n")
+        raise PermissionError("Permission denied")
+
+    monkeypatch.setattr(os, "replace", fail)
+    with pytest.raises(OSError):
+        book.save()
+    monkeypatch.undo()
+
+    staging = tmp_path / "passwords.txt.tmp"
+    assert staging.read_text(encoding="utf-8") == "someone else's\n"
+
+
+@posix_only
+def test_a_save_through_a_linked_book_writes_the_linked_file(tmp_path):
+    real = tmp_path / "real"
+    real.mkdir()
+    target = real / "passwords.txt"
+    target.write_text("shared\n", encoding="utf-8")
+    other = tmp_path / "other"
+    other.mkdir()
+    link = other / "passwords.txt"
+    link.symlink_to(target)
+    book = BookFile(str(link))
+
+    book.add("added")
+    book.save()
+
+    assert link.is_symlink()
+    assert target.read_text(encoding="utf-8") == "shared\nadded\n"
+
+
+@posix_only
+def test_the_backup_of_a_private_book_is_private(tmp_path):
+    path = tmp_path / "passwords.txt"
+    path.write_bytes("密码\n".encode("gbk"))
+    path.chmod(0o600)
+    book = BookFile(str(path))
+    old_umask = os.umask(0o022)
+    try:
+        book.add("new")
+        report = book.save()
+    finally:
+        os.umask(old_umask)
+
+    backup = tmp_path / "passwords.txt.bak"
+    assert report.backup == str(backup)
+    assert backup.stat().st_mode & 0o777 == 0o600
+
+
+@posix_only
+def test_a_link_at_the_backup_name_is_never_written_through(tmp_path):
+    path = tmp_path / "passwords.txt"
+    path.write_bytes("密码\n".encode("gbk"))
+    victim = tmp_path / "victim.txt"
+    victim.write_text("do not touch\n", encoding="utf-8")
+    (tmp_path / "passwords.txt.bak").symlink_to(victim)
+    book = BookFile(str(path))
+
+    book.add("new")
+    report = book.save()
+
+    assert report.backup is None
+    assert victim.read_text(encoding="utf-8") == "do not touch\n"
+
+
+def test_save_with_keep_writes_a_password_the_file_lost(tmp_path):
+    """The object believes a password is saved; the file says otherwise."""
+    book, path = _book(tmp_path, "alpha\nbeta\n")
+    path.write_text("alpha\n", encoding="utf-8")  # removed by another program
+
+    assert book.save(keep=("beta",)) is not None
+    assert path.read_text(encoding="utf-8") == "alpha\nbeta\n"
+
+
+def test_save_with_keep_does_not_rewrite_a_file_that_has_it(tmp_path):
+    book, path = _book(tmp_path, "alpha\n")
+    before = path.stat().st_mtime_ns
+
+    assert book.save(keep=("alpha",)) is None
+    assert path.stat().st_mtime_ns == before

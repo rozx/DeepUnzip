@@ -1,5 +1,6 @@
 import re
 import os
+import stat
 import unicodedata
 from difflib import SequenceMatcher
 
@@ -162,16 +163,52 @@ def write_text_atomic(path: str, text: str) -> None:
 
     A reader sees the old file or the new one, never half of it. On failure
     the temporary file is removed and the error is raised.
+
+    The temporary file `<path>.tmp` is created exclusively (a link or file
+    already at that name is removed, never written through) and with the
+    mode of the file it replaces, so a private file stays private; a new
+    file is readable by its owner only. When `path` is a link, the file it
+    points to is replaced and the link is kept.
     """
+    if os.path.islink(path):
+        path = os.path.realpath(path)
     tmp_path = path + ".tmp"
     try:
-        with open(tmp_path, "w", encoding="utf-8") as handle:
+        mode = stat.S_IMODE(os.stat(path).st_mode)
+    except OSError:
+        mode = 0o600
+    fd = _create_exclusive(tmp_path)
+    created = os.fstat(fd)
+    try:
+        if hasattr(os, "fchmod"):
+            os.fchmod(fd, mode)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(text)
         os.replace(tmp_path, path)
     except OSError:
-        try:
-            if os.path.exists(tmp_path):
-                os.remove(tmp_path)
-        except OSError:
-            pass
+        _remove_if_same(tmp_path, created)
         raise
+
+
+def _create_exclusive(path: str) -> int:
+    """Open a new file at `path` for writing; never follow or reuse one there.
+
+    A leftover at the name (an interrupted save, or a link) is removed once.
+    """
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    flags |= getattr(os, "O_BINARY", 0)
+    try:
+        return os.open(path, flags, 0o600)
+    except FileExistsError:
+        os.remove(path)  # removes a link itself, never its target
+        return os.open(path, flags, 0o600)
+
+
+def _remove_if_same(path: str, created: os.stat_result) -> None:
+    """Remove `path` only if it is still the file this process created."""
+    try:
+        current = os.lstat(path)
+        if (current.st_dev, current.st_ino) == (created.st_dev, created.st_ino):
+            os.remove(path)
+    except OSError:
+        pass

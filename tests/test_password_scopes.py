@@ -407,3 +407,18 @@ def test_run_says_when_it_backed_up_a_legacy_folder_book(locked, program_dir, tm
     assert Path(backups[0].params["path"]) == root / "passwords.txt.bak"
     assert (root / "passwords.txt.bak").read_bytes() == original
     assert (root / "passwords.txt").read_text(encoding="utf-8") == "密码\npending\n"
+
+
+def test_move_to_global_rewrites_a_global_password_another_program_removed(
+    books, program_dir, tmp_path
+):
+    root = tmp_path / "mods"
+    folder_book = _write(root / "passwords.txt", "g2\n")
+    view = books.for_root(str(root))
+    # Another program removed g2 from the global book after it was loaded.
+    _write(program_dir / "passwords.txt", "g1\n")
+
+    view.move_to_global("g2")
+
+    assert (program_dir / "passwords.txt").read_text(encoding="utf-8") == ("g1\ng2\n")
+    assert folder_book.read_text(encoding="utf-8") == ""

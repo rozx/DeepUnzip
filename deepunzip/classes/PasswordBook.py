@@ -13,9 +13,9 @@ per path, so an editor and a running extraction work on the same object.
 folder file. Nothing here prints or emits; callers report what a save did.
 """
 
+import io
 import os
 import re
-import shutil
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -59,24 +59,39 @@ def _password_line(password: str) -> str:
     return password
 
 
-def _read_lines(path: str) -> tuple[list[str], str]:
-    """Read a book's lines and say how they were decoded ("" when unread)."""
+def _read_lines(path: str, strict: bool = False) -> tuple[list[str], str]:
+    """Read a book's lines and say how they were decoded ("" when unread).
+
+    A missing file is an empty book. Any other failure to read is an empty
+    book only when not `strict`; a save reads strictly, so a book it cannot
+    read is never replaced by the passwords it added.
+    """
+    try:
+        with open(path, "rb") as handle:
+            data = handle.read()
+    except FileNotFoundError:
+        return [], ""
+    except OSError:
+        if strict:
+            raise
+        return [], ""  # unreadable: nothing to load
     for encoding in (*_UNICODE_ENCODINGS, *_LEGACY_ENCODINGS, *_UTF16_ENCODINGS):
         try:
-            with open(path, "r", encoding=encoding, errors="strict") as handle:
-                lines = handle.readlines()
-        except (OSError, UnicodeError):
+            text = data.decode(encoding, errors="strict")
+        except UnicodeError:
             continue
+        lines = _split_lines(text)
         if lines:
             return lines, encoding
         break
     # Best-effort fallback that ignores decode errors.
-    try:
-        with open(path, "r", encoding="utf-8", errors="ignore") as handle:
-            lines = handle.readlines()
-    except OSError:
-        return [], ""  # file not found or unreadable: nothing to load
+    lines = _split_lines(data.decode("utf-8", errors="ignore"))
     return lines, (_LOSSY if lines else "")
+
+
+def _split_lines(text: str) -> list[str]:
+    """Split like a file opened in text mode (universal newlines)."""
+    return io.StringIO(text, newline=None).readlines()
 
 
 def _passwords_in(lines: list[str]) -> list[str]:
@@ -143,37 +158,48 @@ class BookFile:
         with self._lock:
             return bool(self._added or self._removed)
 
-    def save(self) -> Optional[SaveReport]:
+    def save(self, keep: tuple[str, ...] = ()) -> Optional[SaveReport]:
         """Merge the pending changes into the file; None when there are none.
 
         The file is read again, so lines someone added by hand survive: only
         passwords removed here are dropped, and passwords added here are
         appended. Comments, blank lines and order are kept. The file is
-        replaced in one step; on failure nothing changes, here or on disk.
+        replaced in one step; on failure nothing changes, here or on disk,
+        and a file that exists but cannot be read is a failure.
+
+        `keep` are passwords that must be in the file afterwards even if this
+        object believes they are saved already: another program may have
+        removed them meanwhile.
         """
         with self._lock:
-            if not self.has_unsaved_changes():
+            if not self.has_unsaved_changes() and not keep:
                 return None
             path = str(self.path)
-            lines, encoding = _read_lines(path)
+            if os.path.islink(path):
+                path = os.path.realpath(path)  # the linked file, not the link
+            lines, encoding = _read_lines(path, strict=True)
+            on_disk = set(_passwords_in(lines))
+            if not self.has_unsaved_changes() and set(keep) <= on_disk:
+                return None
+            removed = self._removed - set(keep)
 
             kept: list[str] = []
             for line in lines:
                 token = _password_token(line)
-                if token is not None and token in self._removed:
+                if token is not None and token in removed:
                     continue
                 kept.append(line.rstrip("\r\n").lstrip(_BOM))
             present = set(_passwords_in(kept))
             kept.extend(
                 _password_line(password)
-                for password in dict.fromkeys(self._added)
+                for password in dict.fromkeys([*self._added, *keep])
                 if password not in present
             )
 
             # The first save creates the folder (the graphical program's
             # folder of the user's files does not exist before it).
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            backup = self._back_up(encoding)
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+            backup = self._back_up(path, encoding)
             write_text_atomic(path, "".join(f"{line}\n" for line in kept))
 
             before = set(self.entries())
@@ -184,14 +210,32 @@ class BookFile:
                 self.growth += 1  # lines someone added to the file meanwhile
             return SaveReport(path, backup)
 
-    def _back_up(self, encoding: str) -> Optional[str]:
-        """Keep the original bytes of a book that was decoded by guessing."""
+    def _back_up(self, path: str, encoding: str) -> Optional[str]:
+        """Keep the original bytes of a book that was decoded by guessing.
+
+        The backup is created exclusively and readable by its owner only: an
+        earlier backup, or a link at its name, is never written.
+        """
         if encoding not in _LEGACY_ENCODINGS and encoding != _LOSSY:
             return None
-        backup = str(self.path) + BACKUP_SUFFIX
-        if os.path.exists(backup):
+        backup = path + BACKUP_SUFFIX
+        with open(path, "rb") as source:
+            data = source.read()
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+        flags |= getattr(os, "O_NOFOLLOW", 0)
+        try:
+            fd = os.open(backup, flags, 0o600)
+        except FileExistsError:
             return None  # never overwrite an earlier backup
-        shutil.copyfile(str(self.path), backup)
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(data)
+        except OSError:
+            try:
+                os.remove(backup)
+            except OSError:
+                pass
+            raise
         return backup
 
 
@@ -268,7 +312,10 @@ class PasswordBook:
         if self.folder_file is None or password not in self.folder_file.entries():
             raise ValueError("Password not found in the folder book")
         self.global_file.add(password)
-        reports = [self.global_file.save()]
+        # Saved with `keep`: the file is read again, so a password another
+        # program removed from it since it was loaded is written back before
+        # the folder's copy goes.
+        reports = [self.global_file.save(keep=(password,))]
         self.folder_file.remove(password)
         reports.append(self.folder_file.save())
         return [report for report in reports if report is not None]

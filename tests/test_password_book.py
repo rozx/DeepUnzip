@@ -71,7 +71,15 @@ def test_cli_finishes_when_password_book_is_not_writable(
             raise PermissionError("Permission denied")
         return original_open(file, mode, *args, **kwargs)
 
+    original_os_open = os.open
+
+    def deny_creates_in_the_program_folder(file, flags, *args, **kwargs):
+        if Path(file).parent == program_dir and flags & os.O_CREAT:
+            raise PermissionError("Permission denied")
+        return original_os_open(file, flags, *args, **kwargs)
+
     monkeypatch.setattr("builtins.open", deny_writes_in_the_program_folder)
+    monkeypatch.setattr(os, "open", deny_creates_in_the_program_folder)
     monkeypatch.setattr(main.password_util, "open_books", lambda: books)
     monkeypatch.setattr(main.archive_utils, "resolve_seven_zip_path", lambda: "7z")
     result = CliRunner().invoke(main.app, [str(tmp_path)])
