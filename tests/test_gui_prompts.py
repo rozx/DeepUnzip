@@ -125,6 +125,41 @@ def test_prompt_says_when_the_root_has_no_folder_book_of_its_own(
     ]
 
 
+@pytest.mark.skipif(not hasattr(os, "symlink"), reason="needs symbolic links")
+def test_prompt_follows_the_books_the_engine_took_at_root_start(
+    locked, program_dir, tmp_path, monkeypatch
+):
+    """The engine's view is fixed when the root starts. If the folder's link
+    to the global book goes away later, the prompt must not offer a
+    folder-only choice that the engine would save globally."""
+    import deepunzip.main as main
+
+    global_book = program_dir / "passwords.txt"
+    global_book.write_text("", encoding="utf-8")
+    mods = _locked_root(locked, tmp_path, "mods", {"a.7z": "pa"})
+    link = mods / "passwords.txt"
+    try:
+        link.symlink_to(global_book)
+    except OSError:
+        pytest.skip("symbolic links are not allowed here")
+    real_engine = main.SevenZipEngine
+
+    def engine_then_unlink(*args, **kwargs):
+        # Made right after the root's books: the link goes away afterwards.
+        if link.is_symlink():
+            link.unlink()
+        return real_engine(*args, **kwargs)
+
+    monkeypatch.setattr(main, "SevenZipEngine", engine_then_unlink)
+    controller = Controller()
+    controller.add_paths([str(mods)])
+    asked = _on_prompt(controller, lambda: controller.answer_password("pa"))
+
+    controller.start()
+
+    assert [prompt.folder_book for prompt, _state in asked] == [False]
+
+
 def test_entry_runs_again_once_the_prompt_is_answered(locked, tmp_path):
     mods = _locked_root(locked, tmp_path, "mods", {"pack.7z": "typed"})
     controller = Controller()

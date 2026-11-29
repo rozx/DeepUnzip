@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Optional, Sequence
 
 import deepunzip.main as main
-from deepunzip.classes.PasswordBook import PasswordBooks
+from deepunzip.classes.PasswordBook import PasswordBook, PasswordBooks
 from deepunzip.gui import updates as up
 from deepunzip.gui import view_model as vm
 from deepunzip.gui.queue_model import (
@@ -73,8 +73,15 @@ class _Job:
     books: PasswordBooks
     # Where the last typed password is saved if it works.
     destination: str = vm.SAVE_GLOBAL
+    # Whether the books the engine took for the root have a folder book
+    # (None until the root starts).
+    folder_book: Optional[bool] = None
     # What the events reported as extracted, for the result's lineage.
     extracted: list[Extracted] = field(default_factory=list)
+
+
+def _note_books(job: _Job, view: PasswordBook) -> None:
+    job.folder_book = view.folder_file is not None
 
 
 @dataclass(frozen=True)
@@ -499,6 +506,7 @@ class Controller:
                 control=control,
                 prompt=lambda path: self._ask_password(job, path),
                 recover=lambda question: self._ask_recovery(job, question),
+                on_root_books=lambda _root, view: _note_books(job, view),
             )
         except output_location.OutputRefused as refused:
             return _failed(job, _refusal_text(refused))
@@ -545,7 +553,11 @@ class Controller:
             job.root,
             name,
             t("prompt.title", name=name),
-            folder_book=self.books.for_root(job.root).folder_file is not None,
+            folder_book=(
+                job.folder_book
+                if job.folder_book is not None
+                else self.books.for_root(job.root).folder_file is not None
+            ),
         )
         answer = self._ask(job, prompt)
         if answer is SKIP_ALL:

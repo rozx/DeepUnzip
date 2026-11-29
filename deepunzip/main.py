@@ -502,6 +502,7 @@ def extract_files(
     control: Optional[RunControl] = None,
     prompt: Optional[Callable[[str], work_pool.PromptAnswer]] = None,
     recover: Optional[RecoveryAsk] = None,
+    on_root_books: Optional[Callable[[str, PasswordBook], None]] = None,
 ) -> list[work_pool.PoolResult]:
     """Run one work pool per input root; return the results in root order.
 
@@ -525,6 +526,9 @@ def extract_files(
     when `interactive`. A caller's own prompt is used whether or not stdin is
     interactive, and a caller that cancels must also end the prompt it is
     showing (by returning None): the answer is then not tried.
+
+    `on_root_books(root, view)` is told the password books each root runs
+    with, as soon as the root starts.
 
     `recover` answers the interrupted-run question of a root (see
     `RecoveryQuestion`); the default lists the pending renames and reads
@@ -553,6 +557,10 @@ def extract_files(
             break
         events.emit(events.RootStarted(index, root))
         password_book = books.for_root(root)
+        if on_root_books is not None:
+            # The view this root runs with, fixed now: a prompt asked later
+            # must describe it, not what the disk says by then.
+            on_root_books(root, password_book)
 
         def save_books(book: PasswordBook = password_book) -> None:
             _save_passwords(book)
