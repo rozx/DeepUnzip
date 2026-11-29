@@ -49,6 +49,7 @@ from deepunzip.modules.events import (  # re-exported for callers
 )
 from deepunzip.modules.const import OUTPUT_FOLDER, WORK_DIR_PREFIX
 from deepunzip.modules.file_utils import normalize_output_relative_path
+from deepunzip.modules.output_location import inside_work_dir
 from deepunzip.modules.run_control import ExtractionCancelled, RunControl
 from deepunzip.modules.utils import sanitize_filename
 
@@ -1413,6 +1414,8 @@ class WorkPool:
             os.makedirs(os.path.dirname(destination), exist_ok=True)
         except OSError:
             return False
+        if self._leads_into_work_dir(os.path.dirname(destination)):
+            return False
         for _attempt in range(_MAX_NAME_ATTEMPTS):
             try:
                 self.mover(item.path, destination)
@@ -1428,6 +1431,18 @@ class WorkPool:
         copies.added(destination)
         item.output_path = destination
         return True
+
+    def _leads_into_work_dir(self, folder: str) -> bool:
+        """True if a link below the output folder leads `folder` into a work
+        directory, which a later run would remove as a leftover. A link
+        elsewhere is the user's choice and is followed."""
+        real, base = os.path.realpath(folder), os.path.realpath(self.output_dir)
+        try:
+            if os.path.commonpath([real, base]) == base:
+                return False
+        except ValueError:
+            pass  # another drive
+        return inside_work_dir(real)
 
     def _finalize(self) -> bool:
         """Move outputs and unresolved derived items out; True if work dir kept."""

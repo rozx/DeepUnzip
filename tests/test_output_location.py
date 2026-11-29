@@ -479,6 +479,36 @@ def test_name_taken_by_another_writer_during_the_move_gets_a_number(tmp_path):
     assert result.unresolved == []
 
 
+def test_linked_output_folder_that_leads_into_a_work_directory_is_not_used(
+    tmp_path,
+):
+    root = _folder(tmp_path / "in")
+    out = _folder(tmp_path / "library")
+    work = _folder(tmp_path / "other" / "temp.deepunzip-1234" / "x")
+    _symlink(out / "sub", work)
+    write(root / "A.7z", archive({"sub/a.txt": "a", "b.txt": "b"}))
+
+    result, _ = run_pool(root, sources=[str(root / "A.7z")], output_dir=str(out))
+
+    # The next run in "other" would remove it as a leftover, after this one
+    # deleted A.7z: the file is kept back and so is the archive.
+    assert os.listdir(work) == []
+    assert [(i.name, i.reason) for i in result.unresolved] == [("a.txt", "move failed")]
+    assert (out / "b.txt").exists() and (root / "A.7z").exists()
+
+
+def test_linked_output_folder_elsewhere_is_used(tmp_path):
+    root = _folder(tmp_path / "in")
+    out = _folder(tmp_path / "library")
+    elsewhere = _folder(tmp_path / "disk" / "films")
+    _symlink(out / "sub", elsewhere)
+    write(root / "A.7z", archive({"sub/a.txt": "a"}))
+
+    result, _ = run_pool(root, sources=[str(root / "A.7z")], output_dir=str(out))
+
+    assert os.listdir(elsewhere) == ["a.txt"] and result.unresolved == []
+
+
 def test_symbolic_link_moves_to_another_volume_as_a_link(tmp_path, other_volume):
     source = tmp_path / "work" / "link.txt"
     _folder(source.parent)
