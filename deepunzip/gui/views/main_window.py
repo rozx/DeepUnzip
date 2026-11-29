@@ -13,7 +13,13 @@ from PySide6.QtGui import (
     QDragLeaveEvent,
     QDropEvent,
 )
-from PySide6.QtWidgets import QHBoxLayout, QMainWindow, QStackedWidget, QWidget
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QMainWindow,
+    QPushButton,
+    QStackedWidget,
+    QWidget,
+)
 
 from deepunzip.gui import theme
 from deepunzip.gui import view_model as vm
@@ -61,15 +67,35 @@ class MainWindow(QMainWindow):
         row.setSpacing(0)
         self.rail = Rail(self._services.open_url)
         row.addWidget(self.rail)
-        # One page for now; later changes add theirs next to it.
+        # Tasks is the first page; other pages are added with `add_page`.
         self.pages = QStackedWidget()
+        self._page_buttons: dict[QWidget, QPushButton] = {}
         self.tasks = TasksPage(controller, self._services)
-        self.pages.addWidget(self.tasks)
+        self._register_page(self.rail.tasks, self.tasks)
         row.addWidget(self.pages, 1)
         self.setCentralWidget(central)
 
         controller.subscribe(self._on_change)
         self._sync_question()
+
+    # ---------- pages ----------
+
+    def add_page(self, title: str, page: QWidget, order: int) -> QPushButton:
+        """Add a page with its button in the rail (see `rail.ORDER_*` for
+        `order`); returns the button."""
+        button = self.rail.add_page(title, order)
+        self._register_page(button, page)
+        return button
+
+    def show_page(self, page: QWidget) -> None:
+        """Switch to a page that was added, as its button does."""
+        self.pages.setCurrentWidget(page)
+        self._page_buttons[page].setChecked(True)
+
+    def _register_page(self, button: QPushButton, page: QWidget) -> None:
+        self.pages.addWidget(page)
+        self._page_buttons[page] = button
+        button.clicked.connect(lambda: self.show_page(page))
 
     # ---------- paths into the queue ----------
 
