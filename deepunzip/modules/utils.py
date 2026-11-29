@@ -1,5 +1,6 @@
-import re
+import contextlib
 import os
+import re
 import stat
 import sys
 import tempfile
@@ -194,6 +195,7 @@ def write_text_atomic(path: str, text: str, follow_link: bool = True) -> None:
         prefix=STAGING_PREFIX, suffix=STAGING_SUFFIX, dir=directory or "."
     )
     created = os.fstat(fd)
+    handed_over = False  # once os.fdopen owns `fd`, it closes it
     try:
         if dest is not None:
             # Before any byte is written: the staging file would otherwise
@@ -201,10 +203,15 @@ def write_text_atomic(path: str, text: str, follow_link: bool = True) -> None:
             _copy_access(path, tmp_path)
         if hasattr(os, "fchmod"):  # also on Windows since Python 3.13
             os.fchmod(fd, _staging_mode(dest))
+        handed_over = True
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(text)
         os.replace(tmp_path, path)
     except OSError:
+        if not handed_over:
+            # Windows cannot remove a file that is still open.
+            with contextlib.suppress(OSError):
+                os.close(fd)
         _remove_if_same(tmp_path, created)
         raise
 

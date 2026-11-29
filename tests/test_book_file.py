@@ -651,3 +651,36 @@ def test_a_save_keeps_the_windows_access_list_of_the_book(tmp_path):
 
     assert utils._dacl_string(str(path)) == before
     assert path.read_text(encoding="utf-8") == "alpha\nbeta\n"
+
+
+def test_a_refused_save_closes_its_staging_file_before_removing_it(
+    monkeypatch, tmp_path
+):
+    """Windows cannot remove a file that is still open, so a staging file
+    whose access list could not be copied must be closed first."""
+    import tempfile
+
+    from deepunzip.modules import utils
+
+    book, path = _book(tmp_path, "alpha\n")
+    opened: list[int] = []
+    real_mkstemp = tempfile.mkstemp
+
+    def tracking_mkstemp(*args, **kwargs):
+        fd, name = real_mkstemp(*args, **kwargs)
+        opened.append(fd)
+        return fd, name
+
+    def refuse(source, target):
+        raise OSError("access list not copied")
+
+    monkeypatch.setattr(utils.tempfile, "mkstemp", tracking_mkstemp)
+    monkeypatch.setattr(utils, "_copy_access", refuse)
+    book.add("beta")
+    with pytest.raises(OSError):
+        book.save()
+
+    assert opened
+    for fd in opened:
+        with pytest.raises(OSError):
+            os.fstat(fd)  # closed
