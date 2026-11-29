@@ -68,6 +68,8 @@ class Link:
 class AboutView:
     # The product name with the program version.
     product: str
+    # Who made it.
+    author: str
     # The bundled 7-Zip with its version; empty when it is not known.
     seven_zip: str
     # The program folder, and which files are kept in it.
@@ -278,6 +280,7 @@ class SettingsController:
         )
         return AboutView(
             product=t("version", product=t("product"), version=deepunzip.__version__),
+            author=t("gui.settings.about.author", author=deepunzip.__author__),
             seven_zip=(
                 t("gui.settings.about.seven_zip", version=version) if version else ""
             ),

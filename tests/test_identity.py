@@ -83,3 +83,10 @@ def test_history_left_by_1_3_2_is_still_recovered(monkeypatch, tmp_path):
     assert original.read_bytes() == b"volume"
     assert not renamed.exists()
     assert not os.path.exists(tmp_path / HISTORY_FILENAME)
+
+
+def test_the_author_shown_in_the_window_is_the_projects():
+    """The window names the author; the name comes from the package, which
+    must agree with pyproject.toml (the name only, never the address)."""
+    (author,) = _pyproject()["tool"]["poetry"]["authors"]
+    assert deepunzip.__author__ == author.split(" <")[0] == "Rozx"

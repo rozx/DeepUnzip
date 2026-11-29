@@ -167,8 +167,10 @@ class SettingsPage(QFrame):
         card, layout = widgets.card()
         layout.addWidget(widgets.section(t("gui.settings.about")))
         self.product = widgets.label(role="heading")
+        self.author = widgets.label(role="secondary")
         self.seven_zip = widgets.label(role="secondary")
         layout.addWidget(self.product)
+        layout.addWidget(self.author)
         layout.addWidget(self.seven_zip)
         layout.addSpacing(4)
         layout.addWidget(widgets.section(t("gui.settings.about.folder")))
@@ -244,6 +246,7 @@ class SettingsPage(QFrame):
 
         about = view.about
         self.product.setText(about.product)
+        self.author.setText(about.author)
         self.seven_zip.setText(about.seven_zip)
         self.seven_zip.setVisible(bool(about.seven_zip))
         self.folder.set_full_text(about.folder)

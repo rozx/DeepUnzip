@@ -93,6 +93,11 @@ class Rail(QFrame):
         self.issue_link = self._link("gui.link.issue", ISSUE_URL, "report", open_url)
         layout.addWidget(self.project_link)
         layout.addWidget(self.issue_link)
+        layout.addSpacing(6)
+        self.author = widgets.label(
+            t("gui.rail.author", author=deepunzip.__author__), "railAuthor"
+        )
+        layout.addWidget(self.author)
 
     def add_page(
         self, title: str, order: int, icon: Optional[str] = None

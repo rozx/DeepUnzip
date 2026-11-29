@@ -641,3 +641,9 @@ def test_about_links_to_the_project_the_issue_form_the_releases_and_the_license(
     assert about.links[2].tip == (
         "Opens in your browser: https://github.com/rozx/DeepUnzip/releases"
     )
+
+
+def test_about_names_the_author(program_dir):
+    about = _controller().view().about
+
+    assert about.author == "By Rozx"

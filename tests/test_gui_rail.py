@@ -140,3 +140,11 @@ def test_the_pixel_icons_are_square_grids_of_one_size():
 def test_the_logo_path_is_the_one_the_package_carries():
     # The rail and the empty Tasks page draw the same picture.
     assert rail_module.app_icon_path is services_module.app_icon_path
+
+
+def test_the_author_stands_below_the_links(window):
+    rail = window.rail
+
+    assert rail.author.text() == t("gui.rail.author", author="Rozx")
+    order = _layout_order(rail)
+    assert order.index(rail.issue_link) < order.index(rail.author)

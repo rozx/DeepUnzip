@@ -274,6 +274,11 @@ QLabel[role="brand"] {{
     font-size: 17px;
     font-weight: 700;
 }}
+QLabel[role="railAuthor"] {{
+    color: {TEXT_SECONDARY};
+    font-size: {FONT_SIZE_SMALL}px;
+    padding-left: 12px;
+}}
 QLabel[role="railVersion"] {{
     color: {ACCENT_SECOND};
     font-size: {FONT_SIZE_SMALL}px;
