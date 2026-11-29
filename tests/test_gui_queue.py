@@ -1,0 +1,432 @@
+"""The queue of the graphical program: one entry per input root (no Qt)."""
+
+import os
+import shutil
+
+import pytest
+
+from deepunzip.gui.queue_model import (
+    QueueModel,
+    missing_path,
+    refused_outputs,
+    root_in_use,
+)
+from deepunzip.gui.view_model import EntryState
+from deepunzip.modules import output_location
+from deepunzip.modules import work_pool as wp
+
+
+def _folder(parent, name, files=("a.7z",)):
+    folder = parent / name
+    folder.mkdir(parents=True)
+    for file in files:
+        (folder / file).write_bytes(b"data")
+    return folder
+
+
+def _tree(root):
+    return sorted(
+        os.path.relpath(os.path.join(folder, name), root)
+        for folder, dirs, names in os.walk(root)
+        for name in names + dirs
+    )
+
+
+def _shape(queue):
+    return [(entry.root, entry.paths, entry.state) for entry in queue.entries]
+
+
+# ------------------------------
+# One entry per input root
+# ------------------------------
+
+
+def test_two_folders_are_two_waiting_entries_and_nothing_is_touched(tmp_path):
+    a, b = _folder(tmp_path, "a"), _folder(tmp_path, "b")
+    before = _tree(tmp_path)
+    queue = QueueModel()
+
+    added = queue.add([str(a), str(b)])
+
+    assert _shape(queue) == [
+        (str(a), [str(a)], EntryState.WAITING),
+        (str(b), [str(b)], EntryState.WAITING),
+    ]
+    assert added.entry_ids == tuple(entry.id for entry in queue.entries)
+    assert added.missing == ()
+    assert _tree(tmp_path) == before  # no scan result, work directory or rename
+
+
+def test_two_files_of_one_folder_are_one_entry_that_lists_both(tmp_path):
+    mods = _folder(tmp_path, "mods", files=("a.7z", "b.7z"))
+    queue = QueueModel()
+
+    queue.add([str(mods / "a.7z")])
+    queue.add([str(mods / "b.7z")])
+
+    assert _shape(queue) == [
+        (str(mods), [str(mods / "a.7z"), str(mods / "b.7z")], EntryState.WAITING)
+    ]
+
+
+def test_nested_folder_merges_into_the_waiting_entry_of_the_outer_root(tmp_path):
+    a = _folder(tmp_path, "a")
+    sub = _folder(a, "sub")
+    queue = QueueModel()
+    (first,) = queue.add([str(a)]).entry_ids
+
+    added = queue.add([str(sub)])
+
+    assert _shape(queue) == [(str(a), [str(a), str(sub)], EntryState.WAITING)]
+    assert added.entry_ids == (first,)
+
+
+def test_outer_folder_added_later_takes_over_the_entries_inside_it(tmp_path):
+    a = _folder(tmp_path, "a")
+    x, y = _folder(a, "x"), _folder(a, "y")
+    other = _folder(tmp_path, "other")
+    queue = QueueModel()
+    (first,) = queue.add([str(x)]).entry_ids
+    queue.add([str(other), str(y)])
+
+    queue.add([str(a)])
+
+    assert _shape(queue) == [
+        (str(a), [str(x), str(y), str(a)], EntryState.WAITING),
+        (str(other), [str(other)], EntryState.WAITING),
+    ]
+    assert queue.entries[0].id == first
+
+
+def test_the_same_path_twice_is_listed_once(tmp_path):
+    a = _folder(tmp_path, "a")
+    queue = QueueModel()
+    (first,) = queue.add([str(a)]).entry_ids
+
+    added = queue.add([str(a) + os.sep, str(a)])
+
+    assert _shape(queue) == [(str(a), [str(a)], EntryState.WAITING)]
+    assert added.entry_ids == (first,)
+
+
+def test_path_that_does_not_exist_is_not_queued(tmp_path):
+    a = _folder(tmp_path, "a")
+    queue = QueueModel()
+
+    added = queue.add([str(tmp_path / "typo"), str(a)])
+
+    assert _shape(queue) == [(str(a), [str(a)], EntryState.WAITING)]
+    assert added.missing == (str(tmp_path / "typo"),)
+
+
+def test_default_output_folder_is_unzipped_in_the_root(tmp_path):
+    mods = _folder(tmp_path, "mods")
+    queue = QueueModel()
+    queue.add([str(mods / "a.7z")])
+
+    (entry,) = queue.entries
+
+    assert entry.output_dir == str(mods / "unzipped")
+    assert entry.chosen_output is None
+
+
+# ------------------------------
+# Merging only into a waiting entry
+# ------------------------------
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        EntryState.RUNNING,
+        EntryState.NEEDS_ANSWER,
+        EntryState.DONE,
+        EntryState.DONE_UNRESOLVED,
+        EntryState.CANCELLED,
+        EntryState.FAILED,
+    ],
+)
+def test_path_for_a_root_that_is_not_waiting_becomes_a_new_entry(tmp_path, state):
+    a = _folder(tmp_path, "a", files=("a.7z", "late.7z"))
+    b = _folder(tmp_path, "b")
+    queue = QueueModel()
+    queue.add([str(a), str(b)])
+    running = queue.entries[0]
+    running.state = state
+
+    queue.add([str(a / "late.7z")])
+
+    # The new entry is shown after the entry of its root; that one is unchanged.
+    assert _shape(queue) == [
+        (str(a), [str(a)], state),
+        (str(a), [str(a / "late.7z")], EntryState.WAITING),
+        (str(b), [str(b)], EntryState.WAITING),
+    ]
+    assert queue.entries[0] is running
+
+
+def test_merged_entry_keeps_its_own_chosen_output_folder(tmp_path):
+    a = _folder(tmp_path, "a")
+    x, y = _folder(a, "x"), _folder(a, "y")
+    queue = QueueModel()
+    queue.add([str(x), str(y)])
+    first, second = queue.entries
+    queue.choose_output(first.id, str(tmp_path / "out-x"))
+    queue.choose_output(second.id, str(tmp_path / "out-y"))
+
+    queue.add([str(a)])
+
+    (entry,) = queue.entries
+    assert entry is first
+    assert entry.chosen_output == str(tmp_path / "out-x")
+    assert entry.output_dir == str(tmp_path / "out-x")
+
+
+def test_entry_that_waits_again_takes_over_a_later_entry_of_its_root(tmp_path):
+    a = _folder(tmp_path, "a", files=("a.7z", "late.7z"))
+    queue = QueueModel()
+    queue.add([str(a)])
+    first = queue.entries[0]
+    first.state = EntryState.RUNNING
+    queue.add([str(a / "late.7z")])
+
+    queue.wait_again(first.id)
+
+    assert _shape(queue) == [(str(a), [str(a), str(a / "late.7z")], EntryState.WAITING)]
+    assert queue.entries[0] is first
+
+
+# ------------------------------
+# Remove
+# ------------------------------
+
+
+def test_only_a_waiting_entry_can_be_removed(tmp_path):
+    a, b = _folder(tmp_path, "a"), _folder(tmp_path, "b")
+    queue = QueueModel()
+    queue.add([str(a), str(b)])
+    first, second = queue.entries
+    first.state = EntryState.RUNNING
+
+    assert queue.remove(first.id) is False
+    assert queue.remove(second.id) is True
+    assert queue.remove(999) is False
+
+    assert queue.entries == [first]
+
+
+# ------------------------------
+# Output folders
+# ------------------------------
+
+
+def _refusal(queue, entry, folder):
+    with pytest.raises(output_location.OutputRefused) as refused:
+        queue.choose_output(entry.id, str(folder))
+    return refused.value.code
+
+
+def test_chosen_output_folder_is_checked_with_the_engines_rules(tmp_path):
+    a, b = _folder(tmp_path, "a"), _folder(tmp_path, "b")
+    queue = QueueModel()
+    queue.add([str(a), str(b)])
+    first, second = queue.entries
+
+    assert _refusal(queue, first, a) == output_location.IS_ROOT
+    assert _refusal(queue, first, b) == output_location.IN_OTHER_ROOT
+    assert _refusal(queue, first, b / "unzipped") == output_location.IN_OTHER_ROOT
+    assert first.chosen_output is None
+
+    queue.choose_output(first.id, str(tmp_path / "out"))
+    assert first.output_dir == str(tmp_path / "out")
+    # Whichever of the two entries asks second: one folder, one root.
+    assert _refusal(queue, second, tmp_path / "out") == output_location.SHARED
+    queue.choose_output(second.id, str(tmp_path / "other"))
+    assert _refusal(queue, first, tmp_path / "other") == output_location.SHARED
+
+    queue.choose_output(first.id, None)
+    assert first.chosen_output is None
+    assert first.output_dir == str(a / "unzipped")
+
+
+def test_another_entrys_bad_folder_does_not_refuse_this_one(tmp_path):
+    a, b = _folder(tmp_path, "a"), _folder(tmp_path, "b")
+    queue = QueueModel()
+    queue.add([str(a), str(b)])
+    first, second = queue.entries
+    first.chosen_output = str(b)  # became wrong after it was chosen
+
+    queue.choose_output(second.id, str(tmp_path / "out"))
+
+    assert second.chosen_output == str(tmp_path / "out")
+
+
+def test_output_folder_can_only_be_chosen_while_the_entry_waits(tmp_path):
+    a = _folder(tmp_path, "a")
+    queue = QueueModel()
+    queue.add([str(a)])
+    (entry,) = queue.entries
+    entry.state = EntryState.DONE
+
+    with pytest.raises(ValueError):
+        queue.choose_output(entry.id, str(tmp_path / "out"))
+
+
+def test_a_finished_entry_of_the_same_root_does_not_block_the_same_folder(tmp_path):
+    a = _folder(tmp_path, "a", files=("a.7z", "late.7z"))
+    queue = QueueModel()
+    queue.add([str(a)])
+    done = queue.entries[0]
+    queue.choose_output(done.id, str(tmp_path / "out"))
+    done.state = EntryState.DONE
+    queue.add([str(a / "late.7z")])
+    again = queue.entries[1]
+
+    queue.choose_output(again.id, str(tmp_path / "out"))
+
+    assert again.chosen_output == str(tmp_path / "out")
+
+
+def test_outputs_of_a_batch_are_checked_together(tmp_path):
+    a, b, c = (_folder(tmp_path, name) for name in "abc")
+    queue = QueueModel()
+    queue.add([str(a), str(b), str(c)])
+    first, second, third = queue.entries
+    first.chosen_output = str(tmp_path / "out")
+    second.chosen_output = str(tmp_path / "out")
+    third.chosen_output = str(a / "inside-a")
+
+    refused = refused_outputs(queue.entries)
+
+    assert {entry_id: r.code for entry_id, r in refused.items()} == {
+        second.id: output_location.SHARED,
+        third.id: output_location.IN_OTHER_ROOT,
+    }
+    assert not os.path.exists(tmp_path / "out")  # the check creates nothing
+
+
+# ------------------------------
+# Checks used at Start
+# ------------------------------
+
+
+def test_missing_path_names_the_path_that_is_gone(tmp_path):
+    mods = _folder(tmp_path, "mods", files=("a.7z", "b.7z"))
+    queue = QueueModel()
+    queue.add([str(mods / "a.7z"), str(mods / "b.7z")])
+    (entry,) = queue.entries
+
+    assert missing_path(entry) is None
+    os.remove(mods / "b.7z")
+    assert missing_path(entry) == str(mods / "b.7z")
+
+
+def test_folder_replaced_by_a_file_no_longer_matches_its_root(tmp_path):
+    a = _folder(tmp_path, "a")
+    sub = _folder(a, "sub", files=())
+    queue = QueueModel()
+    queue.add([str(sub)])
+    (entry,) = queue.entries
+    os.rmdir(sub)
+    sub.write_bytes(b"now a file")
+
+    # It exists, but as a file its root would be the parent folder.
+    assert missing_path(entry) == str(sub)
+
+
+def test_root_in_use_only_for_a_work_directory_of_another_running_process(
+    monkeypatch, tmp_path
+):
+    a = _folder(tmp_path, "a")
+    assert root_in_use(str(a)) is False
+
+    leftover = a / "temp.deepunzip-old"
+    leftover.mkdir()
+    wp.mark_work_dir(str(leftover), pid=os.getpid())
+    assert root_in_use(str(a)) is False  # this process: a leftover
+
+    monkeypatch.setattr(wp, "_process_running", lambda pid: True)
+    wp.mark_work_dir(str(leftover), pid=os.getpid() + 1)
+    assert root_in_use(str(a)) is True
+
+
+# ------------------------------
+# Entries whose paths changed on disk while they waited
+# ------------------------------
+
+
+def test_vanished_folder_does_not_pull_its_sibling_into_the_parent(tmp_path):
+    outer = _folder(tmp_path, "outer")
+    sub, other = _folder(outer, "sub"), _folder(outer, "other")
+    unrelated = _folder(tmp_path, "unrelated")
+    queue = QueueModel()
+    queue.add([str(sub), str(other)])
+    first, second = queue.entries
+    shutil.rmtree(sub)
+
+    # A path that is gone would count as a file of its parent folder.
+    queue.add([str(unrelated)])
+
+    assert _shape(queue) == [
+        (str(sub), [str(sub)], EntryState.WAITING),
+        (str(other), [str(other)], EntryState.WAITING),
+        (str(unrelated), [str(unrelated)], EntryState.WAITING),
+    ]
+    assert queue.entries[:2] == [first, second]
+    assert missing_path(first) == str(sub)
+    assert missing_path(second) is None
+
+
+def test_folder_replaced_by_a_file_keeps_its_root_when_something_is_added(tmp_path):
+    outer = _folder(tmp_path, "outer")
+    sub = _folder(outer, "sub", files=())
+    unrelated = _folder(tmp_path, "unrelated")
+    queue = QueueModel()
+    queue.add([str(sub)])
+    (entry,) = queue.entries
+    os.rmdir(sub)
+    sub.write_bytes(b"now a file")
+
+    added = queue.add([str(unrelated), str(outer / "a.7z")])
+
+    # Its root is not recomputed from what is on disk now, so Start refuses it.
+    assert (entry.root, entry.paths) == (str(sub), [str(sub)])
+    assert missing_path(entry) == str(sub)
+    assert entry.id not in added.entry_ids
+    assert [e.root for e in queue.entries] == [str(sub), str(unrelated), str(outer)]
+
+
+def test_changed_entry_is_left_alone_when_another_entry_waits_again(tmp_path):
+    outer = _folder(tmp_path, "outer")
+    sub = _folder(outer, "sub")
+    queue = QueueModel()
+    queue.add([str(outer / "a.7z"), str(sub)])
+    (merged,) = queue.entries
+    merged.state = EntryState.RUNNING
+    queue.add([str(sub)])
+    waiting = queue.entries[1]
+    shutil.rmtree(sub)
+
+    queue.wait_again(merged.id)
+
+    # The entry of the vanished folder is not merged: it fails on its own.
+    assert _shape(queue) == [
+        (str(outer), [str(outer / "a.7z"), str(sub)], EntryState.WAITING),
+        (str(sub), [str(sub)], EntryState.WAITING),
+    ]
+    assert queue.entries[1] is waiting
+
+
+def test_entry_that_waits_again_takes_over_a_later_entry_with_the_same_path(tmp_path):
+    a = _folder(tmp_path, "a")
+    queue = QueueModel()
+    queue.add([str(a)])
+    first = queue.entries[0]
+    first.state = EntryState.RUNNING
+    queue.add([str(a)])
+    assert len(queue.entries) == 2
+
+    queue.wait_again(first.id)
+
+    assert _shape(queue) == [(str(a), [str(a)], EntryState.WAITING)]
+    assert queue.entries[0] is first

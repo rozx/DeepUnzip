@@ -12,20 +12,20 @@
 
 ## 2. Controller and queue (tests first, no Qt import)
 
-- [ ] 2.1 Test: one entry per root listing its paths; folders, several files of one folder, nested paths; adding changes no file.
-- [ ] 2.2 Test: a path merges only into a waiting entry and the entry keeps its chosen output folder; a path for a running or finished root becomes a new waiting entry.
-- [ ] 2.3 Test: remove is allowed only for a waiting entry.
-- [ ] 2.4 Test: Start takes the waiting entries in order; an entry added during a batch stays waiting; Start is available again after the batch.
-- [ ] 2.5 Test: checks at Start: a missing path fails the entry and its parent folder is untouched; a root with another process's work directory fails; output folders are validated across the whole batch with the engine's validator.
-- [ ] 2.6 Test: before each entry the engine is checked; a missing engine fails the entry with no rename; an exception during the call fails the entry with its text and the next entry runs.
-- [ ] 2.7 Test: one engine call per entry; the deletion mode and the rename rules are read when each entry starts.
-- [ ] 2.8 Test: each engine event updates the view model from a copied snapshot (round, counts, current item, finished line, entry state); a live unresolved mark is cleared when the item is worked on again; the final result replaces the live list.
-- [ ] 2.9 Test: notices become messages of the running or starting entry.
-- [ ] 2.10 Test: pause, resume and cancel map to one `RunControl` per batch; batch states `pausing`, `paused`, `cancelling`; a pause reached between entries offers Resume; waiting entries stay waiting after a cancel; a new batch after a cancel runs.
-- [ ] 2.11 Test: password answers (typed, skip, closed) and the save destination; skip-all is answered by the controller for the rest of the batch; interrupted-run answers (keep, revert, closed).
-- [ ] 2.12 Test: Cancel and closing during a prompt answer it with its default; the controller reports when it is safe to exit.
-- [ ] 2.13 Test: the result is built after the call returned: status, unresolved items with reason and on-disk name and place, lineage with original names, counts by the entry's deletion mode.
-- [ ] 2.14 Implement `queue_model.py` and `controller.py`.
+- [x] 2.1 Test: one entry per root listing its paths; folders, several files of one folder, nested paths; adding changes no file.
+- [x] 2.2 Test: a path merges only into a waiting entry and the entry keeps its chosen output folder; a path for a running or finished root becomes a new waiting entry.
+- [x] 2.3 Test: remove is allowed only for a waiting entry.
+- [x] 2.4 Test: Start takes the waiting entries in order; an entry added during a batch stays waiting; Start is available again after the batch.
+- [x] 2.5 Test: checks at Start: a missing path fails the entry and its parent folder is untouched; a root with another process's work directory fails; output folders are validated across the whole batch with the engine's validator.
+- [x] 2.6 Test: before each entry the engine is checked; a missing engine fails the entry with no rename; an exception during the call fails the entry with its text and the next entry runs.
+- [x] 2.7 Test: one engine call per entry; the deletion mode and the rename rules are read when each entry starts.
+- [x] 2.8 Test: each engine event updates the view model from a copied snapshot (round, counts, current item, finished line, entry state); a live unresolved mark is cleared when the item is worked on again; the final result replaces the live list.
+- [x] 2.9 Test: notices become messages of the running or starting entry.
+- [x] 2.10 Test: pause, resume and cancel map to one `RunControl` per batch; batch states `pausing`, `paused`, `cancelling`; a pause reached between entries offers Resume; waiting entries stay waiting after a cancel; a new batch after a cancel runs.
+- [x] 2.11 Test: password answers (typed, skip, closed) and the save destination; skip-all is answered by the controller for the rest of the batch; interrupted-run answers (keep, revert, closed).
+- [x] 2.12 Test: Cancel and closing during a prompt answer it with its default; the controller reports when it is safe to exit.
+- [x] 2.13 Test: the result is built after the call returned: status, unresolved items with reason and on-disk name and place, lineage with original names, counts by the entry's deletion mode.
+- [x] 2.14 Implement `queue_model.py` and `controller.py`.
 
 ## 3. Qt layer
 

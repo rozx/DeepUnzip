@@ -1,0 +1,15 @@
+"""
+The graphical program (optional; see openspec/changes/add-gui-app/).
+图形界面程序（可选）。
+
+Layers:
+
+- `view_model.py`, `queue_model.py`, `updates.py`, `result_view.py`,
+  `threads.py` and `controller.py` hold every decision and import nothing
+  from the graphical toolkit, so they are tested without a display.
+- The toolkit layer (the bridge, the views, the theme) only renders the view
+  model and forwards what the user does.
+
+The command line never imports this package, and no module in it calls
+`t()` at import time: the language is set before the first view is built.
+"""

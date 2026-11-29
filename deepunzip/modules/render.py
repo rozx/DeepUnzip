@@ -166,6 +166,12 @@ def output_location(result: PoolResult, path: str) -> str:
     return os.path.join(folder, relative).replace(os.sep, "/")
 
 
+def was_discarded(result: PoolResult, item: WorkItem) -> bool:
+    """True if an unresolved item was removed with the work directory: a file
+    from inside an archive that a cancel left unfinished."""
+    return item.reason == CANCELLED and not item.is_source and not result.work_dir_kept
+
+
 def unmoved_location(result: PoolResult, item: WorkItem) -> str:
     """Where an unresolved item that was not moved to the output is.
 
@@ -173,13 +179,34 @@ def unmoved_location(result: PoolResult, item: WorkItem) -> str:
     cancel left unfinished was removed with the work directory instead; the
     text then names the sources that produce it again.
     """
-    discarded = (
-        item.reason == CANCELLED and not item.is_source and not result.work_dir_kept
-    )
-    if not discarded:
+    if not was_discarded(result, item):
         return t("tree.in_place")
     sources = ", ".join(shorten(source.name) for source in result.sources_of(item))
     return t("tree.discarded", source=sources)
+
+
+def summary_lines(result: PoolResult, recycle_bin: bool) -> list[str]:
+    """The summary of a root: files written and where, sources removed (by
+    the deletion mode) and kept, duplicates, a kept work directory."""
+    lines = [
+        t(
+            "summary.output",
+            files=files_text(len(result.output_files)),
+            folder=result.output_dir,
+        )
+    ]
+    if result.deleted_sources:
+        key = "summary.recycled" if recycle_bin else "summary.deleted"
+        lines.append(t(key, count=len(result.deleted_sources)))
+    if result.kept_sources:
+        lines.append(t("summary.kept", count=len(result.kept_sources)))
+    if result.duplicates_skipped:
+        lines.append(
+            t("summary.duplicates_skipped", count=len(result.duplicates_skipped))
+        )
+    if result.work_dir_kept:
+        lines.append(t("summary.work_dir_kept", path=result.work_dir))
+    return lines
 
 
 # ------------------------------
@@ -413,25 +440,7 @@ class HumanRenderer(_Dispatcher):
             self._print(Text.assemble(*parts))
 
     def _print_summary(self, result: PoolResult) -> None:
-        lines = [
-            t(
-                "summary.output",
-                files=files_text(len(result.output_files)),
-                folder=result.output_dir,
-            )
-        ]
-        if result.deleted_sources:
-            key = "summary.recycled" if self.recycle_bin else "summary.deleted"
-            lines.append(t(key, count=len(result.deleted_sources)))
-        if result.kept_sources:
-            lines.append(t("summary.kept", count=len(result.kept_sources)))
-        if result.duplicates_skipped:
-            lines.append(
-                t("summary.duplicates_skipped", count=len(result.duplicates_skipped))
-            )
-        if result.work_dir_kept:
-            lines.append(t("summary.work_dir_kept", path=result.work_dir))
-        for line in lines:
+        for line in summary_lines(result, self.recycle_bin):
             self._print(Text(f"  {line}", style="dim"))
 
 

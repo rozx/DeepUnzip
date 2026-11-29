@@ -1,0 +1,686 @@
+"""
+The controller of the graphical program: every decision, no toolkit.
+图形界面的控制器：所有决定都在这里，不依赖图形工具包。
+
+The views call the methods of `Controller` for what the user does and render
+its view model (`view_model.py`); `subscribe` tells them what changed. The
+controller extracts through `main.extract_files`, one call per queue entry,
+and does around it what `main.run` does for the command line: the checks
+before anything is touched and the engine check.
+
+Threads (see `threads.py`). The interface thread calls every public method
+and `apply`, and is the only one that changes the view model. The worker
+runs one engine call per job: it copies each engine event into an update
+(`updates.snapshot`), posts it, and waits for the answer to a prompt.
+See openspec/changes/add-gui-app/design.md.
+"""
+
+import dataclasses
+import os
+from dataclasses import dataclass, field
+from typing import Any, Callable, Optional, Sequence
+
+import deepunzip.main as main
+from deepunzip.classes.PasswordBook import PasswordBooks
+from deepunzip.gui import updates as up
+from deepunzip.gui import view_model as vm
+from deepunzip.gui.queue_model import (
+    QueueModel,
+    missing_path,
+    refused_outputs,
+    root_in_use,
+)
+from deepunzip.gui.result_view import Extracted, build_result, failed_result
+from deepunzip.gui.threads import AnswerSlot, InlineThreads, Threads
+from deepunzip.gui.view_model import BatchState, EntryState
+from deepunzip.modules import archive_utils, events, output_location, password_util
+from deepunzip.modules.i18n import t
+from deepunzip.modules.run_control import RunControl
+from deepunzip.modules.work_pool import SKIP_ALL, PromptAnswer
+
+
+@dataclass
+class _Batch:
+    """The entries taken by one Start, and their one run control."""
+
+    control: RunControl
+    pending: list[int]
+    state: BatchState = BatchState.RUNNING
+    # The job whose engine call is under way; None between two entries.
+    job: Optional["_Job"] = None
+    # "Skip every further password question" holds until the batch ends; the
+    # engine forgets it with each root. Worker thread only.
+    skip_all: bool = False
+
+
+@dataclass
+class _Job:
+    """One engine call: a copy of the entry as it was when it started.
+
+    Only the worker thread reads and changes a job once it is given out.
+    """
+
+    entry_id: int
+    root: str
+    paths: tuple[str, ...]
+    chosen_output: Optional[str]
+    recycle_bin: bool
+    batch: _Batch
+    books: PasswordBooks
+    # Where the last typed password is saved if it works.
+    destination: str = vm.SAVE_GLOBAL
+    # What the events reported as extracted, for the result's lineage.
+    extracted: list[Extracted] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class _Typed:
+    """The answer "use this password", and where to save it if it works."""
+
+    password: str
+    destination: str
+
+
+@dataclass
+class _OpenPrompt:
+    """The prompt on screen and where the worker waits for its answer."""
+
+    view: vm.Prompt
+    slot: AnswerSlot
+
+
+class Controller:
+    """The queue, the running batch and the prompts of one window."""
+
+    def __init__(
+        self,
+        threads: Optional[Threads] = None,
+        books: Optional[PasswordBooks] = None,
+        recycle_bin: Callable[[], bool] = lambda: True,
+    ) -> None:
+        """`threads` is the seam of `threads.py` (inline when not given).
+
+        `books` is the password store shared with the engine; one is opened
+        at the first use when none is given. `recycle_bin` says how sources
+        are removed, True for the recycle bin; it is asked when each entry
+        starts.
+        """
+        self._threads: Threads = threads or InlineThreads()
+        self._threads.deliver = self.apply
+        self._books = books
+        self._recycle_bin = recycle_bin
+        self._queue = QueueModel()
+        self._batch: Optional[_Batch] = None
+        self._prompt: Optional[_OpenPrompt] = None
+        self._exit_requested = False
+        self._listeners: list[Callable[[vm.Change], None]] = []
+
+    # ------------------------------
+    # The view model
+    # ------------------------------
+
+    @property
+    def entries(self) -> list[vm.QueueEntry]:
+        """The queue, in the order it is shown and run."""
+        return self._queue.entries
+
+    @property
+    def books(self) -> PasswordBooks:
+        """The password store every engine call of this window shares."""
+        if self._books is None:
+            self._books = password_util.open_books()
+        return self._books
+
+    @property
+    def prompt(self) -> Optional[vm.Prompt]:
+        """The question the engine waits for, or None."""
+        return self._prompt.view if self._prompt is not None else None
+
+    def entry(self, entry_id: int) -> Optional[vm.QueueEntry]:
+        return self._queue.get(entry_id)
+
+    def batch_view(self) -> vm.BatchView:
+        batch = self._batch
+        state = batch.state if batch is not None else BatchState.IDLE
+        return vm.BatchView(
+            state=state,
+            text="" if batch is None else t(f"gui.batch.{state.value}"),
+            can_start=batch is None and bool(self._queue.waiting()),
+            can_pause=state is BatchState.RUNNING,
+            can_resume=state in (BatchState.PAUSING, BatchState.PAUSED),
+            can_cancel=batch is not None and state is not BatchState.CANCELLING,
+            safe_to_exit=batch is None,
+        )
+
+    def subscribe(self, listener: Callable[[vm.Change], None]) -> None:
+        """Call `listener` on the interface thread after each change."""
+        self._listeners.append(listener)
+
+    def _changed(self, kind: str, entry_id: Optional[int] = None) -> None:
+        change = vm.Change(kind, entry_id)
+        for listener in list(self._listeners):
+            listener(change)
+
+    # ------------------------------
+    # The queue
+    # ------------------------------
+
+    def add_paths(self, paths: Sequence[str]) -> vm.AddResult:
+        """Queue folders and files. Nothing is scanned, renamed or started."""
+        added = self._queue.add(paths)
+        problems = tuple(t("gui.add.missing", path=path) for path in added.missing)
+        self._changed("queue")
+        return vm.AddResult(added.entry_ids, added.missing, problems)
+
+    def remove(self, entry_id: int) -> bool:
+        """Remove a waiting entry from the queue."""
+        removed = self._queue.remove(entry_id)
+        if removed:
+            self._changed("queue")
+        return removed
+
+    def set_output(self, entry_id: int, folder: Optional[str]) -> Optional[str]:
+        """Choose the output folder of a waiting entry (None: the default).
+
+        Returns None when the folder is taken, otherwise why it is refused,
+        for the user; the entry then keeps the folder it had.
+        """
+        try:
+            self._queue.choose_output(entry_id, folder)
+        except output_location.OutputRefused as refused:
+            return _refusal_text(refused)
+        self._changed("entry", entry_id)
+        return None
+
+    def requeue(self, entry_id: int) -> vm.AddResult:
+        """Queue the root of a finished entry again: its paths that still
+        exist, with the output folder it had. The finished entry stays."""
+        entry = self._queue.get(entry_id)
+        if entry is None or not entry.is_finished:
+            return vm.AddResult()
+        before = {other.id for other in self._queue.entries}
+        added = self.add_paths(list(entry.paths))
+        for new_id in added.entry_ids:
+            if new_id not in before and entry.chosen_output is not None:
+                # A folder that is no longer allowed is left out.
+                self.set_output(new_id, entry.chosen_output)
+        return added
+
+    # ------------------------------
+    # Start
+    # ------------------------------
+
+    def start(self) -> bool:
+        """Run the entries that wait now, one after another, in queue order.
+
+        Every one of them is checked before anything is touched; an entry
+        that fails a check is not run. Returns False when no batch started.
+        """
+        if self._batch is not None:
+            return False
+        # The batch's roots are distinct and none is inside another.
+        self._queue.regroup()
+        runnable = self._check(self._queue.waiting())
+        if not runnable:
+            return False
+        self._batch = _Batch(RunControl(), [entry.id for entry in runnable])
+        # The window's own sink, for the length of the batch.
+        events.set_sink(self._on_event)
+        self._changed("batch")
+        self._advance()
+        return True
+
+    def _check(self, entries: list[vm.QueueEntry]) -> list[vm.QueueEntry]:
+        """The checks at Start; returns the entries that may run."""
+        passed = []
+        for entry in entries:
+            problem = _problem(entry)
+            if problem is None:
+                passed.append(entry)
+            else:
+                self._fail(entry, problem)
+        refused = refused_outputs(passed)
+        for entry in passed:
+            if entry.id in refused:
+                self._fail(entry, _refusal_text(refused[entry.id]))
+        return [entry for entry in passed if entry.id not in refused]
+
+    def _fail(self, entry: vm.QueueEntry, reason: str) -> None:
+        entry.state = EntryState.FAILED
+        entry.failure = reason
+        entry.live = None
+        entry.result = failed_result(reason)
+        self._changed("entry", entry.id)
+
+    def _advance(self) -> None:
+        """Start the next entry of the batch, or end the batch."""
+        batch = self._batch
+        while batch is not None:
+            # Looked at again each time round: a listener of the changes
+            # made below may have cancelled or ended the batch.
+            if self._batch is not batch or batch.job is not None:
+                return
+            if batch.control.cancelled or not batch.pending:
+                self._end_batch()  # what did not start stays waiting
+                return
+            entry = self._queue.get(batch.pending[0])
+            if entry is None or not entry.is_waiting:
+                batch.pending.pop(0)  # removed, or merged away, meanwhile
+                continue
+            if batch.control.pause_requested:
+                # A pause reached between two entries: the next one stays
+                # waiting until `resume`.
+                if batch.state is not BatchState.PAUSED:
+                    batch.state = BatchState.PAUSED
+                    self._changed("batch")
+                return
+            batch.pending.pop(0)
+            # Again, right before it runs: it may have waited for hours.
+            problem = _problem(entry)
+            if problem is not None:
+                self._fail(entry, problem)
+                continue
+            entry.state = EntryState.RUNNING
+            entry.recycle_bin = bool(self._recycle_bin())
+            entry.live = vm.LiveView()
+            entry.messages = []
+            job = _Job(
+                entry.id,
+                entry.root,
+                tuple(entry.paths),
+                entry.chosen_output,
+                entry.recycle_bin,
+                batch,
+                # Opened here if need be, not on the worker.
+                self.books,
+            )
+            batch.job = job
+            self._changed("entry", entry.id)
+            self._threads.run_on_worker(lambda: self._run(job))
+            return
+
+    # ------------------------------
+    # Pause, resume, cancel
+    # ------------------------------
+
+    def pause(self) -> bool:
+        """Pause the batch after the archive in progress."""
+        batch = self._batch
+        if batch is None or batch.state is not BatchState.RUNNING:
+            return False
+        batch.state = BatchState.PAUSING
+        batch.control.request_pause()
+        self._changed("batch")
+        return True
+
+    def resume(self) -> bool:
+        """Go on, whether the pause had taken effect or not."""
+        batch = self._batch
+        if batch is None or batch.state not in (
+            BatchState.PAUSING,
+            BatchState.PAUSED,
+        ):
+            return False
+        batch.state = BatchState.RUNNING
+        batch.control.resume()
+        self._changed("batch")
+        self._advance()  # the next entry, when the pause was between two
+        return True
+
+    def cancel(self) -> bool:
+        """Cancel the batch: the running entry is ended and finished in
+        order, entries that have not started stay waiting."""
+        batch = self._batch
+        if batch is None or batch.state is BatchState.CANCELLING:
+            return False
+        batch.state = BatchState.CANCELLING
+        # First the request, then the prompt: the engine looks at the
+        # control when the prompt returns and does not try its answer.
+        batch.control.request_cancel()
+        self._answer(None)
+        self._changed("batch")
+        self._advance()  # ends the batch now when no entry is running
+        return True
+
+    def request_exit(self) -> bool:
+        """The user closes the window (and confirmed it, if a batch runs).
+
+        Without a batch, True: the program can exit now. Otherwise an open
+        prompt gets its default answer and the batch is cancelled; the
+        running entry is finished in order, and listeners get the change
+        "exit" when the program can exit.
+        """
+        if self._batch is None:
+            return True
+        self._exit_requested = True
+        self.cancel()
+        return self._batch is None
+
+    def _end_batch(self) -> None:
+        events.set_sink(None)
+        self._batch = None
+        self._changed("batch")
+        if self._exit_requested:
+            self._exit_requested = False
+            self._changed("exit")
+
+    # ------------------------------
+    # Answers to the prompts
+    # ------------------------------
+
+    def answer_password(self, password: str, destination: str = vm.SAVE_GLOBAL) -> bool:
+        """Try a typed password. If it opens the archive it is saved to
+        the global book, or with `SAVE_FOLDER` to the root's folder book.
+        The password is handed to the engine and kept nowhere here."""
+        return self._answer(_Typed(password, destination), vm.PasswordPrompt)
+
+    def skip_password(self) -> bool:
+        """Skip this archive."""
+        return self._answer(None, vm.PasswordPrompt)
+
+    def skip_all_passwords(self) -> bool:
+        """Skip this archive and every further password question of the
+        batch."""
+        return self._answer(SKIP_ALL, vm.PasswordPrompt)
+
+    def answer_recovery(self, revert: bool) -> bool:
+        """Revert the renames of the interrupted run, or keep the names."""
+        return self._answer(bool(revert), vm.RecoveryPrompt)
+
+    def close_prompt(self) -> bool:
+        """The dialog was closed: the default answer (skip, keep)."""
+        return self._answer(None)
+
+    def _answer(self, value: Any, kind: Optional[type] = None) -> bool:
+        """Give the open prompt its answer; False when there is none (of
+        that kind). None is the default answer of either prompt."""
+        asked = self._prompt
+        if asked is None or (kind is not None and not isinstance(asked.view, kind)):
+            return False
+        self._prompt = None
+        asked.slot.put(value)
+        entry = self._queue.get(asked.view.entry_id)
+        if entry is not None and entry.state is EntryState.NEEDS_ANSWER:
+            entry.state = EntryState.RUNNING
+            self._changed("entry", entry.id)
+        self._changed("prompt", asked.view.entry_id)
+        return True
+
+    # ------------------------------
+    # The worker's side
+    # ------------------------------
+
+    def _run(self, job: _Job) -> None:
+        """One engine call. Its end is posted, also when it raised."""
+        try:
+            finished = self._extract(job)
+        except Exception as exc:
+            finished = _failed(job, t("error.unexpected", detail=exc))
+        self._threads.post(finished)
+
+    def _extract(self, job: _Job) -> up.EntryFinished:
+        control = job.batch.control
+        if control.cancelled:
+            return up.EntryFinished(job.entry_id, EntryState.WAITING)
+        try:
+            # Without this check a missing engine would be reported as "not
+            # a valid archive" for every file, after names were restored.
+            archive_utils.resolve_seven_zip_path()
+        except archive_utils.SevenZipNotFoundError as exc:
+            return _failed(job, t("error.engine", detail=exc))
+        output_dirs = (
+            {path: job.chosen_output for path in job.paths}
+            if job.chosen_output is not None
+            else None
+        )
+        try:
+            results = main.extract_files(
+                list(job.paths),
+                use_recycle_bin=job.recycle_bin,
+                interactive=False,
+                books=job.books,
+                save_destination=lambda: job.destination,
+                output_dirs=output_dirs,
+                control=control,
+                prompt=lambda path: self._ask_password(job, path),
+                recover=lambda question: self._ask_recovery(job, question),
+            )
+        except output_location.OutputRefused as refused:
+            return _failed(job, _refusal_text(refused))
+        if not results:
+            # A cancel came before the root was started: nothing was touched.
+            return up.EntryFinished(job.entry_id, EntryState.WAITING)
+        result = results[0]
+        if result.cancelled:
+            state = EntryState.CANCELLED
+        elif result.unresolved:
+            state = EntryState.DONE_UNRESOLVED
+        else:
+            state = EntryState.DONE
+        # Only now, after the call: kept sources have their names back.
+        view = build_result(result, job.recycle_bin, job.extracted)
+        return up.EntryFinished(job.entry_id, state, view)
+
+    def _on_event(self, event: events.Event) -> None:
+        """The event sink. The fields that are shown are copied here, on
+        the thread the event arrives on, and only the copy is posted."""
+        batch = self._batch
+        job = batch.job if batch is not None else None
+        if job is None:
+            return
+        if isinstance(event, events.ItemOpened):
+            job.extracted.append(Extracted(event.item.id, event.files))
+        elif isinstance(event, events.SetAssembled):
+            volume_ids = tuple(volume.id for volume in event.volumes)
+            job.extracted.append(Extracted(event.primary.id, event.files, volume_ids))
+        update = up.snapshot(job.entry_id, event)
+        if update is not None:
+            self._threads.post(update)
+
+    def _ask_password(self, job: _Job, path: str) -> PromptAnswer:
+        """The engine's password prompt: blocks until the interface answers."""
+        batch = job.batch
+        if batch.control.cancelled:
+            return None
+        if batch.skip_all:
+            return SKIP_ALL
+        name = os.path.basename(path)
+        prompt = vm.PasswordPrompt(
+            job.entry_id, job.root, name, t("prompt.title", name=name)
+        )
+        answer = self._ask(job, prompt)
+        if answer is SKIP_ALL:
+            batch.skip_all = True
+            return SKIP_ALL
+        if isinstance(answer, _Typed):
+            job.destination = answer.destination
+            return answer.password
+        return None
+
+    def _ask_recovery(self, job: _Job, question: main.RecoveryQuestion) -> bool:
+        """The engine's interrupted-run question; True reverts the renames."""
+        if job.batch.control.cancelled:
+            return False
+        names = [
+            (os.path.basename(renamed), os.path.basename(original))
+            for renamed, original in question.renames
+        ]
+        shown = names[: main.RECOVERY_LIST_LIMIT]
+        more = len(names) - len(shown)
+        restored, other = question.restored, question.other_root
+        prompt = vm.RecoveryPrompt(
+            entry_id=job.entry_id,
+            root=job.root,
+            restored=restored,
+            restored_text=t("recovery.restored", count=restored) if restored else "",
+            total=len(names),
+            pending_text=t("recovery.pending", count=len(names)),
+            renames=tuple(shown),
+            rename_lines=tuple(
+                t("recovery.entry", renamed=renamed, original=original)
+                for renamed, original in shown
+            ),
+            more=more,
+            more_text=t("recovery.more", count=more) if more else "",
+            other_root=other or "",
+            other_root_text=t("recovery.other_root", root=other) if other else "",
+            question=t("gui.recovery.ask"),
+        )
+        return self._ask(job, prompt) is True
+
+    def _ask(self, job: _Job, prompt: vm.Prompt) -> Any:
+        """Post a question and wait for its answer (None: the default)."""
+        slot = AnswerSlot()
+        self._threads.post(up.PromptAsked(job.entry_id, prompt, slot))
+        return self._threads.wait(slot)
+
+    # ------------------------------
+    # Updates from the worker
+    # ------------------------------
+
+    def apply(self, update: up.Update) -> None:
+        """Take an update of the worker. Interface thread only."""
+        if isinstance(update, up.EntryFinished):
+            self._entry_finished(update)
+            return
+        if isinstance(update, up.PromptAsked):
+            self._prompt_asked(update)
+            return
+        entry = self._running_entry(update.entry_id)
+        if entry is None or entry.live is None:
+            return  # late news of an entry that is no longer running
+        live = entry.live
+        if isinstance(update, up.MessageAdded):
+            entry.messages.append(vm.Message(update.level, update.text))
+        elif isinstance(update, up.RoundStarted):
+            live.round = update.number
+            live.done, live.pending = update.done, update.pending
+        elif isinstance(update, up.ItemStarted):
+            # Worked on again: a mark it got earlier no longer holds.
+            _drop_lines(live, (update.item_id,))
+            live.current = vm.CurrentItem(update.item_id, update.name)
+        elif isinstance(update, up.ItemProgress):
+            if live.current is not None:
+                live.current = dataclasses.replace(
+                    live.current,
+                    percent=update.percent,
+                    bytes_done=update.bytes_done,
+                    bytes_total=update.bytes_total,
+                    bytes_text=update.bytes_text,
+                )
+        elif isinstance(update, up.ItemFinished):
+            _drop_lines(live, update.member_ids)
+            live.lines.append(
+                vm.LiveLine(
+                    item_id=update.item_id,
+                    name=update.name,
+                    text=update.text,
+                    files=update.files,
+                    password=update.password,
+                )
+            )
+            live.done += 1
+            live.pending = max(live.pending - 1, 0)
+            live.current = None
+        elif isinstance(update, up.ItemUnresolved):
+            _drop_lines(live, (update.item_id,))
+            live.lines.append(
+                vm.LiveLine(
+                    item_id=update.item_id,
+                    name=update.name,
+                    text=update.text,
+                    unresolved=True,
+                    reason=update.reason,
+                )
+            )
+            if live.current is not None and live.current.item_id == update.item_id:
+                live.current = None
+        elif isinstance(update, up.RunCancelled):
+            live.finishing = True
+            live.current = None
+        elif isinstance(update, up.RunPaused):
+            self._pause_reached()
+            return
+        else:
+            return
+        live.round_text = t("live.round", number=live.round)
+        live.archives_text = t(
+            "live.archives", done=live.done, total=live.done + live.pending
+        )
+        self._changed("entry", entry.id)
+
+    def _prompt_asked(self, update: up.PromptAsked) -> None:
+        batch = self._batch
+        entry = self._running_entry(update.entry_id)
+        if (
+            entry is None
+            or batch is None
+            or batch.state is BatchState.CANCELLING
+            or self._prompt is not None
+        ):
+            # Cancel was pressed while the question was on its way: it
+            # gets its default answer and is not shown.
+            update.slot.put(None)
+            return
+        self._prompt = _OpenPrompt(update.prompt, update.slot)
+        entry.state = EntryState.NEEDS_ANSWER
+        self._changed("entry", entry.id)
+        self._changed("prompt", entry.id)
+
+    def _pause_reached(self) -> None:
+        """The engine says it is paused. Only a pause that is still wanted
+        counts: this news may arrive after the user resumed or cancelled."""
+        batch = self._batch
+        if batch is not None and batch.state is BatchState.PAUSING:
+            batch.state = BatchState.PAUSED
+            self._changed("batch")
+
+    def _running_entry(self, entry_id: int) -> Optional[vm.QueueEntry]:
+        """The entry whose engine call is under way, if it is `entry_id`."""
+        batch = self._batch
+        if batch is None or batch.job is None or batch.job.entry_id != entry_id:
+            return None
+        return self._queue.get(entry_id)
+
+    def _entry_finished(self, update: up.EntryFinished) -> None:
+        batch = self._batch
+        if batch is not None and batch.job is not None:
+            if batch.job.entry_id == update.entry_id:
+                batch.job = None
+        if self._prompt is not None and self._prompt.view.entry_id == update.entry_id:
+            self._answer(None)  # cannot be open any more: its call returned
+        entry = self._queue.get(update.entry_id)
+        if entry is not None:
+            entry.live = None
+            if update.state is EntryState.WAITING:
+                self._queue.wait_again(entry.id)
+                self._changed("queue")
+            elif update.state is EntryState.FAILED:
+                self._fail(entry, update.failure)
+            else:
+                entry.state = update.state
+                entry.result = update.result
+                self._changed("entry", entry.id)
+        self._advance()
+
+
+def _drop_lines(live: vm.LiveView, item_ids: Sequence[int]) -> None:
+    live.lines = [line for line in live.lines if line.item_id not in item_ids]
+
+
+def _problem(entry: vm.QueueEntry) -> Optional[str]:
+    """Why `entry` must not run, for the user; None when it may."""
+    gone = missing_path(entry)
+    if gone is not None:
+        return t("gui.failed.missing_path", path=gone)
+    if root_in_use(entry.root):
+        return t("gui.failed.in_use", root=entry.root)
+    return None
+
+
+def _refusal_text(refused: output_location.OutputRefused) -> str:
+    return t(f"error.{refused.code}", **refused.params)
+
+
+def _failed(job: _Job, reason: str) -> up.EntryFinished:
+    return up.EntryFinished(job.entry_id, EntryState.FAILED, failure=reason)
