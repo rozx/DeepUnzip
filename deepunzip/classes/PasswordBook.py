@@ -303,10 +303,11 @@ class BookFile:
     def _back_up(self, path: str, encoding: str) -> Optional[str]:
         """Keep the original bytes of a book that was decoded by guessing.
 
-        The backup is created exclusively, with access no broader than the
-        book's (owner-only on POSIX; on Windows the book's access list from
-        its creation, or owner-only if that list cannot be read): an earlier
-        backup, or a link at its name, is never written.
+        The backup is created exclusively and owner-only from its creation
+        (POSIX 0600, Windows an owner-only protected list): an earlier
+        backup, or a link at its name, is never written. The book's own list
+        is not copied: it would be read by path after the bytes were, so a
+        book replaced in between could lend the backup broader access.
         """
         if encoding not in _LEGACY_ENCODINGS and encoding != _LOSSY:
             return None
@@ -314,17 +315,9 @@ class BookFile:
         with open(path, "rb") as source:
             data = source.read()
         try:
-            fd = utils.create_private(backup, path)
+            fd = utils.create_private(backup, None)
         except FileExistsError:
             return None  # never overwrite an earlier backup
-        except OSError:
-            if sys.platform != "win32":
-                raise
-            # The book's access list could not be read: owner-only instead.
-            try:
-                fd = utils.create_private(backup, None)
-            except FileExistsError:
-                return None
         try:
             with os.fdopen(fd, "wb") as handle:
                 handle.write(data)

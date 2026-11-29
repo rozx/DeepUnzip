@@ -19,56 +19,43 @@ def test_only_the_auto_inherited_flag_is_dropped():
     assert strip("D:P(A;;FA;;;SY)") != strip("D:P(A;;FA;;;BA)")
 
 
-# ---------- item: a replacement must not inherit more than the book had ----
+# ---------- a replacement is created with a frozen, protected copy ----------
 
 
 BOOK = "D:AI(A;;FA;;;OW)(A;ID;FA;;;SY)(A;ID;FA;;;BA)"
 
 
-def test_a_staging_file_with_the_same_entries_is_kept_as_it_is():
-    staging = "D:AI(A;;FA;;;OW)(A;ID;FA;;;SY)(A;ID;FA;;;BA)"
-    assert utils._narrowing_sddl(BOOK, staging) is None
-
-
-def test_a_staging_file_that_inherited_more_gets_the_books_entries_protected():
-    # The book was moved into a folder that grants Everyone read access.
-    staging = "D:AI(A;;FA;;;OW)(A;ID;FA;;;SY)(A;ID;FA;;;BA)(A;ID;FR;;;WD)"
-    assert (
-        utils._narrowing_sddl(BOOK, staging)
-        == "D:P(A;;FA;;;OW)(A;;FA;;;SY)(A;;FA;;;BA)"
-    )
-
-
-def test_an_access_list_that_cannot_be_compared_refuses_the_save():
-    conditional = "D:AI(XA;;FA;;;WD;(@User.x == 1))"
-    with pytest.raises(OSError):
-        utils._narrowing_sddl(conditional, conditional)
-
-
-def test_a_staging_file_whose_access_cannot_be_narrowed_is_refused(monkeypatch):
-    """The decision and the Windows calls behind it: a failure to re-apply
-    the book's entries refuses the save and leaves no staging file."""
-    calls = []
-    monkeypatch.setattr(utils, "_handle_sddl", lambda handle: BOOK + "(A;ID;FR;;;WD)")
+def test_a_replacement_is_created_with_every_entry_of_the_book_protected(
+    monkeypatch,
+):
+    """Explicit and currently inherited entries alike, as one protected list,
+    so nothing the staging file's folder grants is ever added to it."""
     monkeypatch.setattr(utils, "_path_sddl", lambda path: BOOK)
-
-    def refuse(handle, sddl):
-        calls.append(sddl)
-        raise OSError("access list not set")
-
-    monkeypatch.setattr(utils, "_apply_protected_sddl", refuse)
-    with pytest.raises(OSError):
-        utils._keep_access_no_broader(object(), "book.txt")
-    assert calls == ["D:P(A;;FA;;;OW)(A;;FA;;;SY)(A;;FA;;;BA)"]
+    sddl = utils._creation_sddl("book.txt")
+    assert sddl == "D:P(A;;FA;;;OW)(A;;FA;;;SY)(A;;FA;;;BA)"
+    assert sddl.startswith("D:P")
 
 
-def test_a_staging_file_that_matches_is_not_touched(monkeypatch):
-    monkeypatch.setattr(utils, "_handle_sddl", lambda handle: BOOK)
-    monkeypatch.setattr(utils, "_path_sddl", lambda path: BOOK)
-    monkeypatch.setattr(
-        utils, "_apply_protected_sddl", lambda handle, sddl: pytest.fail("touched")
-    )
-    utils._keep_access_no_broader(object(), "book.txt")
+def test_a_new_file_is_created_owner_only():
+    assert utils._creation_sddl(None) == "D:P(A;;FA;;;OW)"
+
+
+def test_an_access_list_that_cannot_be_copied_refuses_the_save(monkeypatch):
+    for book in ("D:AI(XA;;FA;;;WD;(@User.x == 1))", "D:NO_ACCESS_CONTROL"):
+        monkeypatch.setattr(utils, "_path_sddl", lambda path, book=book: book)
+        with pytest.raises(OSError):
+            utils._creation_sddl("book.txt")
+
+
+# ---------- OWNER RIGHTS entries depend on who owns the file ----------
+
+
+def test_owner_rights_entries_refuse_a_replacement_with_another_owner():
+    at_risk = utils._owner_rights_at_risk
+    assert at_risk(BOOK, "O:S-1-5-21-1", "O:S-1-5-21-2") is True
+    assert at_risk(BOOK, "O:S-1-5-21-1", "O:S-1-5-21-1") is False
+    no_ow = "D:(A;;FA;;;SY)(A;;FR;;;BA)"
+    assert at_risk(no_ow, "O:S-1-5-21-1", "O:S-1-5-21-2") is False
 
 
 # ---------- item: retry only sharing violations ----------

@@ -185,9 +185,11 @@ def test_legacy_code_page_is_backed_up_before_the_first_rewrite(tmp_path):
     assert backup.read_bytes() == b"keep me"
 
 
-def test_the_backup_is_created_as_privately_as_the_book(monkeypatch, tmp_path):
+def test_the_backup_is_created_owner_only(monkeypatch, tmp_path):
     """On Windows a plain os.open would give the backup the folder's
-    inherited access; it goes through the creator that gives it the book's."""
+    inherited access; it goes through the private creator, owner-only (the
+    book's list is not read by path after its bytes were, so a book replaced
+    in between cannot lend the backup its access)."""
     from deepunzip.modules import utils
 
     path = tmp_path / "passwords.txt"
@@ -204,11 +206,11 @@ def test_the_backup_is_created_as_privately_as_the_book(monkeypatch, tmp_path):
     book.add("new")
     book.save()
 
-    assert calls[0] == (str(path) + ".bak", str(path))
+    assert calls[0] == (str(path) + ".bak", None)
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows access lists")
-def test_a_windows_backup_has_the_books_access_list(tmp_path):
+def test_a_windows_backup_is_owner_only(tmp_path):
     import subprocess
 
     from deepunzip.modules import utils
@@ -226,7 +228,8 @@ def test_a_windows_backup_has_the_books_access_list(tmp_path):
     book.save()
 
     backup = str(path) + ".bak"
-    assert _access(utils._path_sddl(backup)) == _access(before)
+    assert _access(utils._path_sddl(backup)) == _access("D:P(A;;FA;;;OW)")
+    assert before  # the book's own list is left as it was
 
 
 def test_an_existing_backup_is_never_overwritten(tmp_path):
@@ -832,14 +835,22 @@ def test_a_new_windows_book_is_owner_only(tmp_path):
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows access lists")
-def test_a_windows_book_that_inherits_its_access_list_still_does(tmp_path):
+def test_a_windows_book_that_inherits_keeps_a_protected_copy_of_its_list(
+    tmp_path,
+):
+    """The accepted trade-off: the saved book gets every entry it had, now
+    protected, so later changes on its folder no longer reach it, but
+    nothing its folder grants is ever added to it."""
     from deepunzip.modules import utils
 
     book, path = _book(tmp_path, "alpha\n")
-    assert not utils._dacl_string(str(path)).startswith("D:P")
+    before = utils._dacl_string(str(path))
+    assert not before.startswith("D:P")
 
     book.add("beta")
     book.save()
 
-    assert not utils._dacl_string(str(path)).startswith("D:P")
+    after = utils._dacl_string(str(path))
+    assert after.startswith("D:P")
+    assert utils._plain_entries(after) == utils._plain_entries(before)
     assert path.read_text(encoding="utf-8") == "alpha\nbeta\n"

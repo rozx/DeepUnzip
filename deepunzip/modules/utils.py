@@ -176,10 +176,12 @@ def write_text_atomic(path: str, text: str, follow_link: bool = True) -> None:
     is never broader than the file it replaces, from its creation: on POSIX
     its mode is owner-only, no more than the owner had (0600 for a new
     file); on Windows a new file is owner-only, while a replacement is
-    created with the replaced file's access list (protected or inheriting,
-    as that file's was), which may grant other users what that file did,
-    and made no broader if it inherits more from its current folder. A
-    save whose access lists cannot be read, compared or set is refused.
+    created with a protected copy of every entry of the replaced file's
+    access list (explicit and inherited), which may grant other users what
+    that file did. The copy is frozen: later permission changes on the
+    folder no longer reach the saved file, but nothing the folder grants is
+    ever added to it. A save whose access list cannot be copied, or whose
+    OWNER RIGHTS entries would apply to another owner, is refused.
     When `path` is
     a link, the file it points to is replaced and the link is kept; with
     `follow_link=False` the entry at `path` itself is replaced, so a link
@@ -282,8 +284,7 @@ _DACL_SECURITY_INFORMATION = 0x00000004
 _OWNER_ONLY_SDDL = "D:P(A;;FA;;;OW)"
 _GENERIC_WRITE = 0x40000000
 _READ_CONTROL = 0x00020000
-_WRITE_DAC = 0x00040000
-_PROTECTED_DACL_SECURITY_INFORMATION = 0x80000000
+_OWNER_SECURITY_INFORMATION = 0x00000001
 _CREATE_NEW = 1
 _FILE_ATTRIBUTE_NORMAL = 0x80
 _ERROR_FILE_EXISTS = 80
@@ -319,11 +320,11 @@ def create_private(path: str, source: Optional[str]) -> int:
 
 
 def _create_windows(name: str, source: Optional[str]) -> int:
-    """Create the file `name` exclusively with CreateFileW and a security
-    descriptor: `source`'s (its access list, protected or inheriting as it
-    is, and made no broader than it), or an owner-only one. Raises
-    FileExistsError if the name is taken, OSError on any other failure,
-    leaving nothing behind."""
+    """Create the file `name` exclusively with CreateFileW and a protected
+    security descriptor already in place (`_creation_sddl`): a frozen copy
+    of `source`'s entries, or an owner-only one. Raises FileExistsError if
+    the name is taken, OSError on any other failure, leaving nothing behind.
+    """
     if sys.platform != "win32":
         raise OSError("files are created this way on Windows only")
     import ctypes
@@ -354,14 +355,15 @@ def _create_windows(name: str, source: Optional[str]) -> int:
         ]
 
     invalid = ctypes.c_void_p(-1).value
-    descriptor = _security_descriptor(source)
+    creation = _creation_sddl(source)
+    descriptor = _security_descriptor(creation)
     try:
         attributes = _SecurityAttributes(
             ctypes.sizeof(_SecurityAttributes), descriptor, False
         )
         handle = kernel32.CreateFileW(
             name,
-            _GENERIC_WRITE | _READ_CONTROL | _WRITE_DAC,
+            _GENERIC_WRITE | _READ_CONTROL,
             0,
             ctypes.byref(attributes),
             _CREATE_NEW,
@@ -374,11 +376,12 @@ def _create_windows(name: str, source: Optional[str]) -> int:
                 raise FileExistsError(error, "the file exists", name)
             raise ctypes.WinError(error)
         try:
-            if source is not None:
-                # An inheriting file takes the entries of the folder it is
-                # in now, which may grant more than `source` had (a book
-                # moved here): then it gets `source`'s entries, protected.
-                _keep_access_no_broader(handle, source)
+            if source is not None and _owner_rights_at_risk(
+                creation, _path_owner(source), _handle_owner(handle)
+            ):
+                # OWNER RIGHTS entries stand for whoever owns the file: with
+                # another owner they would grant or deny someone else.
+                raise OSError("the replacement would have another owner")
             return int(msvcrt.open_osfhandle(handle, os.O_WRONLY | os.O_BINARY))
         except OSError:
             kernel32.CloseHandle(handle)
@@ -389,55 +392,50 @@ def _create_windows(name: str, source: Optional[str]) -> int:
         kernel32.LocalFree(descriptor)
 
 
-def _security_descriptor(source: Optional[str]) -> int:
-    """A self-relative security descriptor (LocalFree it): `source`'s access
-    list, or the owner-only one. Windows only."""
+def _creation_sddl(source: Optional[str]) -> str:
+    """The access list a new file is created with, as SDDL: owner-only for
+    a new file; for a replacement every entry of `source`, explicit and
+    inherited alike, as one protected list. The copy is frozen: permission
+    changes made later on its folder do not reach the saved file, but
+    nothing the folder grants now is ever added to it. Raises OSError for a
+    list that cannot be copied entry by entry, so the save is refused."""
+    if source is None:
+        return _OWNER_ONLY_SDDL
+    entries = _plain_entries(_path_sddl(source))
+    if entries == ["NO_ACCESS_CONTROL"]:
+        raise OSError("a file without an access list is not copied")
+    return "D:P" + "".join("(" + entry + ")" for entry in entries)
+
+
+def _owner_rights_at_risk(sddl: str, book_owner: str, new_owner: str) -> bool:
+    """True if `sddl` has OWNER RIGHTS ("OW") entries and the replacement
+    would be owned by someone else, which would change what they mean."""
+    has_owner_rights = any(
+        entry.split(";")[5] == "OW" for entry in _plain_entries(sddl)
+    )
+    return has_owner_rights and book_owner != new_owner
+
+
+def _security_descriptor(sddl: str) -> int:
+    """A self-relative security descriptor for `sddl` (LocalFree it).
+    Windows only."""
     if sys.platform != "win32":
-        raise OSError("security descriptors are read on Windows only")
+        raise OSError("security descriptors are built on Windows only")
     import ctypes
     from ctypes import wintypes
 
     advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
     descriptor = ctypes.c_void_p()
-    if source is None:
-        advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [
-            wintypes.LPCWSTR,
-            wintypes.DWORD,
-            ctypes.POINTER(ctypes.c_void_p),
-            ctypes.c_void_p,
-        ]
-        advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW.restype = (
-            wintypes.BOOL
-        )
-        if not advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW(
-            _OWNER_ONLY_SDDL, 1, ctypes.byref(descriptor), None
-        ):
-            raise ctypes.WinError(ctypes.get_last_error())
-    else:
-        advapi32.GetNamedSecurityInfoW.argtypes = [
-            wintypes.LPCWSTR,
-            ctypes.c_int,
-            wintypes.DWORD,
-            ctypes.c_void_p,
-            ctypes.c_void_p,
-            ctypes.POINTER(ctypes.c_void_p),
-            ctypes.c_void_p,
-            ctypes.POINTER(ctypes.c_void_p),
-        ]
-        advapi32.GetNamedSecurityInfoW.restype = wintypes.DWORD
-        dacl = ctypes.c_void_p()
-        error = advapi32.GetNamedSecurityInfoW(
-            source,
-            _SE_FILE_OBJECT,
-            _DACL_SECURITY_INFORMATION,
-            None,
-            None,
-            ctypes.byref(dacl),
-            None,
-            ctypes.byref(descriptor),
-        )
-        if error:
-            raise OSError(error, "could not read the access list", source)
+    convert = advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW
+    convert.argtypes = [
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.c_void_p,
+    ]
+    convert.restype = wintypes.BOOL
+    if not convert(sddl, 1, ctypes.byref(descriptor), None):
+        raise ctypes.WinError(ctypes.get_last_error())
     if not descriptor.value:
         raise OSError("no security descriptor")
     return descriptor.value
@@ -483,29 +481,11 @@ def _plain_entries(sddl: str) -> list[str]:
     return plain
 
 
-def _narrowing_sddl(book: str, staging: str) -> Optional[str]:
-    """None if the staging file's entries are the book's (inherited or not);
-    else the book's entries as a protected list, to give the staging file
-    so it grants no more than the book did. Raises OSError when the lists
-    cannot be compared, so the save is refused rather than guessed."""
-    entries = _plain_entries(book)
-    if entries == _plain_entries(staging):
-        return None
-    if entries == ["NO_ACCESS_CONTROL"]:
-        raise OSError("a book without an access list cannot be narrowed to")
-    return "D:P" + "".join("(" + entry + ")" for entry in entries)
-
-
-def _keep_access_no_broader(handle: object, source: str) -> None:
-    """Give the staging file behind `handle` the entries of `source` when
-    it took others from its folder. Raises OSError if that cannot be done."""
-    target = _narrowing_sddl(_path_sddl(source), _handle_sddl(handle))
-    if target is not None:
-        _apply_protected_sddl(handle, target)
-
-
-def _sddl_of(descriptor: object, where: str) -> str:
-    """Format a security descriptor's access list as SDDL (Windows only)."""
+def _sddl_of(
+    descriptor: object, where: str, info: int = _DACL_SECURITY_INFORMATION
+) -> str:
+    """Format part of a security descriptor (`info`: its access list by
+    default, or its owner) as SDDL (Windows only)."""
     if sys.platform != "win32":
         raise OSError("access lists are read on Windows only")
     import ctypes
@@ -526,9 +506,7 @@ def _sddl_of(descriptor: object, where: str) -> str:
     kernel32.LocalFree.restype = ctypes.c_void_p
     text = wintypes.LPWSTR()
     try:
-        if not convert(
-            descriptor, 1, _DACL_SECURITY_INFORMATION, ctypes.byref(text), None
-        ):
+        if not convert(descriptor, 1, info, ctypes.byref(text), None):
             raise OSError(ctypes.get_last_error(), "could not format", where)
         return str(text.value)
     finally:
@@ -536,8 +514,9 @@ def _sddl_of(descriptor: object, where: str) -> str:
             kernel32.LocalFree(ctypes.cast(text, ctypes.c_void_p))
 
 
-def _path_sddl(path: str) -> str:
-    """The access list of the file at `path` as SDDL (Windows only)."""
+def _path_sddl(path: str, info: int = _DACL_SECURITY_INFORMATION) -> str:
+    """The access list (or with `info`, the owner) of the file at `path` as
+    SDDL (Windows only)."""
     if sys.platform != "win32":
         raise OSError("access lists are read on Windows only")
     import ctypes
@@ -558,13 +537,14 @@ def _path_sddl(path: str) -> str:
     advapi32.GetNamedSecurityInfoW.restype = wintypes.DWORD
     kernel32.LocalFree.argtypes = [ctypes.c_void_p]
     kernel32.LocalFree.restype = ctypes.c_void_p
+    owner = ctypes.c_void_p()
     dacl = ctypes.c_void_p()
     descriptor = ctypes.c_void_p()
     error = advapi32.GetNamedSecurityInfoW(
         path,
         _SE_FILE_OBJECT,
-        _DACL_SECURITY_INFORMATION,
-        None,
+        info,
+        ctypes.byref(owner),
         None,
         ctypes.byref(dacl),
         None,
@@ -573,13 +553,14 @@ def _path_sddl(path: str) -> str:
     if error:
         raise OSError(error, "could not read the access list", path)
     try:
-        return _sddl_of(descriptor.value, path)
+        return _sddl_of(descriptor.value, path, info)
     finally:
         kernel32.LocalFree(descriptor)
 
 
-def _handle_sddl(handle: object) -> str:
-    """The access list of the open file `handle` as SDDL (Windows only)."""
+def _handle_sddl(handle: object, info: int = _DACL_SECURITY_INFORMATION) -> str:
+    """The access list (or with `info`, the owner) of the open file `handle`
+    as SDDL (Windows only)."""
     if sys.platform != "win32":
         raise OSError("access lists are read on Windows only")
     import ctypes
@@ -600,13 +581,14 @@ def _handle_sddl(handle: object) -> str:
     advapi32.GetSecurityInfo.restype = wintypes.DWORD
     kernel32.LocalFree.argtypes = [ctypes.c_void_p]
     kernel32.LocalFree.restype = ctypes.c_void_p
+    owner = ctypes.c_void_p()
     dacl = ctypes.c_void_p()
     descriptor = ctypes.c_void_p()
     error = advapi32.GetSecurityInfo(
         handle,
         _SE_FILE_OBJECT,
-        _DACL_SECURITY_INFORMATION,
-        None,
+        info,
+        ctypes.byref(owner),
         None,
         ctypes.byref(dacl),
         None,
@@ -615,74 +597,19 @@ def _handle_sddl(handle: object) -> str:
     if error:
         raise OSError(error, "could not read the staging file's access list")
     try:
-        return _sddl_of(descriptor.value, "staging file")
+        return _sddl_of(descriptor.value, "staging file", info)
     finally:
         kernel32.LocalFree(descriptor)
 
 
-def _apply_protected_sddl(handle: object, sddl: str) -> None:
-    """Set the open file `handle`'s access list to `sddl`, protected so the
-    folder's inheritable entries are not added (Windows only)."""
-    if sys.platform != "win32":
-        raise OSError("access lists are set on Windows only")
-    import ctypes
-    from ctypes import wintypes
+def _path_owner(path: str) -> str:
+    """The owner of the file at `path`, as SDDL ("O:..."); Windows only."""
+    return _path_sddl(path, _OWNER_SECURITY_INFORMATION)
 
-    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    to_descriptor = advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW
-    to_descriptor.argtypes = [
-        wintypes.LPCWSTR,
-        wintypes.DWORD,
-        ctypes.POINTER(ctypes.c_void_p),
-        ctypes.c_void_p,
-    ]
-    to_descriptor.restype = wintypes.BOOL
-    advapi32.GetSecurityDescriptorDacl.argtypes = [
-        ctypes.c_void_p,
-        ctypes.POINTER(wintypes.BOOL),
-        ctypes.POINTER(ctypes.c_void_p),
-        ctypes.POINTER(wintypes.BOOL),
-    ]
-    advapi32.GetSecurityDescriptorDacl.restype = wintypes.BOOL
-    advapi32.SetSecurityInfo.argtypes = [
-        wintypes.HANDLE,
-        ctypes.c_int,
-        wintypes.DWORD,
-        ctypes.c_void_p,
-        ctypes.c_void_p,
-        ctypes.c_void_p,
-        ctypes.c_void_p,
-    ]
-    advapi32.SetSecurityInfo.restype = wintypes.DWORD
-    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
-    kernel32.LocalFree.restype = ctypes.c_void_p
-    descriptor = ctypes.c_void_p()
-    if not to_descriptor(sddl, 1, ctypes.byref(descriptor), None):
-        raise OSError(ctypes.get_last_error(), "could not build the access list")
-    try:
-        present, defaulted = wintypes.BOOL(), wintypes.BOOL()
-        dacl = ctypes.c_void_p()
-        if not advapi32.GetSecurityDescriptorDacl(
-            descriptor,
-            ctypes.byref(present),
-            ctypes.byref(dacl),
-            ctypes.byref(defaulted),
-        ):
-            raise OSError(ctypes.get_last_error(), "could not read the access list")
-        error = advapi32.SetSecurityInfo(
-            handle,
-            _SE_FILE_OBJECT,
-            _DACL_SECURITY_INFORMATION | _PROTECTED_DACL_SECURITY_INFORMATION,
-            None,
-            None,
-            dacl,
-            None,
-        )
-        if error:
-            raise OSError(error, "could not set the staging file's access list")
-    finally:
-        kernel32.LocalFree(descriptor)
+
+def _handle_owner(handle: object) -> str:
+    """The owner of the open file `handle`, as SDDL; Windows only."""
+    return _handle_sddl(handle, _OWNER_SECURITY_INFORMATION)
 
 
 # The tests read access lists through this name.
