@@ -363,6 +363,14 @@ def other_volume(monkeypatch):
         return real_rename(source, target, **kwargs)
 
     monkeypatch.setattr(wp.os, "rename", rename)
+    real_link = os.link
+
+    def link(source, target, **kwargs):
+        if "library" in Path(target).parts and "library" not in Path(source).parts:
+            raise OSError(errno.EXDEV, "Invalid cross-device link")
+        return real_link(source, target, **kwargs)
+
+    monkeypatch.setattr(wp.os, "link", link)
 
 
 def test_move_to_another_volume_goes_through_a_temporary_name(
@@ -372,14 +380,14 @@ def test_move_to_another_volume_goes_through_a_temporary_name(
     out = tmp_path / "library"
     write(root / "A.7z", archive({"a.txt": "a"}))
     renamed = []
-    real_replace = os.replace
+    real_publish = wp._publish
 
-    def replace(source, target):
-        if os.path.basename(target) == "a.txt":
+    def publish(source, target):
+        if os.path.basename(target) == "a.txt" and source.startswith(str(out)):
             renamed.append((os.path.dirname(source), os.path.exists(target)))
-        return real_replace(source, target)
+        return real_publish(source, target)
 
-    monkeypatch.setattr(wp.os, "replace", replace)
+    monkeypatch.setattr(wp, "_publish", publish)
 
     result, _ = run_pool(root, output_dir=str(out))
 
@@ -422,6 +430,52 @@ def test_failed_copy_to_another_volume_leaves_no_partial_file(
     )
 
     assert sorted(os.listdir(out)) == ["movie.mkv", "ok.txt"]
+    assert result.unresolved == []
+
+
+def test_move_never_replaces_a_file_that_is_already_there(tmp_path):
+    source = _folder(tmp_path / "work") / "a.txt"
+    source.write_text("new", encoding="utf-8")
+    taken = _folder(tmp_path / "out") / "a.txt"
+    taken.write_text("theirs", encoding="utf-8")
+
+    with pytest.raises(FileExistsError):
+        wp.move_file(str(source), str(taken))
+
+    assert taken.read_text(encoding="utf-8") == "theirs"
+    assert source.read_text(encoding="utf-8") == "new"
+
+
+def test_copy_to_another_volume_never_replaces_a_file_that_is_already_there(
+    tmp_path, other_volume
+):
+    source = _folder(tmp_path / "work") / "a.txt"
+    source.write_text("new", encoding="utf-8")
+    taken = _folder(tmp_path / "library") / "a.txt"
+    taken.write_text("theirs", encoding="utf-8")
+
+    with pytest.raises(FileExistsError):
+        wp.move_file(str(source), str(taken))
+
+    assert taken.read_text(encoding="utf-8") == "theirs"
+    assert source.read_text(encoding="utf-8") == "new"
+    assert os.listdir(taken.parent) == ["a.txt"]  # no partial file is left
+
+
+def test_name_taken_by_another_writer_during_the_move_gets_a_number(tmp_path):
+    root = _folder(tmp_path / "in")
+    out = tmp_path / "library"
+    write(root / "A.7z", archive({"a.txt": "ours"}))
+
+    def mover(source, target):
+        if not os.path.exists(out / "a.txt"):
+            write(out / "a.txt", "theirs")  # another run published it first
+        return wp.move_file(source, target)
+
+    result, _ = run_pool(root, output_dir=str(out), mover=mover)
+
+    assert (out / "a.txt").read_text(encoding="utf-8") == "theirs"
+    assert (out / "a_1.txt").read_text(encoding="utf-8") == "ours"
     assert result.unresolved == []
 
 

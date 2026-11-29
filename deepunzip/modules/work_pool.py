@@ -19,6 +19,7 @@ openspec/changes/archive/2026-11-29-add-run-control/design.md).
 """
 
 import contextlib
+import errno
 import hashlib
 import json
 import os
@@ -511,6 +512,43 @@ def _default_remove(path: str) -> bool:
 # A file being copied to an output folder on another volume has this name
 # prefix until it is complete.
 PARTIAL_PREFIX = ".deepunzip-part-"
+# How many numbered names a move tries when other writers keep taking them.
+_MAX_NAME_ATTEMPTS = 100
+
+
+def _publish(source: str, destination: str) -> None:
+    """Rename `source` to `destination`, never replacing a file already there.
+
+    Another run may publish a file of the same name between the check for a
+    free name and the move; it then keeps its file and this one raises
+    FileExistsError. On Windows a rename refuses an existing destination. On
+    other systems a rename would replace it, so the file is hard-linked under
+    the new name, which fails if the name is taken, and the old name removed.
+    Where hard links are not possible (some file systems, a symbolic link)
+    the name is checked just before the rename instead.
+    """
+    if sys.platform == "win32":
+        os.rename(source, destination)
+        return
+    if not os.path.islink(source):
+        try:
+            os.link(source, destination, follow_symlinks=False)
+        except FileExistsError:
+            raise
+        except OSError as error:
+            if error.errno == errno.EXDEV:
+                raise
+        else:
+            try:
+                os.unlink(source)
+            except OSError:
+                with contextlib.suppress(OSError):
+                    os.unlink(destination)
+                raise
+            return
+    if os.path.lexists(destination):
+        raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), destination)
+    os.rename(source, destination)
 
 
 def _copy_complete(source: str, destination: str) -> None:
@@ -518,8 +556,11 @@ def _copy_complete(source: str, destination: str) -> None:
     folder = os.path.dirname(destination)
     partial = os.path.join(folder, PARTIAL_PREFIX + uuid.uuid4().hex[:8])
     try:
-        shutil.copy2(source, partial)
-        os.replace(partial, destination)
+        if os.path.islink(source):
+            os.symlink(os.readlink(source), partial)
+        else:
+            shutil.copy2(source, partial)
+        _publish(partial, destination)
     except BaseException:
         with contextlib.suppress(OSError):
             os.remove(partial)
@@ -533,9 +574,18 @@ def move_file(source: str, destination: str) -> None:
     volume: the file is then copied under a temporary name in the destination
     folder and renamed when the copy is complete, and a failed copy removes
     the temporary file. A partial file under the final name would pass for a
-    different file of that name in the next run.
+    different file of that name in the next run. Neither way replaces a file
+    that is already under `destination`: FileExistsError, nothing moved.
     """
-    shutil.move(source, destination, copy_function=_copy_complete)
+    try:
+        _publish(source, destination)
+        return
+    except FileExistsError:
+        raise
+    except OSError:
+        pass  # another volume, most likely; a copy tells the real reason
+    _copy_complete(source, destination)
+    os.unlink(source)
 
 
 # ------------------------------
@@ -1361,8 +1411,19 @@ class WorkPool:
             counter += 1
         try:
             os.makedirs(os.path.dirname(destination), exist_ok=True)
-            self.mover(item.path, destination)
         except OSError:
+            return False
+        for _attempt in range(_MAX_NAME_ATTEMPTS):
+            try:
+                self.mover(item.path, destination)
+                break
+            except FileExistsError:
+                # Another writer took the name after it was found free.
+                destination = f"{stem}_{counter}{ext}"
+                counter += 1
+            except OSError:
+                return False
+        else:
             return False
         copies.added(destination)
         item.output_path = destination

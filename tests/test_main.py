@@ -284,14 +284,14 @@ def test_leftover_is_kept_when_this_run_keeps_its_work_directory(
     leftover = _leftover_with_partial_output(tmp_path)
     (tmp_path / "A.7z").write_bytes(b"dummy")
     fake_7z["contents"]["A.7z"] = {"movie.mp4": "m"}
-    real_move = shutil.move
+    real_move = main.work_pool.move_file
 
-    def move(src, dst, **kwargs):
+    def move(src, dst):
         if src.endswith("movie.mp4"):
             raise OSError("path too long")
-        return real_move(src, dst, **kwargs)
+        return real_move(src, dst)
 
-    monkeypatch.setattr(main.work_pool.shutil, "move", move)
+    monkeypatch.setattr(main.work_pool, "move_file", move)
 
     (result,) = main.extract_files([str(tmp_path)])
 
