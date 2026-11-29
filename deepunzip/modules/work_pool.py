@@ -478,6 +478,37 @@ def work_dir_in_use(work_dir: str) -> bool:
     return pid != os.getpid() and _process_running(pid)
 
 
+def live_work_dir_overlapping(root: str) -> Optional[str]:
+    """A work directory of another running process whose run overlaps a run
+    on `root`, or None.
+
+    That is one anywhere in what a scan of `root` takes in (below `root`,
+    skipping the output folders and work directories as `read_dir` does,
+    following no links): that run is working on part of this input. And
+    one directly in an ancestor of `root`: a run there scans `root` too.
+    The search stops at the first one found.
+    """
+    for folder, dirs, _files in os.walk(root):
+        keep = []
+        for name in dirs:
+            path = os.path.join(folder, name)
+            if name.startswith(WORK_DIR_PREFIX):
+                if work_dir_in_use(path):
+                    return path
+            elif name != OUTPUT_FOLDER:
+                keep.append(name)
+        dirs[:] = keep
+    current = os.path.abspath(root)
+    while True:
+        parent = os.path.dirname(current)
+        if parent == current:
+            return None
+        for leftover in leftover_work_dirs(parent):
+            if work_dir_in_use(leftover):
+                return leftover
+        current = parent
+
+
 def _process_running(pid: int) -> bool:
     if pid <= 0:
         return False

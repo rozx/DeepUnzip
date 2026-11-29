@@ -161,11 +161,10 @@ def missing_path(entry: QueueEntry) -> Optional[str]:
 
 
 def root_in_use(root: str) -> bool:
-    """True if another running process has a work directory in `root`."""
-    return any(
-        work_pool.work_dir_in_use(folder)
-        for folder in work_pool.leftover_work_dirs(root)
-    )
+    """True if another running process works on part of what a run on
+    `root` would scan: in `root`, in a folder below it, or on a folder
+    that encloses it (`work_pool.live_work_dir_overlapping`)."""
+    return work_pool.live_work_dir_overlapping(root) is not None
 
 
 def refused_outputs(

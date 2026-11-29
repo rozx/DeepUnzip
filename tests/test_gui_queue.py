@@ -530,6 +530,43 @@ def test_root_in_use_only_for_a_work_directory_of_another_running_process(
     assert root_in_use(str(a)) is True
 
 
+def _live_run_in(monkeypatch, folder):
+    work = folder / "temp.deepunzip-live"
+    work.mkdir()
+    monkeypatch.setattr(wp, "_process_running", lambda pid: True)
+    wp.mark_work_dir(str(work), pid=os.getpid() + 1)
+    return work
+
+
+def test_a_run_in_a_subfolder_makes_the_folder_busy(monkeypatch, tmp_path):
+    """A scan of downloads takes in downloads/child, which another program
+    is extracting."""
+    downloads = _folder(tmp_path, "downloads")
+    child = _folder(downloads, "child")
+    _live_run_in(monkeypatch, child)
+
+    assert root_in_use(str(downloads)) is True
+
+
+def test_a_run_on_an_enclosing_folder_makes_the_folder_busy(monkeypatch, tmp_path):
+    """Another program extracting downloads scans downloads/child too."""
+    downloads = _folder(tmp_path, "downloads")
+    child = _folder(downloads, "child")
+    _live_run_in(monkeypatch, downloads)
+
+    assert root_in_use(str(child)) is True
+
+
+def test_runs_outside_the_scan_do_not_make_the_folder_busy(monkeypatch, tmp_path):
+    downloads = _folder(tmp_path, "downloads")
+    sibling = _folder(tmp_path, "sibling")
+    output = _folder(downloads, "unzipped")
+    _live_run_in(monkeypatch, sibling)
+    _live_run_in(monkeypatch, output)  # the output folder is not scanned
+
+    assert root_in_use(str(downloads)) is False
+
+
 # ------------------------------
 # Entries whose paths changed on disk while they waited
 # ------------------------------
