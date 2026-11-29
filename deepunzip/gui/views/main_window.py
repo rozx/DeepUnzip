@@ -32,8 +32,7 @@ from deepunzip.gui.views.dialogs import (
     RecoveryDialog,
 )
 from deepunzip.gui.views.password_views import GlobalPasswordsPage
-from deepunzip.gui.views.rail import ORDER_PASSWORDS
-from deepunzip.gui.views.rail import Rail
+from deepunzip.gui.views.rail import ORDER_PASSWORDS, Rail
 from deepunzip.gui.views.services import Services, system_services
 from deepunzip.gui.views.tasks_page import TasksPage
 from deepunzip.modules.i18n import t
@@ -206,6 +205,13 @@ class MainWindow(QMainWindow):
     # ---------- closing ----------
 
     def closeEvent(self, event: QCloseEvent) -> None:
+        # Closing leaves the page that is shown: it is asked first, as when
+        # another page's button is pressed, and closes the window itself
+        # once it may be left.
+        ask = getattr(self.pages.currentWidget(), "before_leave", None)
+        if not self._may_close and ask is not None and not ask(self.close):
+            event.ignore()
+            return
         if self._may_close or self._controller.batch_view().safe_to_exit:
             event.accept()
             return

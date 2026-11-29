@@ -595,6 +595,57 @@ def test_save_that_fails_on_leaving_keeps_the_page(monkeypatch, opened):
     assert "read-only" in ui.page.error_text.text()
 
 
+def test_closing_the_window_with_unsaved_edits_asks_first(opened, program_dir):
+    ui = opened()
+    _click(ui.page.form.switch)
+
+    ui.window.close()
+    process_events()
+
+    dialog = ui.page.dialog()
+    assert ui.window.isVisible()
+    assert dialog is not None and dialog.isVisible()
+
+    _click(dialog.stay_button)
+
+    assert ui.window.isVisible() and ui.editor.view().dirty
+    assert not _user_file(program_dir).exists()
+
+
+def test_closing_the_window_with_save_saves_and_closes(opened, program_dir):
+    ui = opened()
+    _click(ui.page.form.switch)
+    ui.window.close()
+    process_events()
+
+    _click(ui.page.dialog().save_button)
+
+    assert not ui.window.isVisible()
+    saved = json.loads(_user_file(program_dir).read_text(encoding="utf-8"))["rules"]
+    assert saved[0]["enabled"] is False
+
+
+def test_closing_the_window_with_discard_closes_without_saving(opened, program_dir):
+    ui = opened()
+    _click(ui.page.form.switch)
+    ui.window.close()
+    process_events()
+
+    _click(ui.page.dialog().discard_button)
+
+    assert not ui.window.isVisible()
+    assert not _user_file(program_dir).exists()
+
+
+def test_closing_the_window_without_unsaved_edits_asks_nothing(opened):
+    ui = opened()
+
+    ui.window.close()
+    process_events()
+
+    assert not ui.window.isVisible() and ui.page.dialog() is None
+
+
 def test_page_that_is_shown_again_reads_the_rules_file(opened, program_dir):
     ui = opened()
     _click(ui.window.rail.tasks)
