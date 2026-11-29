@@ -212,6 +212,11 @@ class RenameHistory:
             original = entry["original"]
 
             if not os.path.exists(renamed):
+                if entry.get("kind") == KIND_RELOCATION:
+                    # A volume that is not where it was moved may still be in
+                    # its work directory under another name: the record keeps
+                    # that directory from being removed as a leftover.
+                    continue
                 self.entries.remove(entry)
                 self._persist()
                 continue

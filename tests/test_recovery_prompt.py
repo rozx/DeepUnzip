@@ -524,3 +524,24 @@ def test_the_history_is_not_written_through_a_link_at_its_own_name(tmp_path):
 
     assert victim.read_text(encoding="utf-8") == "do not touch\n"
     assert not os.path.islink(root / HISTORY_FILENAME)
+
+
+def test_a_volume_that_cannot_be_found_keeps_its_folder_through_a_whole_run(
+    fake_7z, tmp_path
+):
+    """The record kept at startup must also survive the end of the run:
+    else the leftover work directory, which may hold the only copy of the
+    volume under another name, is removed."""
+    root = tmp_path / "root"
+    root.mkdir()
+    _home, stranded = _stranded_volume(root)
+    moved = stranded.parent / "renamed-by-someone"
+    stranded.rename(moved)
+
+    main.extract_files([str(root)], use_recycle_bin=False, interactive=False)
+
+    assert moved.read_bytes() == b"volume"
+    assert "temp.deepunzip-old" not in fake_7z["removed"]
+    left = RenameHistory.load_pending(str(root))
+    assert left is not None
+    assert [entry["renamed"] for entry in left.entries] == [str(stranded)]
