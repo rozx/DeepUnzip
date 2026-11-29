@@ -307,12 +307,23 @@ class Controller:
         their folders are checked when they do), so a refusal of theirs
         cannot fail an entry that is."""
         ids = {entry.id for entry in running}
+        roots = [entry.root for entry in running]
+
+        def same_root(entry: vm.QueueEntry) -> bool:
+            # The finished entry of a root queued again: the same input.
+            return any(
+                output_location.place_within(entry.root, root)
+                and output_location.place_within(root, entry.root)
+                for root in roots
+            )
+
         return [
             dataclasses.replace(entry, chosen_output=None, default_output=None)
             for entry in self._queue.entries
             if entry.id not in ids
             and entry.paths
             and all(os.path.lexists(path) for path in entry.paths)
+            and not same_root(entry)
         ]
 
     def _fail(self, entry: vm.QueueEntry, reason: str) -> None:
