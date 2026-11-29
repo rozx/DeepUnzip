@@ -166,6 +166,7 @@ def test_choosing_a_language_saves_it_and_tells_the_page(program_dir):
         "version": 1,
         "language": "ja",
         "permanent_delete": False,
+        "output_folder": None,
     }
     assert controller.language == "ja"
     assert [view.language for view in seen] == ["ja"]
@@ -399,6 +400,7 @@ def test_the_language_can_change_while_the_question_is_open(program_dir):
         "version": 1,
         "language": "ko",
         "permanent_delete": False,
+        "output_folder": None,
     }
 
 
@@ -647,3 +649,50 @@ def test_about_names_the_author(program_dir):
     about = _controller().view().about
 
     assert about.author == "By Rozx"
+
+
+# ------------------------------
+# Where extracted files go by default
+# ------------------------------
+
+
+def test_extracted_files_go_into_each_input_folder_at_first(program_dir):
+    view = _controller().view()
+
+    assert view.output_folder == ""
+    assert view.output_inside is True
+
+
+def test_a_picked_folder_is_stored_and_shown(program_dir, tmp_path):
+    controller = _controller()
+    changes = []
+    controller.subscribe(lambda: changes.append(controller.output_folder))
+
+    controller.picked_output_folder(str(tmp_path / "out"))
+
+    assert controller.output_folder == str(tmp_path / "out")
+    view = controller.view()
+    assert view.output_inside is False and view.output_folder == str(tmp_path / "out")
+    assert changes == [str(tmp_path / "out")]
+    assert SettingsStore().load().output_folder == str(tmp_path / "out")
+
+
+def test_a_cancelled_pick_leaves_the_choice_and_redraws(program_dir, tmp_path):
+    controller = _controller()
+    changes = []
+    controller.subscribe(lambda: changes.append(controller.view().output_inside))
+
+    controller.picked_output_folder("")
+
+    assert controller.output_folder is None
+    assert changes == [True]  # the page goes back to "into each input folder"
+
+
+def test_choosing_each_input_folder_again_forgets_the_folder(program_dir, tmp_path):
+    controller = _controller()
+    controller.picked_output_folder(str(tmp_path / "out"))
+
+    controller.choose_output_inside()
+
+    assert controller.output_folder is None
+    assert SettingsStore().load().output_folder is None

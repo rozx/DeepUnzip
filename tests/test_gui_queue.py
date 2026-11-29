@@ -7,6 +7,7 @@ import pytest
 
 from deepunzip.gui.queue_model import (
     QueueModel,
+    default_output_name,
     missing_path,
     refused_outputs,
     root_in_use,
@@ -201,18 +202,144 @@ def test_entry_that_waits_again_takes_over_a_later_entry_of_its_root(tmp_path):
 # ------------------------------
 
 
-def test_only_a_waiting_entry_can_be_removed(tmp_path):
+@pytest.mark.parametrize(
+    "state, removable",
+    [
+        (EntryState.WAITING, True),
+        (EntryState.DONE, True),
+        (EntryState.DONE_UNRESOLVED, True),
+        (EntryState.FAILED, True),
+        (EntryState.CANCELLED, True),
+        (EntryState.RUNNING, False),
+        (EntryState.NEEDS_ANSWER, False),
+    ],
+)
+def test_every_entry_that_is_not_running_can_be_removed(tmp_path, state, removable):
+    a = _folder(tmp_path, "a")
+    queue = QueueModel()
+    queue.add([str(a)])
+    (entry,) = queue.entries
+    entry.state = state
+
+    assert entry.removable is removable
+    assert queue.remove(entry.id) is removable
+    assert queue.remove(999) is False
+    assert (queue.entries == []) is removable
+    assert _tree(a) == ["a.7z"]  # removing touches no file
+
+
+def test_clear_removes_every_entry_that_is_not_running(tmp_path):
+    a, b, c, d = (_folder(tmp_path, name) for name in "abcd")
+    queue = QueueModel()
+    queue.add([str(a), str(b), str(c), str(d)])
+    done, running, waiting, asking = queue.entries
+    done.state = EntryState.DONE
+    running.state = EntryState.RUNNING
+    asking.state = EntryState.NEEDS_ANSWER
+
+    assert queue.clear() == 2
+
+    assert queue.entries == [running, asking]
+    assert queue.clear() == 0
+
+
+# ------------------------------
+# The default output folder (Settings page)
+# ------------------------------
+
+
+def test_without_a_default_folder_outputs_stay_in_the_root(tmp_path):
+    a = _folder(tmp_path, "a")
+    queue = QueueModel()
+    queue.add([str(a)])
+
+    (entry,) = queue.entries
+    assert entry.default_output is None
+    assert entry.output_dir == str(a / "unzipped")
+
+
+def test_a_default_folder_gives_each_root_a_folder_named_after_it(tmp_path):
+    a, b = _folder(tmp_path / "in", "a"), _folder(tmp_path / "in", "b")
+    out = tmp_path / "out"
+    queue = QueueModel()
+    queue.add([str(a), str(b)])
+
+    queue.set_default_folder(str(out))
+
+    assert [entry.output_dir for entry in queue.entries] == [
+        str(out / "a"),
+        str(out / "b"),
+    ]
+    assert not out.exists()  # nothing is created before Start
+    queue.set_default_folder(None)
+    assert queue.entries[0].output_dir == str(a / "unzipped")
+
+
+def test_repeated_names_are_numbered_and_new_entries_follow_the_default(tmp_path):
+    first = _folder(tmp_path / "x", "mods")
+    second = _folder(tmp_path / "y", "mods")
+    out = tmp_path / "out"
+    queue = QueueModel()
+    queue.set_default_folder(str(out))
+
+    queue.add([str(first), str(second)])
+
+    assert [entry.output_dir for entry in queue.entries] == [
+        str(out / "mods"),
+        str(out / "mods (2)"),
+    ]
+
+
+def test_a_chosen_folder_wins_over_the_default(tmp_path):
+    a = _folder(tmp_path, "a")
+    queue = QueueModel()
+    queue.add([str(a)])
+    (entry,) = queue.entries
+    queue.set_default_folder(str(tmp_path / "out"))
+
+    queue.choose_output(entry.id, str(tmp_path / "mine"))
+
+    assert entry.output_dir == str(tmp_path / "mine")
+    queue.choose_output(entry.id, None)
+    assert entry.output_dir == str(tmp_path / "out" / "a")
+
+
+def test_an_entry_that_is_not_waiting_keeps_its_folder_and_its_name(tmp_path):
+    first = _folder(tmp_path / "x", "mods")
+    second = _folder(tmp_path / "y", "mods")
+    out = tmp_path / "out"
+    queue = QueueModel()
+    queue.set_default_folder(str(out))
+    queue.add([str(first)])
+    (running,) = queue.entries
+    running.state = EntryState.RUNNING
+
+    queue.set_default_folder(str(tmp_path / "elsewhere"))
+    queue.set_default_folder(str(out))
+    queue.add([str(second)])
+
+    assert running.output_dir == str(out / "mods")
+    assert queue.entries[1].output_dir == str(out / "mods (2)")
+
+
+def test_a_root_without_a_name_gets_output():
+    assert default_output_name(os.path.abspath(os.sep)) == "output"
+    assert default_output_name(os.path.join(os.sep, "data", "mods", "")) == "mods"
+
+
+def test_default_outputs_are_checked_with_the_engines_rules(tmp_path):
     a, b = _folder(tmp_path, "a"), _folder(tmp_path, "b")
     queue = QueueModel()
     queue.add([str(a), str(b)])
+    # The default folder lies inside `a`: `a/out/b` is inside another root.
+    queue.set_default_folder(str(a / "out"))
     first, second = queue.entries
-    first.state = EntryState.RUNNING
 
-    assert queue.remove(first.id) is False
-    assert queue.remove(second.id) is True
-    assert queue.remove(999) is False
+    refused = refused_outputs(queue.entries)
 
-    assert queue.entries == [first]
+    assert {entry_id: r.code for entry_id, r in refused.items()} == {
+        second.id: output_location.IN_OTHER_ROOT
+    }
 
 
 # ------------------------------

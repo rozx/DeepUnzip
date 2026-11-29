@@ -527,3 +527,65 @@ def test_the_program_starts_with_the_defaults_and_writes_no_file(tmp_path):
     assert sorted(path.name for path in tmp_path.iterdir()) == [
         settings_store.FILE_NAME
     ]
+
+
+# ------------------------------
+# Where extracted files go by default
+# ------------------------------
+
+
+def test_extracted_files_go_into_each_input_folder_at_first(shown):
+    page = shown().page
+
+    assert page.output_inside_button.isChecked()
+    assert not page.output_folder_button.isChecked()
+    assert page.output_folder.isHidden()
+
+
+def test_choosing_one_folder_asks_for_it_and_stores_it(shown, tmp_path):
+    folder = str(tmp_path / "out")
+    ui = shown(Recorder(folder=folder))
+
+    _click(ui.page.output_folder_button)
+
+    assert ui.recorder.asked and ui.recorder.asked[-1][0] == "folder"
+    assert ui.settings.output_folder == folder
+    assert ui.page.output_folder_button.isChecked()
+    assert ui.page.output_folder.full_text() == folder
+    assert ui.page.output_change_button.isVisible()
+
+
+def test_a_cancelled_pick_keeps_each_input_folder(shown):
+    ui = shown(Recorder(folder=""))
+
+    _click(ui.page.output_folder_button)
+
+    assert ui.settings.output_folder is None
+    assert ui.page.output_inside_button.isChecked()
+
+
+def test_going_back_to_each_input_folder(shown, tmp_path):
+    ui = shown(Recorder(folder=str(tmp_path / "out")))
+    _click(ui.page.output_folder_button)
+
+    _click(ui.page.output_inside_button)
+
+    assert ui.settings.output_folder is None
+    assert ui.page.output_folder.isHidden()
+
+
+def test_the_queue_follows_the_default_folder_of_the_settings(program_dir, tmp_path):
+    """The window's controller asks the settings for the folder, and is told
+    when it changes (`app._controller_for`)."""
+    from deepunzip.gui import app
+
+    mods = tmp_path / "in" / "mods"
+    mods.mkdir(parents=True)
+    settings = SettingsController(env={})
+    controller = app._controller_for(settings, None)
+    controller.add_paths([str(mods)])
+    assert controller.entries[0].output_dir == str(mods / "unzipped")
+
+    settings.picked_output_folder(str(tmp_path / "out"))
+
+    assert controller.entries[0].output_dir == str(tmp_path / "out" / "mods")

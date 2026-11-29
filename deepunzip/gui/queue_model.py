@@ -70,17 +70,18 @@ def refused_outputs(
     refused: dict[int, output_location.OutputRefused] = {}
     while True:
         roots = [(entry.root, list(entry.paths)) for entry in remaining]
+        # Chosen folders and the Settings page's defaults alike.
         chosen = {
-            path: entry.chosen_output
+            path: entry.given_output
             for entry in remaining
-            if entry.chosen_output is not None
+            if entry.given_output is not None
             for path in entry.paths
         }
         try:
             output_location.resolve_output_dirs(roots, chosen)
             return refused
         except output_location.OutputRefused as refusal:
-            choosers = [e for e in remaining if e.chosen_output is not None]
+            choosers = [e for e in remaining if e.given_output is not None]
             culprit = next(
                 (e for e in choosers if e.root == refusal.root),
                 choosers[0] if choosers else None,
@@ -91,12 +92,53 @@ def refused_outputs(
             remaining.remove(culprit)
 
 
+def default_output_name(root: str) -> str:
+    """The name of a root's folder in the default output folder: the root's
+    own name, or `output` for a root without one (a drive)."""
+    return os.path.basename(os.path.normpath(root)) or "output"
+
+
 class QueueModel:
     """The entries of the queue, in the order they are shown and run."""
 
     def __init__(self) -> None:
         self.entries: list[QueueEntry] = []
         self._next_id = 1
+        # The Settings page's folder for extracted files; None: each root's
+        # own `unzipped`.
+        self.default_folder: Optional[str] = None
+
+    # ---------- the default output folder ----------
+
+    def set_default_folder(self, folder: Optional[str]) -> None:
+        """Use `folder` (None: none) for the waiting entries."""
+        self.default_folder = folder
+        self._assign_defaults()
+
+    def _assign_defaults(self) -> None:
+        """Give each waiting entry without a chosen folder its folder in the
+        default folder: `<folder>/<root name>`, numbered ` (2)`, ` (3)`...
+        when the name is taken by an entry before it, or by one that has
+        started (it keeps its folder). Other entries are not touched."""
+        taken = {
+            os.path.normcase(entry.default_output)
+            for entry in self.entries
+            if not entry.is_waiting and entry.default_output is not None
+        }
+        for entry in self.entries:
+            if not entry.is_waiting:
+                continue
+            if self.default_folder is None or entry.chosen_output is not None:
+                entry.default_output = None
+                continue
+            name = default_output_name(entry.root)
+            candidate = os.path.join(self.default_folder, name)
+            number = 2
+            while os.path.normcase(candidate) in taken:
+                candidate = os.path.join(self.default_folder, f"{name} ({number})")
+                number += 1
+            taken.add(os.path.normcase(candidate))
+            entry.default_output = candidate
 
     # ---------- reading ----------
 
@@ -194,6 +236,7 @@ class QueueModel:
                     self.entries.remove(other)
             keeper.root = root
             keeper.paths = list(group)
+        self._assign_defaults()
 
     def _insert(self, entry: QueueEntry) -> None:
         """Place a new entry after the last entry of its root, else last."""
@@ -208,12 +251,21 @@ class QueueModel:
     # ---------- removing ----------
 
     def remove(self, entry_id: int) -> bool:
-        """Remove a waiting entry; any other entry stays."""
+        """Remove an entry that is not running and not waiting for an
+        answer. Nothing on disk is touched."""
         entry = self.get(entry_id)
-        if entry is None or not entry.is_waiting:
+        if entry is None or not entry.removable:
             return False
         self.entries.remove(entry)
+        self._assign_defaults()
         return True
+
+    def clear(self) -> int:
+        """Remove every entry that can be removed; returns how many."""
+        before = len(self.entries)
+        self.entries = [entry for entry in self.entries if not entry.removable]
+        self._assign_defaults()
+        return before - len(self.entries)
 
     # ---------- output folder ----------
 
@@ -229,6 +281,7 @@ class QueueModel:
             raise ValueError("the output folder is chosen while an entry waits")
         if folder is None:
             entry.chosen_output = None
+            self._assign_defaults()
             return
         previous, entry.chosen_output = entry.chosen_output, folder
         # Last in the check, so a clash with another entry's folder is
@@ -238,3 +291,4 @@ class QueueModel:
         if refusal is not None:
             entry.chosen_output = previous
             raise refusal
+        self._assign_defaults()

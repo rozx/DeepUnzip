@@ -57,7 +57,12 @@ def test_saved_choices_are_read_back(program_dir):
     written = json.loads(
         (program_dir / settings_store.FILE_NAME).read_text(encoding="utf-8")
     )
-    assert written == {"version": 1, "language": "ja", "permanent_delete": True}
+    assert written == {
+        "version": 1,
+        "language": "ja",
+        "permanent_delete": True,
+        "output_folder": None,
+    }
     # The temporary file of the save is gone.
     assert [path.name for path in program_dir.iterdir()] == [settings_store.FILE_NAME]
 
@@ -157,6 +162,7 @@ def test_keys_this_version_does_not_know_survive_a_save(program_dir):
         "language": "ko",
         "permanent_delete": True,
         "theme": "dark",
+        "output_folder": None,
     }
     # Written as text a person can read, not as escapes.
     assert "名前" in path.read_text(encoding="utf-8")
@@ -175,6 +181,7 @@ def test_unknown_keys_written_after_loading_are_kept_too(program_dir):
         "language": "ja",
         "later": [1, 2],
         "permanent_delete": False,
+        "output_folder": None,
     }
 
 
@@ -184,7 +191,12 @@ def test_saving_over_a_damaged_file_replaces_it(program_dir):
     SettingsStore().save(Settings(language="zh"))
 
     written = json.loads(path.read_text(encoding="utf-8"))
-    assert written == {"version": 1, "language": "zh", "permanent_delete": False}
+    assert written == {
+        "version": 1,
+        "language": "zh",
+        "permanent_delete": False,
+        "output_folder": None,
+    }
 
 
 def test_a_save_that_fails_raises_and_leaves_the_file_as_it_was(
@@ -240,3 +252,35 @@ def test_the_settings_file_is_not_scanned_when_the_program_folder_is_an_input_ro
 
     assert file_utils.read_dir([str(program_dir)]) == [str(archive)]
     assert file_utils.read_dir([str(program_dir / settings_store.FILE_NAME)]) == []
+
+
+# ------------------------------
+# The default output folder
+# ------------------------------
+
+
+def test_the_default_output_folder_survives_a_round_trip(program_dir, tmp_path):
+    folder = str(tmp_path / "out")
+
+    SettingsStore().save(Settings(output_folder=folder))
+
+    assert SettingsStore().load().output_folder == folder
+    stored = json.loads((program_dir / settings_store.FILE_NAME).read_text("utf-8"))
+    assert stored["output_folder"] == folder
+
+
+def test_by_default_extracted_files_go_into_each_input_folder(program_dir):
+    assert Settings().output_folder is None
+    SettingsStore().save(Settings())
+
+    stored = json.loads((program_dir / settings_store.FILE_NAME).read_text("utf-8"))
+    assert stored["output_folder"] is None
+
+
+@pytest.mark.parametrize("value", ["relative/out", "", 7, ["/out"], True])
+def test_an_unusable_output_folder_gives_the_default(program_dir, value):
+    (program_dir / settings_store.FILE_NAME).write_text(
+        json.dumps({"version": 1, "output_folder": value}), encoding="utf-8"
+    )
+
+    assert SettingsStore().load().output_folder is None

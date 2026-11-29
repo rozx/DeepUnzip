@@ -16,6 +16,7 @@ See openspec/changes/add-gui-settings/design.md (D1).
 """
 
 import json
+import os
 from pathlib import Path
 from dataclasses import dataclass
 from typing import Any, Optional
@@ -39,6 +40,9 @@ class Settings:
 
     language: str = SYSTEM
     permanent_delete: bool = False
+    # Where extracted files go by default: None, into each input folder
+    # (`unzipped`); else this folder, one folder per input folder in it.
+    output_folder: Optional[str] = None
 
 
 class SettingsStore:
@@ -61,6 +65,7 @@ class SettingsStore:
         defaults = Settings()
         language = stored.get("language")
         permanent = stored.get("permanent_delete")
+        output = stored.get("output_folder")
         return Settings(
             language=(
                 language
@@ -70,6 +75,12 @@ class SettingsStore:
             # Only a real `true`: nothing else may make deletion permanent.
             permanent_delete=(
                 permanent if isinstance(permanent, bool) else defaults.permanent_delete
+            ),
+            # Only an absolute path: anything else extracts into each folder.
+            output_folder=(
+                output
+                if isinstance(output, str) and output and os.path.isabs(output)
+                else defaults.output_folder
             ),
         )
 
@@ -83,6 +94,7 @@ class SettingsStore:
         stored["version"] = VERSION
         stored["language"] = settings.language
         stored["permanent_delete"] = settings.permanent_delete
+        stored["output_folder"] = settings.output_folder
         text = json.dumps(stored, ensure_ascii=False, indent=2) + "\n"
         # The first save creates the folder of the user's files.
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)

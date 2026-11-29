@@ -63,7 +63,8 @@ class _Job:
     entry_id: int
     root: str
     paths: tuple[str, ...]
-    chosen_output: Optional[str]
+    # The folder chosen, else the Settings page's default; None: `unzipped`.
+    output: Optional[str]
     recycle_bin: bool
     batch: _Batch
     books: PasswordBooks
@@ -97,19 +98,24 @@ class Controller:
         threads: Optional[Threads] = None,
         books: Optional[PasswordBooks] = None,
         recycle_bin: Callable[[], bool] = lambda: True,
+        default_output_folder: Callable[[], Optional[str]] = lambda: None,
     ) -> None:
         """`threads` is the seam of `threads.py` (inline when not given).
 
         `books` is the password store shared with the engine; one is opened
         at the first use when none is given. `recycle_bin` says how sources
         are removed, True for the recycle bin; it is asked when each entry
-        starts.
+        starts. `default_output_folder` is the Settings page's folder for
+        extracted files (None: each root's own `unzipped`); it is asked now,
+        at `refresh_outputs` and at Start.
         """
         self._threads: Threads = threads or InlineThreads()
         self._threads.deliver = self.apply
         self._books = books
         self._recycle_bin = recycle_bin
+        self._default_output_folder = default_output_folder
         self._queue = QueueModel()
+        self._queue.set_default_folder(default_output_folder())
         self._batch: Optional[_Batch] = None
         self._prompt: Optional[_OpenPrompt] = None
         self._exit_requested = False
@@ -152,6 +158,7 @@ class Controller:
             can_cancel=batch is not None and state is not BatchState.CANCELLING,
             safe_to_exit=batch is None,
             waiting=waiting,
+            can_clear=any(entry.removable for entry in self._queue.entries),
         )
 
     def subscribe(self, listener: Callable[[vm.Change], None]) -> None:
@@ -175,11 +182,25 @@ class Controller:
         return vm.AddResult(added.entry_ids, added.missing, problems)
 
     def remove(self, entry_id: int) -> bool:
-        """Remove a waiting entry from the queue."""
+        """Remove an entry that is not running from the queue; no file is
+        touched."""
         removed = self._queue.remove(entry_id)
         if removed:
             self._changed("queue")
         return removed
+
+    def clear(self) -> int:
+        """Remove every entry that is not running; returns how many."""
+        removed = self._queue.clear()
+        if removed:
+            self._changed("queue")
+        return removed
+
+    def refresh_outputs(self) -> None:
+        """The Settings page's default folder changed: show the waiting
+        entries' folders as Start would use them."""
+        self._queue.set_default_folder(self._default_output_folder())
+        self._changed("queue")
 
     def set_output(self, entry_id: int, folder: Optional[str]) -> Optional[str]:
         """Choose the output folder of a waiting entry (None: the default).
@@ -220,7 +241,9 @@ class Controller:
         """
         if self._batch is not None:
             return False
-        # The batch's roots are distinct and none is inside another.
+        # The batch's roots are distinct and none is inside another, and
+        # their folders follow the Settings page as it is now.
+        self._queue.default_folder = self._default_output_folder()
         self._queue.regroup()
         runnable = self._check(self._queue.waiting())
         if not runnable:
@@ -290,7 +313,7 @@ class Controller:
                 entry.id,
                 entry.root,
                 tuple(entry.paths),
-                entry.chosen_output,
+                entry.given_output,
                 entry.recycle_bin,
                 batch,
                 # Opened here if need be, not on the worker.
@@ -430,9 +453,7 @@ class Controller:
         if problem is not None:
             return _failed(job, problem)
         output_dirs = (
-            {path: job.chosen_output for path in job.paths}
-            if job.chosen_output is not None
-            else None
+            {path: job.output for path in job.paths} if job.output is not None else None
         )
         try:
             results = main.extract_files(

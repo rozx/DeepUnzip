@@ -216,6 +216,7 @@ class FinishedView(_EntryView):
 
     open_output = Signal()
     requeue = Signal()
+    remove = Signal()
 
     def __init__(self) -> None:
         super().__init__()
@@ -236,6 +237,10 @@ class FinishedView(_EntryView):
         self.requeue_button = widgets.button(t("gui.result.requeue"))
         self.requeue_button.clicked.connect(self.requeue)
         actions.addWidget(self.requeue_button)
+        # Takes the entry out of the queue; no file is touched.
+        self.remove_button = widgets.button(t("gui.entry.remove"))
+        self.remove_button.clicked.connect(self.remove)
+        actions.addWidget(self.remove_button)
         actions.addStretch(1)
         self.column.addLayout(actions)
         # Why the output folder could not be opened.
@@ -322,6 +327,7 @@ class DetailPane(QStackedWidget):
             (self.waiting.remove, self.remove),
             (self.finished.open_output, self.open_output),
             (self.finished.requeue, self.requeue),
+            (self.finished.remove, self.remove),
         ):
             signal.connect(lambda forward=forward: self._forward(forward))
 

@@ -477,3 +477,52 @@ def test_entries_that_overlap_again_are_one_entry_at_start(fake_7z, tmp_path):
     # One root, extracted once: the inner folder belongs to the outer one.
     assert states(controller) == [("outer", "done")]
     assert sorted(fake_7z["extracted"]) == ["outer.7z", "sub.7z"]
+
+
+# ------------------------------
+# Clear, and the default output folder
+# ------------------------------
+
+
+def test_clear_removes_the_entries_that_are_not_running(fake_7z, tmp_path):
+    a, b = make_root(fake_7z, tmp_path, "a"), make_root(fake_7z, tmp_path, "b")
+    controller = Controller()
+    controller.add_paths([str(a)])
+    controller.start()
+    controller.add_paths([str(b)])
+    changes = []
+    controller.subscribe(changes.append)
+
+    assert controller.clear() == 2
+
+    assert controller.entries == []
+    assert [change.kind for change in changes] == ["queue"]
+    assert controller.batch_view().can_clear is False
+
+
+def test_batch_view_says_when_there_is_something_to_clear(fake_7z, tmp_path):
+    controller = Controller()
+    assert controller.batch_view().can_clear is False
+
+    controller.add_paths([str(make_root(fake_7z, tmp_path, "a"))])
+
+    assert controller.batch_view().can_clear is True
+
+
+def test_start_uses_the_default_folder_of_the_settings(fake_7z, monkeypatch, tmp_path):
+    a = make_root(fake_7z, tmp_path / "in", "a")
+    out = tmp_path / "out"
+    folder = {"now": None}
+    calls = _calls(monkeypatch)
+    controller = Controller(default_output_folder=lambda: folder["now"])
+    controller.add_paths([str(a)])
+    assert controller.entries[0].output_dir == str(a / "unzipped")
+
+    folder["now"] = str(out)
+    controller.refresh_outputs()
+
+    assert controller.entries[0].output_dir == str(out / "a")
+    controller.start()
+    ((paths, kwargs),) = calls
+    assert kwargs["output_dirs"] == {str(a): str(out / "a")}
+    assert os.listdir(out / "a") == ["a.txt"]

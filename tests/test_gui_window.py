@@ -284,7 +284,8 @@ def test_one_whole_batch_reaches_the_finished_state(opened, fake_7z, tmp_path):
     assert fake_7z["extracted"] == ["a.7z"]
     (card,) = ui.tasks.queue.cards()
     assert card.state.text() == "Done"
-    assert not card.remove.isVisible() and not card.bar.isVisible()
+    # A finished entry can be removed from the queue; it is no longer running.
+    assert card.remove.isVisible() and not card.bar.isVisible()
     finished = ui.tasks.detail.finished
     assert ui.tasks.detail.currentWidget() is finished
     assert finished.headline.text() == "Everything was extracted."
@@ -709,3 +710,51 @@ def test_every_platform_gets_the_same_widget_style():
         assert app.style().name().lower() == "fusion"
     finally:
         app.setStyleSheet(theme.style_sheet())
+
+
+# ------------------------------
+# Removing finished entries, and Clear
+# ------------------------------
+
+
+def test_a_finished_entry_is_removed_from_its_card_or_its_result(
+    opened, fake_7z, tmp_path
+):
+    a, b = (make_root(fake_7z, tmp_path, name) for name in "ab")
+    ui = opened()
+    ui.add([str(a), str(b)])
+    _click(ui.tasks.top.start_button)
+    ui.run_to_the_end()
+
+    _click(ui.tasks.queue.cards()[0].remove)
+    process_events()
+    assert states(ui.controller) == [("b", "done")]
+
+    ui.tasks.select(ui.controller.entries[0].id)
+    process_events()
+    _click(ui.tasks.detail.finished.remove_button)
+    process_events()
+
+    assert ui.controller.entries == []
+    assert os.listdir(a) and os.listdir(b)  # nothing on disk was touched
+
+
+def test_clear_empties_the_queue_and_is_off_when_nothing_can_go(
+    opened, fake_7z, tmp_path
+):
+    a, b = (make_root(fake_7z, tmp_path, name) for name in "ab")
+    ui = opened()
+    clear = ui.tasks.clear_button
+    assert not clear.isEnabled()
+
+    ui.add([str(a)])
+    _click(ui.tasks.top.start_button)
+    ui.run_to_the_end()
+    ui.add([str(b)])
+    assert clear.isEnabled()
+
+    _click(clear)
+    process_events()
+
+    assert ui.controller.entries == []
+    assert not clear.isEnabled()

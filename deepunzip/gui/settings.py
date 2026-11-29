@@ -93,6 +93,10 @@ class SettingsView:
     permanent_delete: bool
     # The question "delete permanently?" is open.
     confirming: bool
+    # Where extracted files go by default: into each input folder, or into
+    # `output_folder` ("" while they go into each input folder).
+    output_inside: bool
+    output_folder: str
     # Why the choices could not be saved; empty when they were.
     save_error: str
     about: AboutView
@@ -188,6 +192,28 @@ class SettingsController:
             return
         self._store_choices(replace(self._settings, language=choice))
 
+    @property
+    def output_folder(self) -> Optional[str]:
+        """The default folder for extracted files; None: into each input
+        folder. The queue's controller asks it (`default_output_folder`)."""
+        return self._settings.output_folder
+
+    def choose_output_inside(self) -> None:
+        """Extracted files go into each input folder again."""
+        if self._settings.output_folder is None:
+            self._changed()
+            return
+        self._store_choices(replace(self._settings, output_folder=None))
+
+    def picked_output_folder(self, folder: str) -> None:
+        """The folder the user picked for extracted files; "" when the
+        pick was cancelled, which leaves the choice as it was (the page is
+        drawn again, so a radio button that was pressed goes back)."""
+        if not folder or folder == self._settings.output_folder:
+            self._changed()
+            return
+        self._store_choices(replace(self._settings, output_folder=folder))
+
     def choose_deletion(self, permanent: bool) -> None:
         """The recycle bin is taken at once; permanent deletion opens the
         question and is stored by `confirm_permanent_delete`."""
@@ -235,6 +261,8 @@ class SettingsController:
             language_notes=self._language_notes(),
             permanent_delete=self._settings.permanent_delete,
             confirming=self._confirming,
+            output_inside=self._settings.output_folder is None,
+            output_folder=self._settings.output_folder or "",
             save_error=(
                 ""
                 if failure is None

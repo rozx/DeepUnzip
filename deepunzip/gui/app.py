@@ -362,7 +362,6 @@ def _build_window(
 ) -> tuple[Any, Any, Any]:
     """The application, its worker threads and the main window, not shown."""
     from deepunzip.gui.bridge import QtThreads
-    from deepunzip.gui.controller import Controller
     from deepunzip.gui.views.application import create_application
     from deepunzip.gui.views.main_window import MainWindow
     from deepunzip.gui.views.rules_page import add_rules_page
@@ -372,13 +371,27 @@ def _build_window(
     app = create_application([sys.argv[0], *arguments])
     threads = QtThreads()
     services = system_services()
-    # The deletion mode is asked when each entry starts.
-    controller = Controller(threads=threads, recycle_bin=settings.recycle_bin)
+    controller = _controller_for(settings, threads)
     # The window brings Tasks and Global passwords; the rail orders the pages.
     window = MainWindow(controller, services)
     add_rules_page(window, services)
     add_settings_page(window, settings, services)
     return app, threads, window
+
+
+def _controller_for(settings: SettingsController, threads: Any) -> Any:
+    """The queue's controller, wired to the Settings page: the deletion mode
+    is asked when each entry starts, and the default output folder whenever
+    the queue shows or starts its entries (and again when it changes)."""
+    from deepunzip.gui.controller import Controller
+
+    controller = Controller(
+        threads=threads,
+        recycle_bin=settings.recycle_bin,
+        default_output_folder=lambda: settings.output_folder,
+    )
+    settings.subscribe(controller.refresh_outputs)
+    return controller
 
 
 def _run(

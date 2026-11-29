@@ -163,6 +163,38 @@ class SettingsPage(QFrame):
         )
         column.addWidget(card)
 
+        # ---------- where extracted files go ----------
+        card, layout = widgets.card()
+        layout.addWidget(widgets.section(t("gui.settings.output")))
+        self._output = QButtonGroup(self)
+        self.output_inside_button = self._choice(
+            t("gui.settings.output.inside"), self._output
+        )
+        self.output_folder_button = self._choice(
+            t("gui.settings.output.folder"), self._output
+        )
+        self.output_inside_button.clicked.connect(
+            lambda: self._settings.choose_output_inside()
+        )
+        self.output_folder_button.clicked.connect(self._pick_output_folder)
+        output = QVBoxLayout()
+        output.setSpacing(0)
+        output.addWidget(self.output_inside_button)
+        output.addWidget(self.output_folder_button)
+        layout.addLayout(output)
+        row = QHBoxLayout()
+        row.setSpacing(theme.SPACING)
+        self.output_folder = widgets.ElidedLabel(role="path")
+        row.addWidget(self.output_folder, 1)
+        self.output_change_button = widgets.button(t("gui.settings.output.change"))
+        self.output_change_button.clicked.connect(self._pick_output_folder)
+        row.addWidget(self.output_change_button)
+        layout.addLayout(row)
+        layout.addWidget(
+            widgets.label(t("gui.settings.output.note"), "small", wrap=True)
+        )
+        column.addWidget(card)
+
         # ---------- about ----------
         card, layout = widgets.card()
         layout.addWidget(widgets.section(t("gui.settings.about")))
@@ -199,6 +231,13 @@ class SettingsPage(QFrame):
 
         settings.subscribe(self.refresh)
         self._render(view)
+
+    def _pick_output_folder(self) -> None:
+        """Ask for the folder; the controller decides what a cancel means."""
+        folder = self._services.choose_folder(
+            self, t("gui.settings.output.dialog"), self._settings.output_folder or ""
+        )
+        self._settings.picked_output_folder(folder)
 
     @staticmethod
     def _choice(text: str, group: QButtonGroup) -> QRadioButton:
@@ -240,6 +279,15 @@ class SettingsPage(QFrame):
             chosen.setChecked(True)
         stored = self.permanent_button if view.permanent_delete else self.recycle_button
         stored.setChecked(True)
+        output = (
+            self.output_inside_button
+            if view.output_inside
+            else self.output_folder_button
+        )
+        output.setChecked(True)
+        self.output_folder.set_full_text(view.output_folder)
+        for widget in (self.output_folder, self.output_change_button):
+            widget.setVisible(not view.output_inside)
         self.language_notes.setText("\n".join(view.language_notes))
         self.notice_text.setText(widgets.breakable(view.save_error))
         self.notice.setVisible(bool(view.save_error))

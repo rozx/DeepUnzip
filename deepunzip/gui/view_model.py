@@ -211,8 +211,11 @@ class QueueEntry:
     id: int
     root: str
     paths: list[str]
-    # The output folder the user chose; None: `<root>/unzipped`.
+    # The output folder the user chose; None: the default.
     chosen_output: Optional[str] = None
+    # The default from the Settings page (`<folder>/<root name>`); None:
+    # `<root>/unzipped`. Kept as it was once the entry has started.
+    default_output: Optional[str] = None
     state: EntryState = EntryState.WAITING
     # Why a failed entry failed.
     failure: str = ""
@@ -225,7 +228,17 @@ class QueueEntry:
     @property
     def output_dir(self) -> str:
         """The output folder that will be (or was) used."""
-        return self.chosen_output or os.path.join(self.root, OUTPUT_FOLDER)
+        return (
+            self.chosen_output
+            or self.default_output
+            or os.path.join(self.root, OUTPUT_FOLDER)
+        )
+
+    @property
+    def given_output(self) -> Optional[str]:
+        """The output folder the engine is given: chosen, else the default
+        folder of the settings; None leaves the engine's `<root>/unzipped`."""
+        return self.chosen_output or self.default_output
 
     @property
     def state_text(self) -> str:
@@ -234,6 +247,12 @@ class QueueEntry:
     @property
     def is_waiting(self) -> bool:
         return self.state is EntryState.WAITING
+
+    @property
+    def removable(self) -> bool:
+        """Removing it from the queue is allowed: it is not running and not
+        waiting for an answer. Removing never touches a file."""
+        return self.is_waiting or self.is_finished
 
     @property
     def is_finished(self) -> bool:
@@ -309,6 +328,8 @@ class BatchView:
     safe_to_exit: bool
     # How many entries wait: what Start would take.
     waiting: int = 0
+    # Something in the queue can be removed: Clear is available.
+    can_clear: bool = False
 
 
 @dataclass(frozen=True)

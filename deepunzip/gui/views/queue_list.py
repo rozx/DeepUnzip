@@ -91,7 +91,7 @@ class EntryCard(QFrame):
         self.files.setVisible(bool(lines))
         self.state.setText(entry.state_text)
         widgets.restyle(self.state, tone=STATE_TONES[entry.state])
-        self.remove.setVisible(entry.is_waiting)
+        self.remove.setVisible(entry.removable)
         self.bar.setVisible(entry.live is not None)
         if entry.live is not None:
             self.bar.setValue(entry.live.overall_percent)

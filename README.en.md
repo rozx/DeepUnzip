@@ -61,6 +61,8 @@ Every release has two packages for each system (see "Release packages" below): t
    - Linux: run `deepunzip-gui/deepunzip-gui`.
 3. Drop folders or archives on the window, or use **Add folder…** and **Add files…**, then press **Start**.
 
+Extracted files go into an `unzipped` folder inside each input folder. To put them somewhere else, select a folder in the queue and use **Change…** before you press Start, or choose one folder for everything on the **Settings** page; each input folder then gets a folder of its own there. **×** on an entry, or **Clear** above the queue, removes entries that are not running; no file is changed.
+
 ### Command-line program
 
 1. Download `deepunzip-…` for your system from [Releases](https://github.com/rozx/DeepUnzip/releases).

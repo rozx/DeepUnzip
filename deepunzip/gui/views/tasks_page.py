@@ -208,9 +208,16 @@ class TasksPage(QFrame):
         queue_layout = QVBoxLayout(queue_column)
         queue_layout.setContentsMargins(0, 16, 0, 0)
         queue_layout.setSpacing(6)
-        title = widgets.section(t("gui.queue.title"))
-        title.setContentsMargins(14, 0, 0, 0)
-        queue_layout.addWidget(title)
+        header = QHBoxLayout()
+        header.setContentsMargins(14, 0, 10, 0)
+        header.addWidget(widgets.section(t("gui.queue.title")), 1)
+        # Removes every entry that is not running; no file is touched.
+        self.clear_button = widgets.button(
+            t("gui.queue.clear"), "link", t("gui.queue.clear_tip")
+        )
+        self.clear_button.clicked.connect(lambda: controller.clear())
+        header.addWidget(self.clear_button)
+        queue_layout.addLayout(header)
         self.queue = QueueList()
         queue_layout.addWidget(self.queue, 1)
         row.addWidget(queue_column)
@@ -314,7 +321,9 @@ class TasksPage(QFrame):
         if change.kind in ("queue", "entry"):
             self._render_all()
         elif change.kind == "batch":
-            self.top.refresh(self._controller.batch_view())
+            batch = self._controller.batch_view()
+            self.top.refresh(batch)
+            self.clear_button.setEnabled(batch.can_clear)
 
     def _render_all(self) -> None:
         entries = self._controller.entries
@@ -322,7 +331,9 @@ class TasksPage(QFrame):
         if self._selected not in known:
             self._selected = known[0] if known else None
         self.top.setVisible(bool(entries))
-        self.top.refresh(self._controller.batch_view())
+        batch = self._controller.batch_view()
+        self.top.refresh(batch)
+        self.clear_button.setEnabled(batch.can_clear)
         self.body.setCurrentWidget(self._split if entries else self.empty)
         self.queue.refresh(entries, self._selected)
         self._render_detail()

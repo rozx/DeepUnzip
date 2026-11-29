@@ -1056,6 +1056,65 @@ CATALOG: dict[str, dict[str, str]] = {
         "ja": "作者：{author}",
         "ko": "만든 이: {author}",
     },
+    # The queue's Clear: every entry that is not running.
+    "gui.queue.clear": {
+        "en": "Clear",
+        "zh": "清空",
+        "zh-TW": "清空",
+        "ja": "クリア",
+        "ko": "비우기",
+    },
+    "gui.queue.clear_tip": {
+        "en": "Remove every entry that is not running. No file is changed.",
+        "zh": "移除所有不在运行的条目，不会改动任何文件。",
+        "zh-TW": "移除所有不在執行的項目，不會更動任何檔案。",
+        "ja": "実行中でない項目をすべて取り除きます。ファイルは変更しません。",
+        "ko": "실행 중이 아닌 항목을 모두 지웁니다. 파일은 바뀌지 않습니다.",
+    },
+    # Settings: where extracted files go by default.
+    "gui.settings.output": {
+        "en": "Extracted files go",
+        "zh": "解压结果放到",
+        "zh-TW": "解壓結果放到",
+        "ja": "展開したファイルの保存先",
+        "ko": "압축 해제한 파일 위치",
+    },
+    "gui.settings.output.inside": {
+        "en": "Into each input folder (unzipped)",
+        "zh": "每个输入文件夹里的 unzipped",
+        "zh-TW": "每個輸入資料夾裡的 unzipped",
+        "ja": "各入力フォルダーの中の unzipped",
+        "ko": "각 입력 폴더 안의 unzipped",
+    },
+    "gui.settings.output.folder": {
+        "en": "Into one folder, with a folder for each input folder",
+        "zh": "统一放到一个文件夹，每个输入文件夹在里面各有一个子文件夹",
+        "zh-TW": "統一放到一個資料夾，每個輸入資料夾在裡面各有一個子資料夾",
+        "ja": "1 つのフォルダーにまとめる（入力フォルダーごとにフォルダーを作成）",
+        "ko": "한 폴더에 모으기(입력 폴더마다 하위 폴더 생성)",
+    },
+    "gui.settings.output.change": {
+        "en": "Change…",
+        "zh": "更改…",
+        "zh-TW": "變更…",
+        "ja": "変更…",
+        "ko": "변경…",
+    },
+    "gui.settings.output.dialog": {
+        "en": "Folder for extracted files",
+        "zh": "选择存放解压结果的文件夹",
+        "zh-TW": "選擇存放解壓結果的資料夾",
+        "ja": "展開したファイルの保存先フォルダー",
+        "ko": "압축 해제한 파일을 둘 폴더",
+    },
+    "gui.settings.output.note": {
+        "en": "Applies to folders that start afterwards. A folder chosen for "
+        "one entry on the Tasks page wins.",
+        "zh": "对之后开始的文件夹生效；在「任务」页给单个条目选的文件夹优先。",
+        "zh-TW": "對之後開始的資料夾生效；在「任務」頁為單一項目選的資料夾優先。",
+        "ja": "これから開始するフォルダーに適用されます。「タスク」ページで項目ごとに" "選んだフォルダーが優先されます。",
+        "ko": "이후에 시작하는 폴더에 적용됩니다. '작업' 페이지에서 항목별로 고른 " "폴더가 우선합니다.",
+    },
     "gui.nav.tasks": {
         "en": "Tasks",
         "zh": "任务",
