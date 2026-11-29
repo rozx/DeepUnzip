@@ -331,6 +331,26 @@ def test_what_was_typed_for_one_entry_is_not_carried_to_another(opened, tmp_path
     assert ui.folder.book.field.text() == ""
 
 
+def test_what_was_typed_is_dropped_when_the_entry_takes_an_enclosing_folder(
+    opened, tmp_path
+):
+    parent = tmp_path / "parent"
+    child = parent / "child"
+    child.mkdir(parents=True)
+    ui = opened()
+    ui.add(child)
+    ui.open_folder_tab()
+    entry_id = ui.controller.entries[0].id
+    ui.folder.book.field.setText("meant for child")
+
+    ui.add(parent)  # the same entry now stands for the enclosing folder
+
+    assert [entry.id for entry in ui.controller.entries] == [entry_id]
+    # Add would now put it in the parent's book.
+    assert ui.folder.path.full_text() == str(parent / "passwords.txt")
+    assert ui.folder.book.field.text() == ""
+
+
 def test_password_that_is_also_global_says_so_on_its_row(opened, program_dir, tmp_path):
     _write(program_dir / "passwords.txt", "g1\n")
     book = _write(tmp_path / "mods" / "passwords.txt", "g1\nf1\n")

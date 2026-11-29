@@ -9,7 +9,7 @@ purpose (openspec/changes/archive/2026-11-29-add-gui-password-books/design.md,
 D2). What these
 views keep for themselves is what was typed and not yet added: the text
 stays in the field when the editors did not take it, to try again, and the
-folder tab drops it when another entry is shown.
+folder tab drops it when another entry, or another book, is shown.
 """
 
 from typing import Callable, Optional, Sequence
@@ -284,6 +284,10 @@ class FolderPasswordsTab(QFrame):
             view = self._editors.folder_view(self._entry_id)
         if view == self._shown:
             return
+        if view is None or self._shown is None or view.path != self._shown.path:
+            # What was typed was meant for the book shown until now: the same
+            # entry may stand for an enclosing folder after a regrouping.
+            self.book.clear_field()
         self._shown = view
         self.badge_changed.emit(view.badge if view is not None else "")
         if view is None:
