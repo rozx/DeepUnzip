@@ -54,7 +54,9 @@ def test_the_window_demo_holds_only_placeholder_files(tmp_path):
                 lines = path.read_text(encoding="utf-8").split()
                 assert all(line.startswith("placeholder-") for line in lines)
             elif path.is_file():
-                head = path.read_bytes()[:64]
+                # The head only: the placeholders are hundreds of megabytes.
+                with open(path, "rb") as handle:
+                    head = handle.read(64)
                 # Empty placeholders; the disguised one starts like a 7z file.
                 assert head.strip(b"\0") in (b"", screenshots.SEVEN_Z_MAGIC), path
 
