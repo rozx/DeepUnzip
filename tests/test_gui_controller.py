@@ -639,3 +639,63 @@ def test_output_folders_changed_during_a_batch_are_checked_again(fake_7z, tmp_pa
     assert entry_of(controller, b).state is EntryState.FAILED
     assert not (c / "b").exists()
     assert "b.7z" not in fake_7z["extracted"]
+
+
+def test_pending_entries_keep_their_output_folders_in_the_check(fake_7z, tmp_path):
+    """x chose out/b; while a runs the default becomes out, so b's would be
+    out/b too. The two pending entries must not share it."""
+    a, b, x = (make_root(fake_7z, tmp_path, name) for name in "abx")
+    out = tmp_path / "out"
+    folder = {"value": None}
+    controller = Controller(default_output_folder=lambda: folder["value"])
+    controller.add_paths([str(a), str(b), str(x)])
+    entry_of(controller, x).chosen_output = str(out / "b")
+
+    def default_to_out():
+        folder["value"] = str(out)
+        controller.refresh_outputs()
+
+    when(
+        controller,
+        lambda: entry_of(controller, a).state is EntryState.RUNNING,
+        default_to_out,
+    )
+
+    controller.start()
+
+    done = [
+        e
+        for e in (entry_of(controller, b), entry_of(controller, x))
+        if e.state is EntryState.DONE
+    ]
+    assert entry_of(controller, b).given_output == str(out / "b")
+    assert len(done) == 1
+    assert sorted(os.listdir(out / "b")) in (["b.txt"], ["x.txt"])
+
+
+def test_a_file_entry_with_one_archive_gone_still_protects_its_folder(
+    fake_7z, tmp_path, monkeypatch
+):
+    """P's entry lists two archives; one vanished, so P does not run. Its
+    folder is still where the other archive (and its volumes) live, so A's
+    chosen output inside it is refused."""
+    import deepunzip.gui.controller as controller_module
+
+    a = make_root(fake_7z, tmp_path, "a")
+    p = make_root(fake_7z, tmp_path, "p", {"one.7z": {"1": "1"}, "two.7z": {"2": "2"}})
+    controller = Controller()
+    controller.add_paths([str(a)])
+    (first,) = controller.entries
+    first.chosen_output = str(p / "results")
+    controller.add_paths([str(p / "one.7z"), str(p / "two.7z")])
+    (p / "two.7z").unlink()
+    busy = str(p)
+    monkeypatch.setattr(
+        controller_module, "root_in_use", lambda root: os.path.samefile(root, busy)
+    )
+
+    controller.start()
+
+    assert first.state is EntryState.FAILED
+    assert "is, or is inside, another input folder" in first.failure
+    assert not (p / "results").exists()

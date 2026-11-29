@@ -299,14 +299,19 @@ class Controller:
         return [entry for entry in passed if entry.id not in refused]
 
     def _protected_inputs(
-        self, running: Sequence[vm.QueueEntry]
+        self, running: Sequence[vm.QueueEntry], batch: Sequence[int] = ()
     ) -> list[vm.QueueEntry]:
-        """The other entries of the queue whose input paths still exist, as
-        inputs only: an output of `running` must not be placed inside any of
-        them. Their own chosen folders are left out (they are not running;
-        their folders are checked when they do), so a refusal of theirs
-        cannot fail an entry that is."""
+        """The other entries of the queue, for the check of `running`.
+
+        An entry of the same batch (`batch`: pending, running or done) keeps
+        its output folder, so two entries of one batch never share one. Any
+        other entry counts as inputs only: an output of `running` must not be
+        placed inside them, while their own folders are checked when they
+        run, so a refusal of theirs cannot fail an entry that does. Paths that
+        no longer exist are left out; the rest still protect their folder.
+        """
         ids = {entry.id for entry in running}
+        keep = set(batch) - ids
         roots = [entry.root for entry in running]
 
         def same_root(entry: vm.QueueEntry) -> bool:
@@ -317,14 +322,29 @@ class Controller:
                 for root in roots
             )
 
-        return [
-            dataclasses.replace(entry, chosen_output=None, default_output=None)
-            for entry in self._queue.entries
-            if entry.id not in ids
-            and entry.paths
-            and all(os.path.lexists(path) for path in entry.paths)
-            and not same_root(entry)
-        ]
+        others = []
+        for entry in self._queue.entries:
+            if entry.id in ids or same_root(entry):
+                continue
+            surviving = [path for path in entry.paths if os.path.lexists(path)]
+            if not surviving:
+                continue
+            if (
+                entry.id in keep
+                and entry.state is not EntryState.FAILED  # its output is unused
+                and len(surviving) == len(entry.paths)
+            ):
+                others.append(entry)
+            else:
+                others.append(
+                    dataclasses.replace(
+                        entry,
+                        paths=surviving,
+                        chosen_output=None,
+                        default_output=None,
+                    )
+                )
+        return others
 
     def _fail(self, entry: vm.QueueEntry, reason: str) -> None:
         entry.state = EntryState.FAILED
@@ -368,7 +388,7 @@ class Controller:
                 # Its folder may have changed since Start (the Settings
                 # page): checked again with every other entry's inputs,
                 # those still to come and those that will not run alike.
-                others = self._protected_inputs([entry])
+                others = self._protected_inputs([entry], list(batch.taken))
                 refused = refused_outputs([*others, entry]).get(entry.id)
                 if refused is not None:
                     problem = _refusal_text(refused)
