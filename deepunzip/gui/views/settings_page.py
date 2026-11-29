@@ -280,5 +280,5 @@ def add_settings_page(
 ) -> SettingsPage:
     """Add the Settings page to `window`, at its place in the rail."""
     page = SettingsPage(settings, services)
-    window.add_page(t("gui.nav.settings"), page, rail.ORDER_SETTINGS)
+    window.add_page(t("gui.nav.settings"), page, rail.ORDER_SETTINGS, "settings")
     return page

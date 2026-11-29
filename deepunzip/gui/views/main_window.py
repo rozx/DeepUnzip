@@ -77,7 +77,9 @@ class MainWindow(QMainWindow):
         # Password books: the global page, and the folder tab of an entry.
         self.book_editors = BookEditors(controller)
         self.passwords = GlobalPasswordsPage(self.book_editors)
-        self.add_page(t("gui.nav.passwords"), self.passwords, ORDER_PASSWORDS)
+        self.add_page(
+            t("gui.nav.passwords"), self.passwords, ORDER_PASSWORDS, "passwords"
+        )
         self.tasks.entry_tabs.passwords.bind(
             self.book_editors, lambda: self.show_page(self.passwords)
         )
@@ -89,10 +91,12 @@ class MainWindow(QMainWindow):
 
     # ---------- pages ----------
 
-    def add_page(self, title: str, page: QWidget, order: int) -> QPushButton:
+    def add_page(
+        self, title: str, page: QWidget, order: int, icon: Optional[str] = None
+    ) -> QPushButton:
         """Add a page with its button in the rail (see `rail.ORDER_*` for
-        `order`); returns the button."""
-        button = self.rail.add_page(title, order)
+        `order`, `pixel_icons.GRIDS` for `icon`); returns the button."""
+        button = self.rail.add_page(title, order, icon)
         self._register_page(button, page)
         return button
 

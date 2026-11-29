@@ -10,6 +10,8 @@ properties, set with `views.widgets`); every colour, size and font is here
 # ---------- colours ----------
 WINDOW = "#1B1622"
 RAIL = "#17121E"
+# The top of the rail, which fades into RAIL.
+RAIL_TOP = "#251C31"
 SURFACE = "#261F31"
 BORDER = "#3A2F4A"
 BORDER_SOFT = "#30273C"
@@ -33,7 +35,7 @@ HOVER = "#322A42"
 # ---------- sizes (pixels) ----------
 WINDOW_SIZE = (1080, 700)
 WINDOW_MINIMUM = (860, 540)
-RAIL_WIDTH = 180
+RAIL_WIDTH = 196
 QUEUE_WIDTH = 270
 RADIUS = 9
 RADIUS_SMALL = 8
@@ -176,15 +178,15 @@ QPushButton[role="primary"]:disabled {{
     color: {TEXT_SECONDARY};
 }}
 QPushButton[role="nav"] {{
-    min-height: 38px;
+    min-height: 40px;
     text-align: left;
-    padding: 0 12px;
+    padding: 0 10px;
     border-color: transparent;
     background: transparent;
     color: {TEXT};
 }}
 QPushButton[role="nav"]:hover {{
-    background: {SURFACE};
+    background: {HOVER};
 }}
 QPushButton[role="nav"]:checked {{
     background: {ACCENT};
@@ -258,9 +260,23 @@ QRadioButton::indicator:checked {{
 
 /* ---------- containers ---------- */
 #rail {{
-    background: {RAIL};
+    background: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,
+        stop: 0 {RAIL_TOP}, stop: 0.45 {RAIL}, stop: 1 {RAIL});
     border: none;
     border-right: 1px solid {BORDER_SOFT};
+}}
+#railRule {{
+    background: {BORDER_SOFT};
+    border: none;
+}}
+QLabel[role="brand"] {{
+    color: {TEXT};
+    font-size: 17px;
+    font-weight: 700;
+}}
+QLabel[role="railVersion"] {{
+    color: {ACCENT_SECOND};
+    font-size: {FONT_SIZE_SMALL}px;
 }}
 #topBar {{
     background: {WINDOW};

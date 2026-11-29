@@ -1041,6 +1041,14 @@ CATALOG: dict[str, dict[str, str]] = {
         "ko": "그래픽 프로그램에는 PySide6가 필요하지만 설치되어 있지 않습니다. "
         "선택 그룹 gui를 설치하세요: poetry install --with gui",
     },
+    # The version under the product name in the rail.
+    "gui.rail.version": {
+        "en": "v{version}",
+        "zh": "v{version}",
+        "zh-TW": "v{version}",
+        "ja": "v{version}",
+        "ko": "v{version}",
+    },
     "gui.nav.tasks": {
         "en": "Tasks",
         "zh": "任务",

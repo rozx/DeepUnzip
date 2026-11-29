@@ -459,5 +459,5 @@ def add_rules_page(
     if editor is None:
         editor = RuleEditor(background=QtBackground())
     page = RulesPage(editor, services or system_services())
-    window.add_page(t("gui.nav.rules"), page, ORDER_RULES)
+    window.add_page(t("gui.nav.rules"), page, ORDER_RULES, "rules")
     return page

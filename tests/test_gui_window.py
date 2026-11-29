@@ -24,6 +24,7 @@ from PySide6.QtWidgets import QApplication, QLineEdit  # noqa: E402
 import deepunzip  # noqa: E402
 import test_main  # noqa: E402
 import test_password_scopes  # noqa: E402
+from deepunzip.gui import theme  # noqa: E402
 from deepunzip.gui import view_model as vm  # noqa: E402
 from deepunzip.gui.bridge import QtThreads  # noqa: E402
 from deepunzip.gui.controller import Controller  # noqa: E402
@@ -620,7 +621,8 @@ def test_links_open_in_the_system_browser(opened):
     assert recorder.urls == [PROJECT_URL, ISSUE_URL]
     assert PROJECT_URL == "https://github.com/rozx/DeepUnzip"
     assert ISSUE_URL == "https://github.com/rozx/DeepUnzip/issues/new"
-    assert ui.window.rail.version.text() == f"DeepUnzip {deepunzip.__version__}"
+    assert ui.window.rail.version.text() == f"v{deepunzip.__version__}"
+    assert ui.window.rail.product.text() == "DeepUnzip"
 
 
 def test_program_arguments_go_into_the_queue_and_nothing_starts(tmp_path):
@@ -689,3 +691,21 @@ def test_entry_state_reaches_every_view_while_it_runs(opened, fake_7z, tmp_path)
     ui.run_to_the_end()
 
     assert seen and seen[-1] == (True, True, True)
+
+
+def test_every_platform_gets_the_same_widget_style():
+    """The theme is drawn and measured with Fusion. Left to itself Qt takes
+    the platform's style (windows11 draws larger controls), and the rules
+    form no longer fitted the smallest window on Windows."""
+    app = application()
+    app.setStyle("Windows")
+
+    application_module.apply_look(app)
+
+    assert app.styleSheet() == theme.style_sheet()
+    # Under a style sheet Qt wraps the style; the base style shows without it.
+    app.setStyleSheet("")
+    try:
+        assert app.style().name().lower() == "fusion"
+    finally:
+        app.setStyleSheet(theme.style_sheet())

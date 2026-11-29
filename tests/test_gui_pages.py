@@ -75,11 +75,14 @@ def test_show_page_switches_from_code_and_checks_its_button(window):
     assert button.isChecked()
 
 
-def test_links_and_version_stay_below_the_pages(window):
+def test_pages_stand_between_the_brand_and_the_links(window):
     window.add_page("Settings", QLabel("s"), rail_module.ORDER_SETTINGS)
     layout = window.rail.layout()
     order = [layout.itemAt(index).widget() for index in range(layout.count())]
     pages = window.rail.page_buttons()
 
+    # The brand (logo, product, version) is a row above the pages.
+    assert layout.itemAt(0).layout() is not None
+    assert order.index(pages[0]) > 0
     assert order.index(pages[-1]) < order.index(window.rail.project_link)
-    assert order.index(window.rail.project_link) < order.index(window.rail.version)
+    assert order.index(window.rail.project_link) < order.index(window.rail.issue_link)

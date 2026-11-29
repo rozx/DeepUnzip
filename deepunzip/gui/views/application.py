@@ -62,12 +62,20 @@ def install_qt_translation(app: QApplication, language: str) -> Optional[QTransl
     return translator
 
 
+def apply_look(app: QApplication) -> None:
+    """The one look of the program on every platform: the Fusion style under
+    the theme's style sheet. The theme is drawn and measured with Fusion; a
+    platform's own style (windows11 on Windows) draws its controls larger."""
+    app.setStyle("Fusion")
+    app.setStyleSheet(theme.style_sheet())
+
+
 def create_application(argv: Sequence[str]) -> Application:
     """The application, themed, in the language that is set now."""
     app = Application(argv)
     app.setApplicationName("DeepUnzip")
     app.setApplicationDisplayName(t("product"))
-    app.setStyleSheet(theme.style_sheet())
+    apply_look(app)
     install_qt_translation(app, get_language())
     icon = app_icon_path()
     if icon is not None:
