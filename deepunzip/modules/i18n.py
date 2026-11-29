@@ -8,7 +8,8 @@ Korean); code calls `t(key, **params)`. An entry may add "en_one", used when
 the `count` parameter is 1 ("1 file" rather than "1 files").
 
 The language is chosen once per run: DEEPUNZIP_LANG if it names a supported
-language, otherwise the system UI language, otherwise English.
+language, otherwise the system UI language, otherwise English. The graphical
+program puts the language saved in its settings between the first two.
 tests/test_i18n.py fails if a key lacks a language or a placeholder differs.
 """
 
@@ -1649,6 +1650,187 @@ CATALOG: dict[str, dict[str, str]] = {
         "ja": "残す",
         "ko": "유지",
     },
+    # ---------- gui: settings ----------
+    "gui.nav.settings": {
+        "en": "Settings",
+        "zh": "设置",
+        "zh-TW": "設定",
+        "ja": "設定",
+        "ko": "설정",
+    },
+    "gui.settings.language": {
+        "en": "Language",
+        "zh": "语言",
+        "zh-TW": "語言",
+        "ja": "言語",
+        "ko": "언어",
+    },
+    "gui.settings.language.system": {
+        "en": "Follow the system",
+        "zh": "跟随系统",
+        "zh-TW": "跟隨系統",
+        "ja": "システムに合わせる",
+        "ko": "시스템 언어 따르기",
+    },
+    # Each language is named in its own language, whatever the run's is.
+    "gui.settings.language.en": {
+        "en": "English",
+        "zh": "English",
+        "zh-TW": "English",
+        "ja": "English",
+        "ko": "English",
+    },
+    "gui.settings.language.zh": {
+        "en": "简体中文",
+        "zh": "简体中文",
+        "zh-TW": "简体中文",
+        "ja": "简体中文",
+        "ko": "简体中文",
+    },
+    "gui.settings.language.zh-TW": {
+        "en": "繁體中文",
+        "zh": "繁體中文",
+        "zh-TW": "繁體中文",
+        "ja": "繁體中文",
+        "ko": "繁體中文",
+    },
+    "gui.settings.language.ja": {
+        "en": "日本語",
+        "zh": "日本語",
+        "zh-TW": "日本語",
+        "ja": "日本語",
+        "ko": "日本語",
+    },
+    "gui.settings.language.ko": {
+        "en": "한국어",
+        "zh": "한국어",
+        "zh-TW": "한국어",
+        "ja": "한국어",
+        "ko": "한국어",
+    },
+    "gui.settings.language.restart": {
+        "en": "A changed language applies the next time the program starts.",
+        "zh": "更改语言后，下次启动程序时生效。",
+        "zh-TW": "變更語言後，下次啟動程式時生效。",
+        "ja": "言語の変更は、次回プログラムを起動したときに反映されます。",
+        "ko": "언어를 바꾸면 다음에 프로그램을 시작할 때 적용됩니다.",
+    },
+    "gui.settings.language.override": {
+        "en": "The environment variable {variable} is set ({language}) and "
+        "comes before this choice.",
+        "zh": "环境变量 {variable} 的设置（{language}）优先于这里的选择。",
+        "zh-TW": "環境變數 {variable} 的設定（{language}）優先於這裡的選擇。",
+        "ja": "環境変数 {variable} の設定（{language}）が、この選択より優先されます。",
+        "ko": "환경 변수 {variable}의 설정({language})이 이 선택보다 우선합니다.",
+    },
+    "gui.settings.originals": {
+        "en": "Extracted originals",
+        "zh": "已解压的原文件",
+        "zh-TW": "已解壓縮的原始檔",
+        "ja": "展開済みの元ファイル",
+        "ko": "압축을 푼 원본 파일",
+    },
+    "gui.settings.originals.recycle": {
+        "en": "Move to the recycle bin",
+        "zh": "移到回收站",
+        "zh-TW": "移到資源回收筒",
+        "ja": "ごみ箱に移動",
+        "ko": "휴지통으로 이동",
+    },
+    "gui.settings.originals.permanent": {
+        "en": "Delete permanently",
+        "zh": "永久删除",
+        "zh-TW": "永久刪除",
+        "ja": "完全に削除",
+        "ko": "영구 삭제",
+    },
+    "gui.settings.originals.note": {
+        "en": "Applies to folders that start after the change. A folder that "
+        "is running keeps the choice it started with.",
+        "zh": "对更改后才开始的文件夹生效，正在运行的文件夹沿用开始时的选择。",
+        "zh-TW": "對變更後才開始的資料夾生效，正在執行的資料夾沿用開始時的選擇。",
+        "ja": "変更後に開始するフォルダーに適用されます。実行中のフォルダーは開始時の選択のままです。",
+        "ko": "변경한 뒤에 시작하는 폴더에 적용됩니다. 실행 중인 폴더는 시작할 때의 선택을 유지합니다.",
+    },
+    "gui.settings.confirm.title": {
+        "en": "Delete extracted originals permanently?",
+        "zh": "永久删除已解压的原文件？",
+        "zh-TW": "永久刪除已解壓縮的原始檔？",
+        "ja": "展開済みの元ファイルを完全に削除しますか？",
+        "ko": "압축을 푼 원본 파일을 영구 삭제할까요?",
+    },
+    "gui.settings.confirm.text": {
+        "en": "They will not go to the recycle bin and cannot be brought back. "
+        "This applies to folders that start from now on.",
+        "zh": "原文件不会进入回收站，删除后无法恢复。此选择对之后开始的文件夹生效。",
+        "zh-TW": "原始檔不會進入資源回收筒，刪除後無法復原。此選擇對之後開始的資料夾生效。",
+        "ja": "元ファイルはごみ箱に移されず、削除後は元に戻せません。この選択は、これから開始するフォルダーに適用されます。",
+        "ko": "원본 파일은 휴지통으로 가지 않으며 삭제한 뒤에는 되돌릴 수 없습니다. 이 선택은 지금부터 시작하는 폴더에 적용됩니다.",
+    },
+    "gui.settings.confirm.keep": {
+        "en": "Keep the recycle bin",
+        "zh": "继续使用回收站",
+        "zh-TW": "繼續使用資源回收筒",
+        "ja": "ごみ箱を使い続ける",
+        "ko": "휴지통 계속 사용",
+    },
+    "gui.settings.save_failed": {
+        "en": "Could not save the settings to {path} ({error}). Your choices "
+        "apply until the program closes.",
+        "zh": "无法把设置保存到 {path}（{error}）。你的选择在程序关闭前仍然有效。",
+        "zh-TW": "無法把設定儲存到 {path}（{error}）。你的選擇在程式關閉前仍然有效。",
+        "ja": "設定を {path} に保存できませんでした（{error}）。選択した内容は、プログラムを閉じるまで有効です。",
+        "ko": "설정을 {path}에 저장하지 못했습니다 ({error}). 선택한 내용은 프로그램을 닫을 때까지 적용됩니다.",
+    },
+    "gui.settings.about": {
+        "en": "About",
+        "zh": "关于",
+        "zh-TW": "關於",
+        "ja": "このプログラムについて",
+        "ko": "정보",
+    },
+    "gui.settings.about.seven_zip": {
+        "en": "Bundled 7-Zip {version}",
+        "zh": "内置 7-Zip {version}",
+        "zh-TW": "內建 7-Zip {version}",
+        "ja": "同梱の 7-Zip {version}",
+        "ko": "내장 7-Zip {version}",
+    },
+    "gui.settings.about.folder": {
+        "en": "Program folder",
+        "zh": "程序文件夹",
+        "zh-TW": "程式資料夾",
+        "ja": "プログラムフォルダー",
+        "ko": "프로그램 폴더",
+    },
+    "gui.settings.about.folder_note": {
+        "en": "{passwords}, {rules} and {settings} are kept in this folder.",
+        "zh": "{passwords}、{rules} 和 {settings} 保存在这个文件夹里。",
+        "zh-TW": "{passwords}、{rules} 和 {settings} 存放在這個資料夾裡。",
+        "ja": "{passwords}、{rules}、{settings} はこのフォルダーに保存されます。",
+        "ko": "{passwords}, {rules}, {settings} 파일은 이 폴더에 보관됩니다.",
+    },
+    "gui.settings.about.open_folder": {
+        "en": "Open folder",
+        "zh": "打开文件夹",
+        "zh-TW": "開啟資料夾",
+        "ja": "フォルダーを開く",
+        "ko": "폴더 열기",
+    },
+    "gui.settings.about.releases": {
+        "en": "Release notes",
+        "zh": "发布说明",
+        "zh-TW": "發布說明",
+        "ja": "リリースノート",
+        "ko": "릴리스 노트",
+    },
+    "gui.settings.about.license": {
+        "en": "License",
+        "zh": "许可证",
+        "zh-TW": "授權條款",
+        "ja": "ライセンス",
+        "ko": "라이선스",
+    },
 }
 
 # Chinese regions and scripts written in Traditional characters.
@@ -1749,12 +1931,22 @@ def system_language(
 def resolve_language(
     env: Optional[Mapping[str, str]] = None,
     system_language: Callable[[], Optional[str]] = system_language,
+    saved: Optional[str] = None,
 ) -> str:
-    """DEEPUNZIP_LANG first, then the system UI language, then English."""
+    """DEEPUNZIP_LANG first, then `saved`, then the system UI language, then
+    English.
+
+    `saved` is the language chosen in the settings of the graphical program,
+    the only caller that gives one; a value that names no supported language
+    ("system", for "follow the system") is like none.
+    """
     env = os.environ if env is None else env
     override = normalize_language(env.get("DEEPUNZIP_LANG", ""))
     if override is not None:
         return override
+    chosen = normalize_language(saved or "")
+    if chosen is not None:
+        return chosen
     return system_language() or "en"
 
 

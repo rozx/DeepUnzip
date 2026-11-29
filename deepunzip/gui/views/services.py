@@ -17,8 +17,9 @@ from PySide6.QtWidgets import QFileDialog, QWidget
 
 import deepunzip
 
-PROJECT_URL = "https://github.com/rozx/DeepUnzip"
-ISSUE_URL = "https://github.com/rozx/DeepUnzip/issues/new"
+# The addresses are in `gui/links.py`, without the toolkit, for the view
+# model of the Settings page; the views import them from here.
+from deepunzip.gui.links import ISSUE_URL, PROJECT_URL  # noqa: F401
 
 
 @dataclass

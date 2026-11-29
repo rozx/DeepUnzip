@@ -170,6 +170,8 @@ passwords.txt
 # The user rules file of a source run (the program folder is the repo root);
 # the built-in rules are deepunzip/config/cloaked_file_rules.json.
 /cloaked_file_rules.json
+# The settings of the graphical program in a source run.
+/deepunzip-gui-settings.json
 demo/
 *.7z
 *.zip

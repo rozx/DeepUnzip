@@ -10,6 +10,7 @@ optional `gui` group and returns 2 (design D14).
 import sys
 from typing import Optional, Sequence
 
+from deepunzip.gui.settings import SettingsController
 from deepunzip.modules import i18n
 
 # Exit code when the graphical toolkit is not installed.
@@ -32,23 +33,32 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     """Start the window. `argv` are the program's arguments without its
     name: folders and files to put in the queue. Nothing starts by itself."""
     arguments = list(sys.argv[1:] if argv is None else argv)
-    # Once, before the first view is built: views translate when they are built.
-    i18n.set_language(i18n.resolve_language())
+    # The saved choices of the Settings page, read once.
+    settings = SettingsController()
+    # Once, before the first view is built: views translate when they are
+    # built. The saved language comes after DEEPUNZIP_LANG.
+    i18n.set_language(i18n.resolve_language(saved=settings.language))
     if toolkit_missing():
         print(i18n.t("gui.missing_toolkit"), file=sys.stderr)
         return EXIT_NO_TOOLKIT
-    return _run(arguments)
+    return _run(arguments, settings)
 
 
-def _run(arguments: Sequence[str]) -> int:
+def _run(arguments: Sequence[str], settings: SettingsController) -> int:
     from deepunzip.gui.bridge import QtThreads
     from deepunzip.gui.controller import Controller
     from deepunzip.gui.views.application import create_application
     from deepunzip.gui.views.main_window import MainWindow
+    from deepunzip.gui.views.services import system_services
+    from deepunzip.gui.views.settings_page import add_settings_page
 
     app = create_application([sys.argv[0], *arguments])
     threads = QtThreads()
-    window = MainWindow(Controller(threads=threads))
+    services = system_services()
+    # The deletion mode is asked when each entry starts.
+    controller = Controller(threads=threads, recycle_bin=settings.recycle_bin)
+    window = MainWindow(controller, services)
+    add_settings_page(window, settings, services)
     # Qt has taken its own options out of the arguments; the rest are paths.
     paths = [str(argument) for argument in app.arguments()[1:]]
     if paths:

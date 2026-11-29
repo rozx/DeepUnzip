@@ -22,6 +22,11 @@ IGNORED_FILES = {
     # Left behind only when saving the rules is interrupted.
     "cloaked_file_rules.json.tmp",
     HISTORY_FILENAME,
+    # The settings of the graphical program (`gui/settings_store.py`), when
+    # the program folder is an input root.
+    "deepunzip-gui-settings.json",
+    # Left behind only when saving the settings is interrupted.
+    "deepunzip-gui-settings.json.tmp",
 }
 
 

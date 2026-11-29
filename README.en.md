@@ -104,6 +104,8 @@ In the graphical program (`deepunzip-gui`) both books can be edited in place. Se
 
 The output is available in English, Simplified Chinese, Traditional Chinese, Japanese and Korean. It follows the system UI language, and systems in any other language get English. Set the `DEEPUNZIP_LANG` environment variable to `en`, `zh`, `zh-TW`, `ja` or `ko` to choose.
 
+The graphical program (`deepunzip-gui`) has a Settings page where you choose the language: follow the system, or one of the five. Its order is the `DEEPUNZIP_LANG` environment variable first, then the language saved on that page, then the system UI language, then English. A changed language applies the next time the program starts. The choice is kept in `deepunzip-gui-settings.json` next to the program; the command-line program never reads that file.
+
 ### Exit codes
 
 | Code | Meaning |
