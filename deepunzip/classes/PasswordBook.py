@@ -403,7 +403,15 @@ class PasswordBooks:
         """The view of an input root: its folder book is `<root>/passwords.txt`."""
         if _same_folder(root, self.program_folder):
             return PasswordBook(self.global_file, None)
-        folder_file = self.file(Path(root) / BOOK_FILENAME)
+        candidate = Path(root) / BOOK_FILENAME
+        if os.path.islink(candidate) and not _same_folder(
+            os.path.dirname(os.path.realpath(candidate)), root
+        ):
+            # A book that leads out of its folder is no book of this root:
+            # the cache would hand it another folder's (or the global) object,
+            # and its folder-only passwords would land there.
+            return PasswordBook(self.global_file, None)
+        folder_file = self.file(candidate)
         if folder_file is self.global_file:
             # The folder's book is a link to the global one: one book, global.
             return PasswordBook(self.global_file, None)

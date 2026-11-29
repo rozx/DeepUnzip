@@ -450,6 +450,40 @@ def test_a_folder_book_linked_to_the_global_book_is_not_a_separate_book(
     assert view.global_file is books.global_file
 
 
+@pytest.mark.skipif(not hasattr(os, "symlink"), reason="needs symbolic links")
+def test_a_folder_book_linked_to_another_folders_book_is_not_its_own(books, tmp_path):
+    """The book cache is keyed by the real file: once folder A's book is
+    open, folder B's link to it would reuse A's object, and a folder-only
+    password typed for B would land in A."""
+    folder_a = tmp_path / "a"
+    a_book = _write(folder_a / "passwords.txt", "only-for-a\n")
+    folder_b = tmp_path / "b"
+    folder_b.mkdir()
+    try:
+        (folder_b / "passwords.txt").symlink_to(a_book)
+    except OSError:
+        pytest.skip("symbolic links are not allowed here")
+    assert books.for_root(folder_a).folder_file is not None
+
+    view = books.for_root(folder_b)
+
+    assert view.folder_file is None
+    view.add_folder_password("typed-for-b")
+    assert a_book.read_text(encoding="utf-8") == "only-for-a\n"
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink"), reason="needs symbolic links")
+def test_a_folder_book_linked_to_a_file_in_its_own_folder_is_its_own(books, tmp_path):
+    folder = tmp_path / "a"
+    _write(folder / "shared-passwords.txt", "kept\n")
+    (folder / "passwords.txt").symlink_to(folder / "shared-passwords.txt")
+
+    view = books.for_root(folder)
+
+    assert view.folder_file is not None
+    assert view.folder_file.entries() == ["kept"]
+
+
 def test_staging_files_have_one_reserved_name_whatever_the_target(
     monkeypatch, tmp_path
 ):
