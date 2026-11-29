@@ -67,7 +67,12 @@ class Opened:
         services = self.recorder.services()
         self.window = MainWindow(Controller(), services)
         self.page = add_rules_page(self.window, services, editor)
-        self.button = self.window.rail.page_buttons()[1]
+        # By its text: other pages may stand in the rail as well.
+        self.button = next(
+            button
+            for button in self.window.rail.page_buttons()
+            if button.text() == i18n.t("gui.nav.rules")
+        )
         self.window.show()
         self.window.show_page(self.page)
         process_events()
@@ -142,7 +147,12 @@ def test_page_stands_in_the_rail_at_its_order(opened):
 
     titles = [button.text() for button in ui.window.rail.page_buttons()]
 
-    assert titles == ["Tasks", "Passwords", "Rename rules", "Settings"]
+    assert titles[0] == "Tasks"
+    assert (
+        titles.index("Passwords")
+        < titles.index("Rename rules")
+        < titles.index("Settings")
+    )
     assert ui.window.pages.currentWidget() is ui.page and ui.button.isChecked()
 
 
@@ -703,7 +713,8 @@ def test_every_label_of_the_page_is_in_the_language_of_the_run(opened, tmp_path)
 
 
 def test_page_never_reads_a_file_name_as_markup(opened, tmp_path):
-    odd = tmp_path / "<b>odd<i>.7z.001x"
+    # Markup to a label, and a legal file name on every system.
+    odd = tmp_path / "&lt;b&gt;odd &amp; co.7z.001x"
     odd.write_bytes(b"volume")
     ui = opened(Recorder(files=[str(odd)]))
 
@@ -712,7 +723,7 @@ def test_page_never_reads_a_file_name_as_markup(opened, tmp_path):
 
     for label in (ui.page.trial.headline, ui.page.trial.detail, ui.page.source):
         assert label.textFormat() == Qt.TextFormat.PlainText
-    assert "<b>odd<i>.7z.001x" in ui.page.trial.headline.text()
+    assert "&lt;b&gt;odd &amp; co.7z.001x" in ui.page.trial.headline.text()
 
 
 def test_page_gets_an_editor_of_its_own_when_none_is_given(opened):
