@@ -51,7 +51,7 @@ from deepunzip.modules.const import OUTPUT_FOLDER, WORK_DIR_PREFIX
 from deepunzip.modules.file_utils import normalize_output_relative_path
 from deepunzip.modules.output_location import inside_work_dir
 from deepunzip.modules.run_control import ExtractionCancelled, RunControl
-from deepunzip.modules.utils import sanitize_filename
+from deepunzip.modules.utils import sanitize_filename, write_text_atomic
 
 ASSEMBLY_DIR_NAME = ".assemble"
 DEFAULT_MAX_DEPTH = 10
@@ -447,9 +447,9 @@ def mark_work_dir(work_dir: str, pid: Optional[int] = None) -> None:
     owner = {"pid": os.getpid() if pid is None else pid, "host": socket.gethostname()}
     path = os.path.join(work_dir, OWNER_FILE)
     with contextlib.suppress(OSError):
-        with open(path + ".tmp", "w", encoding="utf-8") as handle:
-            json.dump(owner, handle)
-        os.replace(path + ".tmp", path)
+        # Own exclusive staging file; a link at either name is replaced,
+        # never written through.
+        write_text_atomic(path, json.dumps(owner), follow_link=False)
 
 
 def work_dir_in_use(work_dir: str) -> bool:

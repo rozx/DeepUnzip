@@ -1062,3 +1062,22 @@ def test_typed_password_is_not_mistaken_for_an_outside_addition(tmp_path):
     assert [call for call in engine.extractions if call[0] == "b.7z"] == [
         ("b.7z", None)
     ]
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink"), reason="needs symbolic links")
+def test_marking_a_work_dir_never_writes_through_a_link(tmp_path):
+    work_dir = tmp_path / "work"
+    work_dir.mkdir()
+    outside = tmp_path / "outside.txt"
+    outside.write_text("keep me\n", encoding="utf-8")
+    try:
+        os.symlink(outside, work_dir / (wp.OWNER_FILE + ".tmp"))
+        os.symlink(outside, work_dir / wp.OWNER_FILE)
+    except OSError:
+        pytest.skip("symbolic links are not allowed here")
+
+    wp.mark_work_dir(str(work_dir))
+
+    assert outside.read_text(encoding="utf-8") == "keep me\n"
+    assert not os.path.islink(work_dir / wp.OWNER_FILE)
+    assert wp.work_dir_in_use(str(work_dir)) is False  # this process owns it
