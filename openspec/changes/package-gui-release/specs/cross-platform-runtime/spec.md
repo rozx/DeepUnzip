@@ -76,3 +76,16 @@ The graphical package SHALL include the licence texts of the graphical toolkit a
 #### Scenario: Notices present
 - **WHEN** the graphical package for any target is unpacked
 - **THEN** it SHALL contain the toolkit's licence texts and the notice file
+
+### Requirement: The graphical program runs on Python 3.12 or later
+The graphical program SHALL run only on Python 3.12 or later, and its packages SHALL be built with such a Python. Started on an older Python it SHALL exit with code 2 before it loads the graphical toolkit, and SHALL say which Python it needs and which one it found: in one line on the standard error stream when run from source, and in a message box as well when it is a package. The console program SHALL keep supporting Python 3.11.
+
+#### Scenario: Started from source on Python 3.11
+- **WHEN** `deepunzip-gui` runs from source on Python 3.11
+- **THEN** it SHALL print one line that names Python 3.12 and Python 3.11
+- **AND** it SHALL exit with code 2 without loading the toolkit
+
+#### Scenario: The toolkit and Python do not go together
+- **GIVEN** a toolkit that loses a reference to `True`, `False` or `None` on every signal it emits
+- **WHEN** the tests of the graphical program run
+- **THEN** a test SHALL fail that names the lost references, instead of the interpreter ending later with a fatal error

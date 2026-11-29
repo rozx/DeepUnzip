@@ -294,7 +294,7 @@ One view per input root (`PasswordBooks.for_root`); another root's folder book i
 - **send2trash** (^1.8.3): Safe file deletion to Recycle Bin
 
 ### Optional Dependencies (Poetry group `gui`)
-- **pyside6-essentials** (^6.12): Qt for Python, for the graphical program only. Install with `poetry install --with gui`. Its wheels need macOS 14 or later, glibc 2.34 on Linux x64 and glibc 2.39 on Linux ARM64; these limits apply to the graphical program, not to the console program
+- **pyside6-essentials** (^6.12): Qt for Python, for the graphical program only. Install with `poetry install --with gui`; Python 3.12 or later only (on 3.11 its Linux packages lose references to `True` and `None` and the interpreter dies). Its wheels need macOS 14 or later, glibc 2.34 on Linux x64 and glibc 2.39 on Linux ARM64; these limits apply to the graphical program, not to the console program
 
 ### Development Dependencies
 - **pytest** (^7.4.0): Testing framework
@@ -363,9 +363,10 @@ poetry run flake8 deepunzip/ tests/
 # Type check
 poetry run mypy deepunzip/
 
-# Graphical program (optional dependency group)
+# Graphical program (optional dependency group, Python 3.12 or later)
 poetry install --with gui
 poetry run deepunzip-gui
+poetry run build --gui
 ```
 
 ### Key File Locations

@@ -60,6 +60,11 @@ Console assets keep their names. Graphical assets: `deepunzip-gui-vX.Y.Z-<target
 ### D7. Notices and bundled data
 The graphical package includes the toolkit's licence texts and a notice file that names the toolkit, its version, its licence and where its source is published, beside the 7-Zip licence. The graphical bundle also contains `7z/manifest.json`, which the settings page reads for the 7-Zip version.
 
+### D8. Python 3.12 or later for the graphical program
+Found while implementing this change: on Python 3.11, PySide6's Linux packages (6.9 to 6.12 tried) give back a reference they do not hold: to `True` for every signal emitted from Python, to `None` for every slot Qt calls and for every `property()` of a name that is not set. After some thousand calls the count reaches zero and the interpreter stops with a fatal error (`bool_dealloc`), in CI only at exit after every test had passed. The same packages on Python 3.12 and 3.13, and on macOS with 3.11, lose nothing; from 3.12 on these objects are immortal. A long extraction emits a signal per progress update, so a Linux package built on 3.11 would crash for users.
+
+So the `gui` group installs the toolkit on Python 3.12 or later only, the graphical program refuses an older Python before it loads the toolkit, CI runs the graphical tests and builds every package on Python 3.13, and a test counts the references around a few hundred calls so that a toolkit and Python that do not go together fail by name. The console program keeps Python 3.11, which the Windows checks job keeps testing. The Windows packages were not measured; they are built on 3.13 like the others, where the defect cannot do harm.
+
 ## Risks / Trade-offs
 
 - [macOS runs an unsigned, quarantined app from a randomised read-only location, so the program folder is not where the user put the app] → the README already tells users to remove the quarantine attribute; the FAQ repeats it for the app, and the settings page shows the program folder in use. If this proves too fragile, move user files to a per-user folder on macOS in a follow-up change.
