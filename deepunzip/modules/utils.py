@@ -1,6 +1,7 @@
 import re
 import os
 import stat
+import sys
 import tempfile
 import unicodedata
 from difflib import SequenceMatcher
@@ -174,7 +175,9 @@ def write_text_atomic(path: str, text: str, follow_link: bool = True) -> None:
     a new file is readable by its owner only. When `path` is a link, the file it points
     to is replaced and the link is kept; with `follow_link=False` the entry
     at `path` itself is replaced, so a link put there after the caller chose
-    `path` is never followed.
+    `path` is never followed. On Windows the replaced file's access list is
+    copied onto the staging file before anything is written, and a save
+    whose list cannot be copied is refused.
     """
     if follow_link and os.path.islink(path):
         path = os.path.realpath(path)
@@ -192,6 +195,10 @@ def write_text_atomic(path: str, text: str, follow_link: bool = True) -> None:
     )
     created = os.fstat(fd)
     try:
+        if dest is not None:
+            # Before any byte is written: the staging file would otherwise
+            # carry the folder's access list (Windows), which may be broader.
+            _copy_access(path, tmp_path)
         if hasattr(os, "fchmod"):  # also on Windows since Python 3.13
             os.fchmod(fd, _staging_mode(dest))
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
@@ -217,6 +224,93 @@ def _staging_mode(dest: Optional[os.stat_result]) -> int:
     if dest is None:
         return 0o600
     return stat.S_IMODE(dest.st_mode) & 0o700
+
+
+_SE_FILE_OBJECT = 1
+_DACL_SECURITY_INFORMATION = 0x00000004
+_PROTECTED_DACL_SECURITY_INFORMATION = 0x80000000
+
+
+def _copy_access(source: str, target: str) -> None:
+    """Give `target` the access list (DACL) of `source`, protected so that
+    the folder's inherited entries are not added. No-op off Windows, where
+    the mode bits (`_staging_mode`) do this job. Raises OSError on failure.
+    """
+    if sys.platform != "win32":
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    dacl = ctypes.c_void_p()
+    descriptor = ctypes.c_void_p()
+    error = advapi32.GetNamedSecurityInfoW(
+        wintypes.LPCWSTR(source),
+        _SE_FILE_OBJECT,
+        _DACL_SECURITY_INFORMATION,
+        None,
+        None,
+        ctypes.byref(dacl),
+        None,
+        ctypes.byref(descriptor),
+    )
+    if error:
+        raise OSError(error, "could not read the access list", source)
+    try:
+        error = advapi32.SetNamedSecurityInfoW(
+            wintypes.LPWSTR(target),
+            _SE_FILE_OBJECT,
+            _DACL_SECURITY_INFORMATION | _PROTECTED_DACL_SECURITY_INFORMATION,
+            None,
+            None,
+            dacl,
+            None,
+        )
+    finally:
+        kernel32.LocalFree(descriptor)
+    if error:
+        raise OSError(error, "could not copy the access list", target)
+
+
+def _dacl_string(path: str) -> str:
+    """The access list of `path` as an SDDL string (Windows only; tests)."""
+    if sys.platform != "win32":
+        raise OSError("access lists are read on Windows only")
+    import ctypes
+    from ctypes import wintypes
+
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    dacl = ctypes.c_void_p()
+    descriptor = ctypes.c_void_p()
+    error = advapi32.GetNamedSecurityInfoW(
+        wintypes.LPCWSTR(path),
+        _SE_FILE_OBJECT,
+        _DACL_SECURITY_INFORMATION,
+        None,
+        None,
+        ctypes.byref(dacl),
+        None,
+        ctypes.byref(descriptor),
+    )
+    if error:
+        raise OSError(error, "could not read the access list", path)
+    text = wintypes.LPWSTR()
+    try:
+        if not advapi32.ConvertSecurityDescriptorToStringSecurityDescriptorW(
+            descriptor,
+            1,
+            _DACL_SECURITY_INFORMATION,
+            ctypes.byref(text),
+            None,
+        ):
+            raise OSError(ctypes.get_last_error(), "could not format", path)
+        return str(text.value)
+    finally:
+        kernel32.LocalFree(descriptor)
+        if text:
+            kernel32.LocalFree(text)
 
 
 def _remove_if_same(path: str, created: os.stat_result) -> None:

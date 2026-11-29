@@ -569,3 +569,77 @@ def test_a_link_made_after_the_save_target_was_approved_is_not_followed(
     assert outside.read_text(encoding="utf-8") == "unrelated\n"
     assert not os.path.islink(path)
     assert path.read_text(encoding="utf-8") == "alpha\nbeta\n"
+
+
+def test_the_access_list_is_copied_before_any_password_is_written(
+    monkeypatch, tmp_path
+):
+    from deepunzip.modules import utils
+
+    book, path = _book(tmp_path, "alpha\n")
+    calls: list[tuple[str, str, int]] = []
+
+    def copy_access(source, target):
+        calls.append((source, target, os.path.getsize(target)))
+
+    monkeypatch.setattr(utils, "_copy_access", copy_access)
+    book.add("beta")
+    book.save()
+
+    [(source, target, size)] = calls
+    assert os.path.samefile(source, path)
+    assert os.path.basename(target).startswith(utils.STAGING_PREFIX)
+    assert size == 0
+    assert path.read_text(encoding="utf-8") == "alpha\nbeta\n"
+
+
+def test_a_new_book_keeps_the_folders_access_list(monkeypatch, tmp_path):
+    from deepunzip.modules import utils
+
+    calls: list[tuple[str, str]] = []
+    monkeypatch.setattr(utils, "_copy_access", lambda s, t: calls.append((s, t)))
+    book, path = _book(tmp_path)
+    book.add("first")
+    book.save()
+
+    assert calls == []
+    assert path.read_text(encoding="utf-8") == "first\n"
+
+
+def test_a_save_whose_access_list_cannot_be_copied_is_refused(monkeypatch, tmp_path):
+    from deepunzip.modules import utils
+
+    book, path = _book(tmp_path, "alpha\n")
+
+    def refuse(source, target):
+        raise OSError("access list not copied")
+
+    monkeypatch.setattr(utils, "_copy_access", refuse)
+    book.add("beta")
+    with pytest.raises(OSError):
+        book.save()
+
+    assert path.read_text(encoding="utf-8") == "alpha\n"
+    assert book.has_unsaved_changes()
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["passwords.txt"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows access lists")
+def test_a_save_keeps_the_windows_access_list_of_the_book(tmp_path):
+    from deepunzip.modules import utils
+
+    book, path = _book(tmp_path, "alpha\n")
+    subprocess_run = __import__("subprocess").run
+    # A protected list that differs from the folder's inherited one.
+    subprocess_run(
+        ["icacls", str(path), "/inheritance:r", "/grant:r", "*S-1-3-4:(F)"],
+        check=True,
+        capture_output=True,
+    )
+    before = utils._dacl_string(str(path))
+
+    book.add("beta")
+    book.save()
+
+    assert utils._dacl_string(str(path)) == before
+    assert path.read_text(encoding="utf-8") == "alpha\nbeta\n"
