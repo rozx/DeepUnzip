@@ -165,6 +165,8 @@ The program is not notarized. Run `xattr -d com.apple.quarantine ./deepunzip` in
 
 ### File names are mangled in a way the rules don't cover
 
+The easiest way is the **Rename rules** page of the graphical program (`deepunzip-gui`; for now it runs from source: `poetry install --with gui`, then `poetry run deepunzip-gui`): create a rule, try it on a real file, and save it once the result is right. Saved rules apply to folders started afterwards. Without the graphical program, edit the file yourself as follows.
+
 Copy the built-in rules, [`deepunzip/config/cloaked_file_rules.json`](deepunzip/config/cloaked_file_rules.json), next to the program (the project root when running from source), keep the name `cloaked_file_rules.json`, and add a rule to the copy; the format is described in the "Renaming/Uncloaking rules" section of [AGENTS.md](AGENTS.md). That file replaces the built-in rules as a whole and survives an upgrade; if it has a mistake, DeepUnzip warns and uses the built-in rules. A file without `.7z`, `.rar` or `.zip` in its name is renamed only when its content really is an archive. New rules are welcome as contributions.
 
 ### A folder starting with `temp.deepunzip-` showed up

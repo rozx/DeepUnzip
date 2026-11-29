@@ -1831,6 +1831,491 @@ CATALOG: dict[str, dict[str, str]] = {
         "ja": "ライセンス",
         "ko": "라이선스",
     },
+    # ---------- gui: rule editor ----------
+    "gui.nav.rules": {
+        "en": "Rename rules",
+        "zh": "改名规则",
+        "zh-TW": "改名規則",
+        "ja": "名前変更ルール",
+        "ko": "이름 변경 규칙",
+    },
+    "gui.rules.intro": {
+        "en": "Rules restore disguised file names. They are tried from top to "
+        "bottom, and the first one that fits decides.",
+        "zh": "规则用来还原被伪装的文件名。从上到下依次尝试，第一条符合的规则说了算。",
+        "zh-TW": "規則用來還原被偽裝的檔名。從上到下依序嘗試，第一條符合的規則說了算。",
+        "ja": "ルールは偽装されたファイル名を元に戻します。上から順に試し、最初に当てはまったルールで決まります。",
+        "ko": "규칙은 위장된 파일 이름을 되돌립니다. 위에서부터 차례로 시도하며, 처음 맞는 규칙이 결정합니다.",
+    },
+    "gui.rules.source.builtin": {
+        "en": "The built-in rules are in effect.",
+        "zh": "当前使用内置规则。",
+        "zh-TW": "目前使用內建規則。",
+        "ja": "内蔵のルールを使っています。",
+        "ko": "기본 규칙을 사용하고 있습니다.",
+    },
+    "gui.rules.source.user": {
+        "en": "Your rules file is in effect: {path}",
+        "zh": "当前使用你的规则文件：{path}",
+        "zh-TW": "目前使用你的規則檔：{path}",
+        "ja": "あなたのルールファイルを使っています: {path}",
+        "ko": "사용자 규칙 파일을 사용하고 있습니다: {path}",
+    },
+    "gui.rules.source.invalid": {
+        "en": "Your rules file {path} is not valid and is not used: {problem}. "
+        "It stays as it is until you save or restore.",
+        "zh": "你的规则文件 {path} 无效，没有被使用：{problem}。在你保存或恢复之前，这个文件不会被改动。",
+        "zh-TW": "你的規則檔 {path} 無效，沒有被使用：{problem}。在你儲存或還原之前，這個檔案不會被更動。",
+        "ja": "あなたのルールファイル {path} は正しくないため使われていません: {problem}。"
+        "保存するか元に戻すまで、このファイルはそのままです。",
+        "ko": "사용자 규칙 파일 {path}이(가) 올바르지 않아 사용되지 않습니다: {problem}. "
+        "저장하거나 복원하기 전에는 이 파일을 그대로 둡니다.",
+    },
+    "gui.rules.source.builtin_failed": {
+        "en": "The built-in rules could not be loaded: {problem}",
+        "zh": "无法加载内置规则：{problem}",
+        "zh-TW": "無法載入內建規則：{problem}",
+        "ja": "内蔵のルールを読み込めません: {problem}",
+        "ko": "기본 규칙을 불러오지 못했습니다: {problem}",
+    },
+    "gui.rules.builtin_changed": {
+        "en": "The built-in rules have changed since this list was saved. "
+        "Keep your list, or restore the built-in rules.",
+        "zh": "这份列表保存之后，内置规则有了更新。可以保留你的列表，也可以恢复内置规则。",
+        "zh-TW": "這份清單儲存之後，內建規則有了更新。可以保留你的清單，也可以還原內建規則。",
+        "ja": "この一覧を保存した後に内蔵のルールが変更されました。あなたの一覧をそのまま使うか、内蔵のルールに戻せます。",
+        "ko": "이 목록을 저장한 뒤 기본 규칙이 바뀌었습니다. 내 목록을 유지하거나 기본 규칙으로 복원할 수 있습니다.",
+    },
+    "gui.rules.keep": {
+        "en": "Keep my list",
+        "zh": "保留我的列表",
+        "zh-TW": "保留我的清單",
+        "ja": "自分の一覧を使う",
+        "ko": "내 목록 유지",
+    },
+    "gui.rules.applies": {
+        "en": "Saved rules apply to folders started from now on. A folder that "
+        "is running keeps the rules it started with.",
+        "zh": "保存后的规则只对之后开始的文件夹生效，正在运行的文件夹仍使用它开始时的规则。",
+        "zh-TW": "儲存後的規則只對之後開始的資料夾生效，正在執行的資料夾仍使用它開始時的規則。",
+        "ja": "保存したルールは、これから開始するフォルダーに適用されます。実行中のフォルダーは開始時のルールのままです。",
+        "ko": "저장한 규칙은 이후에 시작하는 폴더에 적용됩니다. 실행 중인 폴더는 시작할 때의 규칙을 그대로 씁니다.",
+    },
+    "gui.rules.list.title": {
+        "en": "Rules, in the order they are tried",
+        "zh": "规则（按尝试顺序）",
+        "zh-TW": "規則（依嘗試順序）",
+        "ja": "ルール（試す順）",
+        "ko": "규칙 (시도하는 순서)",
+    },
+    "gui.rules.row.detail": {
+        "en": "{type} · priority {priority}",
+        "zh": "{type} · 优先级 {priority}",
+        "zh-TW": "{type} · 優先順序 {priority}",
+        "ja": "{type} · 優先度 {priority}",
+        "ko": "{type} · 우선순위 {priority}",
+    },
+    "gui.rules.empty": {
+        "en": "This list has no rule. Create one, or restore the built-in rules.",
+        "zh": "列表里没有规则。可以新建一条，或恢复内置规则。",
+        "zh-TW": "清單裡沒有規則。可以新增一條，或還原內建規則。",
+        "ja": "この一覧にルールはありません。新しく作るか、内蔵のルールに戻してください。",
+        "ko": "이 목록에는 규칙이 없습니다. 새로 만들거나 기본 규칙으로 복원하세요.",
+    },
+    "gui.rules.new": {
+        "en": "New rule",
+        "zh": "新建规则",
+        "zh-TW": "新增規則",
+        "ja": "新しいルール",
+        "ko": "새 규칙",
+    },
+    "gui.rules.delete": {
+        "en": "Delete rule",
+        "zh": "删除规则",
+        "zh-TW": "刪除規則",
+        "ja": "ルールを削除",
+        "ko": "규칙 삭제",
+    },
+    "gui.rules.save": {
+        "en": "Save",
+        "zh": "保存",
+        "zh-TW": "儲存",
+        "ja": "保存",
+        "ko": "저장",
+    },
+    "gui.rules.restore": {
+        "en": "Restore built-in rules",
+        "zh": "恢复内置规则",
+        "zh-TW": "還原內建規則",
+        "ja": "内蔵のルールに戻す",
+        "ko": "기본 규칙으로 복원",
+    },
+    "gui.rules.unsaved": {
+        "en": "Not saved yet",
+        "zh": "尚未保存",
+        "zh-TW": "尚未儲存",
+        "ja": "未保存",
+        "ko": "저장되지 않음",
+    },
+    "gui.rules.problem_count": {
+        "en": "{count} rules have problems. Fix them to save.",
+        "en_one": "1 rule has a problem. Fix it to save.",
+        "zh": "有 {count} 条规则存在问题，改好后才能保存。",
+        "zh-TW": "有 {count} 條規則有問題，改好後才能儲存。",
+        "ja": "{count} 個のルールに問題があります。直すと保存できます。",
+        "ko": "규칙 {count}개에 문제가 있습니다. 고쳐야 저장할 수 있습니다.",
+    },
+    "gui.rules.field.enabled": {
+        "en": "Use this rule",
+        "zh": "启用这条规则",
+        "zh-TW": "啟用這條規則",
+        "ja": "このルールを使う",
+        "ko": "이 규칙 사용",
+    },
+    "gui.rules.field.name": {
+        "en": "Name",
+        "zh": "名称",
+        "zh-TW": "名稱",
+        "ja": "名前",
+        "ko": "이름",
+    },
+    "gui.rules.field.name.help": {
+        "en": "Shown when the rule decides a rename. Each rule needs a name of "
+        "its own.",
+        "zh": "规则决定改名时会显示这个名称。每条规则的名称不能重复。",
+        "zh-TW": "規則決定改名時會顯示這個名稱。每條規則的名稱不能重複。",
+        "ja": "このルールで名前が決まったときに表示されます。ルールごとに別の名前が必要です。",
+        "ko": "이 규칙이 이름을 결정할 때 표시됩니다. 규칙마다 다른 이름이 필요합니다.",
+    },
+    "gui.rules.field.priority": {
+        "en": "Priority",
+        "zh": "优先级",
+        "zh-TW": "優先順序",
+        "ja": "優先度",
+        "ko": "우선순위",
+    },
+    "gui.rules.field.priority.help": {
+        "en": "A whole number. Rules with a higher number are tried first; "
+        "rules with the same number keep their order.",
+        "zh": "整数。数字大的规则先尝试；数字相同的规则保持原有顺序。",
+        "zh-TW": "整數。數字大的規則先嘗試；數字相同的規則維持原有順序。",
+        "ja": "整数です。数が大きいルールから試します。同じ数のルールは元の順のままです。",
+        "ko": "정수입니다. 숫자가 큰 규칙을 먼저 시도하고, 숫자가 같으면 원래 순서를 따릅니다.",
+    },
+    "gui.rules.field.type": {
+        "en": "Archive type",
+        "zh": "压缩包类型",
+        "zh-TW": "壓縮檔類型",
+        "ja": "アーカイブの種類",
+        "ko": "압축 형식",
+    },
+    "gui.rules.field.type.help": {
+        "en": "Becomes part of the new name: 7z, rar, zip and so on. With auto "
+        "the type comes from the file name or from the file's content.",
+        "zh": "会成为新文件名的一部分：7z、rar、zip 等。填 auto 时，类型取自文件名或文件内容。",
+        "zh-TW": "會成為新檔名的一部分：7z、rar、zip 等。填 auto 時，類型取自檔名或檔案內容。",
+        "ja": "新しい名前の一部になります（7z、rar、zip など）。auto にすると、種類はファイル名かファイルの内容から決まります。",
+        "ko": "새 이름의 일부가 됩니다 (7z, rar, zip 등). auto로 하면 형식을 파일 이름이나 파일 내용에서 가져옵니다.",
+    },
+    "gui.rules.field.matching_type": {
+        "en": "Way of matching",
+        "zh": "匹配方式",
+        "zh-TW": "比對方式",
+        "ja": "照合方法",
+        "ko": "일치 방식",
+    },
+    "gui.rules.match.both": {
+        "en": "Name and extension, separately",
+        "zh": "文件名和扩展名分开匹配",
+        "zh-TW": "檔名和副檔名分開比對",
+        "ja": "名前と拡張子を別々に",
+        "ko": "이름과 확장자를 따로",
+    },
+    "gui.rules.match.filename": {
+        "en": "The whole file name",
+        "zh": "整个文件名",
+        "zh-TW": "整個檔名",
+        "ja": "ファイル名全体",
+        "ko": "파일 이름 전체",
+    },
+    "gui.rules.match.ext": {
+        "en": "The extension only",
+        "zh": "只看扩展名",
+        "zh-TW": "只看副檔名",
+        "ja": "拡張子だけ",
+        "ko": "확장자만",
+    },
+    "gui.rules.field.filename_pattern": {
+        "en": "File name pattern",
+        "zh": "文件名模式",
+        "zh-TW": "檔名模式",
+        "ja": "ファイル名のパターン",
+        "ko": "파일 이름 패턴",
+    },
+    "gui.rules.field.ext_pattern": {
+        "en": "Extension pattern",
+        "zh": "扩展名模式",
+        "zh-TW": "副檔名模式",
+        "ja": "拡張子のパターン",
+        "ko": "확장자 패턴",
+    },
+    "gui.rules.help.filename.both": {
+        "en": "A regular expression, matched against the part before the last "
+        "dot. Group 1 is the name of the restored file; group 2, if there is "
+        "one, is its archive type.",
+        "zh": "正则表达式，匹配最后一个点之前的部分。第 1 个捕获组是还原后的文件名；如果有第 2 个捕获组，它是压缩包类型。",
+        "zh-TW": "規則運算式，比對最後一個點之前的部分。第 1 個擷取群組是還原後的檔名；如果有第 2 個擷取群組，它是壓縮檔類型。",
+        "ja": "正規表現です。最後のドットより前の部分と照合します。グループ 1 が復元後のファイル名、" "グループ 2 があればアーカイブの種類です。",
+        "ko": "정규식입니다. 마지막 점 앞부분과 맞춰 봅니다. 그룹 1은 복원된 파일 이름이고, " "그룹 2가 있으면 압축 형식입니다.",
+    },
+    "gui.rules.help.filename.both_no_ext": {
+        "en": "A regular expression, matched against the whole file name. The "
+        "extension pattern is empty, so the rule applies only to names without "
+        "a dot. Group 1 is the name of the restored file; group 2, if there is "
+        "one, is the volume number.",
+        "zh": "正则表达式，匹配整个文件名。扩展名模式为空，所以这条规则只用于不带点的文件名。"
+        "第 1 个捕获组是还原后的文件名；如果有第 2 个捕获组，它是分卷号。",
+        "zh-TW": "規則運算式，比對整個檔名。副檔名模式是空的，所以這條規則只用於不帶點的檔名。"
+        "第 1 個擷取群組是還原後的檔名；如果有第 2 個擷取群組，它是分卷號。",
+        "ja": "正規表現です。ファイル名全体と照合します。拡張子のパターンが空なので、ドットのない名前だけが対象です。"
+        "グループ 1 が復元後のファイル名、グループ 2 があれば分割番号です。",
+        "ko": "정규식입니다. 파일 이름 전체와 맞춰 봅니다. 확장자 패턴이 비어 있으므로 점이 없는 이름에만 적용됩니다. "
+        "그룹 1은 복원된 파일 이름이고, 그룹 2가 있으면 분할 번호입니다.",
+    },
+    "gui.rules.help.filename.filename": {
+        "en": "A regular expression, matched against the whole file name. "
+        "Group 1 is the name of the restored file; a second group is the "
+        "volume number. With the archive type auto and three groups, group 2 "
+        "is the archive type and group 3 the volume number.",
+        "zh": "正则表达式，匹配整个文件名。第 1 个捕获组是还原后的文件名；第 2 个捕获组是分卷号。"
+        "压缩包类型为 auto 且有三个捕获组时，第 2 个是压缩包类型，第 3 个是分卷号。",
+        "zh-TW": "規則運算式，比對整個檔名。第 1 個擷取群組是還原後的檔名；第 2 個擷取群組是分卷號。"
+        "壓縮檔類型為 auto 且有三個擷取群組時，第 2 個是壓縮檔類型，第 3 個是分卷號。",
+        "ja": "正規表現です。ファイル名全体と照合します。グループ 1 が復元後のファイル名、2 つ目のグループが分割番号です。"
+        "アーカイブの種類が auto でグループが 3 つあるときは、グループ 2 が種類、グループ 3 が分割番号です。",
+        "ko": "정규식입니다. 파일 이름 전체와 맞춰 봅니다. 그룹 1은 복원된 파일 이름이고, 두 번째 그룹은 분할 번호입니다. "
+        "압축 형식이 auto이고 그룹이 세 개이면 그룹 2가 압축 형식, 그룹 3이 분할 번호입니다.",
+    },
+    "gui.rules.help.ext.both": {
+        "en": "A regular expression, matched against the part after the last "
+        "dot. Group 1, if there is one, is the volume number. Leave the field "
+        "empty for names without a dot.",
+        "zh": "正则表达式，匹配最后一个点之后的部分。如果有第 1 个捕获组，它是分卷号。留空表示只用于不带点的文件名。",
+        "zh-TW": "規則運算式，比對最後一個點之後的部分。如果有第 1 個擷取群組，它是分卷號。留空表示只用於不帶點的檔名。",
+        "ja": "正規表現です。最後のドットより後の部分と照合します。グループ 1 があれば分割番号です。"
+        "空にすると、ドットのない名前だけが対象になります。",
+        "ko": "정규식입니다. 마지막 점 뒷부분과 맞춰 봅니다. 그룹 1이 있으면 분할 번호입니다. "
+        "비워 두면 점이 없는 이름에만 적용됩니다.",
+    },
+    "gui.rules.help.ext.both_no_ext": {
+        "en": "Empty: the rule applies only to names without a dot. Fill it in "
+        "to match the part after the last dot.",
+        "zh": "为空：这条规则只用于不带点的文件名。填写后，它匹配最后一个点之后的部分。",
+        "zh-TW": "空白：這條規則只用於不帶點的檔名。填寫後，它比對最後一個點之後的部分。",
+        "ja": "空: このルールはドットのない名前だけが対象です。入力すると、最後のドットより後の部分と照合します。",
+        "ko": "비어 있음: 이 규칙은 점이 없는 이름에만 적용됩니다. 입력하면 마지막 점 뒷부분과 맞춰 봅니다.",
+    },
+    "gui.rules.help.ext.ext": {
+        "en": "A regular expression, matched against the part after the last "
+        "dot. Everything before that dot is the name of the restored file. "
+        "Group 1, if there is one, is the volume number.",
+        "zh": "正则表达式，匹配最后一个点之后的部分。这个点之前的全部内容就是还原后的文件名。如果有第 1 个捕获组，它是分卷号。",
+        "zh-TW": "規則運算式，比對最後一個點之後的部分。這個點之前的全部內容就是還原後的檔名。如果有第 1 個擷取群組，它是分卷號。",
+        "ja": "正規表現です。最後のドットより後の部分と照合します。そのドットより前の全体が復元後のファイル名です。" "グループ 1 があれば分割番号です。",
+        "ko": "정규식입니다. 마지막 점 뒷부분과 맞춰 봅니다. 그 점 앞의 전체가 복원된 파일 이름입니다. "
+        "그룹 1이 있으면 분할 번호입니다.",
+    },
+    "gui.rules.help.unused": {
+        "en": "Not used with this way of matching.",
+        "zh": "这种匹配方式不使用它。",
+        "zh-TW": "這種比對方式不使用它。",
+        "ja": "この照合方法では使いません。",
+        "ko": "이 일치 방식에서는 쓰지 않습니다.",
+    },
+    "gui.rules.hint.broad": {
+        "en": "No pattern of this rule names 7z, rar or zip. A rule this broad "
+        "also renames files that come out of archives, and those renames are "
+        "not undone.",
+        "zh": "这条规则的模式里没有 7z、rar 或 zip。这样宽泛的规则也会给从压缩包里解出来的文件改名，而这些改名不会被撤销。",
+        "zh-TW": "這條規則的模式裡沒有 7z、rar 或 zip。這樣寬鬆的規則也會替從壓縮檔裡解出來的檔案改名，而這些改名不會被還原。",
+        "ja": "このルールのパターンには 7z、rar、zip のどれもありません。これほど広いルールは、"
+        "アーカイブから出てきたファイルの名前も変え、その変更は元に戻されません。",
+        "ko": "이 규칙의 패턴에는 7z, rar, zip이 없습니다. 이렇게 넓은 규칙은 압축 파일에서 나온 파일의 이름도 바꾸며, "
+        "그 변경은 되돌려지지 않습니다.",
+    },
+    "gui.rules.try.title": {
+        "en": "Try a file",
+        "zh": "用文件试一试",
+        "zh-TW": "用檔案試一試",
+        "ja": "ファイルで試す",
+        "ko": "파일로 시험하기",
+    },
+    "gui.rules.try.explain": {
+        "en": "Choose a real file to see what the rules on this page, saved or "
+        "not, would do with it. A real file is needed because a name without "
+        ".7z, .rar or .zip is renamed only when the file's content is an "
+        "archive. Nothing is renamed.",
+        "zh": "选一个真实的文件，看看本页的规则（无论是否已保存）会怎么处理它。之所以需要真实文件，"
+        "是因为文件名里没有 .7z、.rar 或 .zip 时，只有内容确实是压缩包才会改名。这里不会真的改名。",
+        "zh-TW": "選一個真實的檔案，看看本頁的規則（無論是否已儲存）會怎麼處理它。之所以需要真實檔案，"
+        "是因為檔名裡沒有 .7z、.rar 或 .zip 時，只有內容確實是壓縮檔才會改名。這裡不會真的改名。",
+        "ja": "実際のファイルを選ぶと、このページのルール（保存前でも）がそのファイルをどう扱うかを確認できます。"
+        "名前に .7z、.rar、.zip がない場合は、内容がアーカイブのときだけ名前が変わるため、実際のファイルが必要です。"
+        "名前は変更されません。",
+        "ko": "실제 파일을 고르면 이 페이지의 규칙(저장 전이라도)이 그 파일을 어떻게 처리할지 볼 수 있습니다. "
+        "이름에 .7z, .rar, .zip이 없으면 내용이 압축 파일일 때만 이름이 바뀌므로 실제 파일이 필요합니다. "
+        "이름은 바뀌지 않습니다.",
+    },
+    "gui.rules.try.choose": {
+        "en": "Choose a file…",
+        "zh": "选择文件…",
+        "zh-TW": "選擇檔案…",
+        "ja": "ファイルを選ぶ…",
+        "ko": "파일 선택…",
+    },
+    "gui.rules.try.choose_title": {
+        "en": "Choose a file to try the rules on",
+        "zh": "选择用来试规则的文件",
+        "zh-TW": "選擇用來試規則的檔案",
+        "ja": "ルールを試すファイルを選ぶ",
+        "ko": "규칙을 시험할 파일 선택",
+    },
+    "gui.rules.try.again": {
+        "en": "Try again",
+        "zh": "再试一次",
+        "zh-TW": "再試一次",
+        "ja": "もう一度試す",
+        "ko": "다시 시험",
+    },
+    "gui.rules.try.running": {
+        "en": "Trying {name} …",
+        "zh": "正在试 {name} …",
+        "zh-TW": "正在試 {name} …",
+        "ja": "{name} を試しています …",
+        "ko": "{name} 시험 중 …",
+    },
+    "gui.rules.try.renamed": {
+        "en": "{name} would be renamed to {new_name}",
+        "zh": "{name} 会被改名为 {new_name}",
+        "zh-TW": "{name} 會被改名為 {new_name}",
+        "ja": "{name} は {new_name} に変わります",
+        "ko": "{name}은(는) {new_name}(으)로 바뀝니다",
+    },
+    "gui.rules.try.by_rule": {
+        "en": "The rule {rule} decides it.",
+        "zh": "由规则 {rule} 决定。",
+        "zh-TW": "由規則 {rule} 決定。",
+        "ja": "ルール {rule} で決まります。",
+        "ko": "규칙 {rule}이(가) 결정합니다.",
+    },
+    "gui.rules.try.by_repair": {
+        "en": "The built-in name repair decides it, not a rule.",
+        "zh": "由内置的文件名修复决定，不是由规则决定。",
+        "zh-TW": "由內建的檔名修復決定，不是由規則決定。",
+        "ja": "ルールではなく、内蔵の名前修復で決まります。",
+        "ko": "규칙이 아니라 내장된 이름 복구가 결정합니다.",
+    },
+    "gui.rules.try.unchanged": {
+        "en": "{name} would not be renamed.",
+        "zh": "{name} 不会被改名。",
+        "zh-TW": "{name} 不會被改名。",
+        "ja": "{name} の名前は変わりません。",
+        "ko": "{name}의 이름은 바뀌지 않습니다.",
+    },
+    "gui.rules.try.invalid": {
+        "en": "The rules have problems, so {name} was not tried:",
+        "zh": "规则存在问题，所以没有试 {name}：",
+        "zh-TW": "規則有問題，所以沒有試 {name}：",
+        "ja": "ルールに問題があるため、{name} は試していません:",
+        "ko": "규칙에 문제가 있어 {name}을(를) 시험하지 않았습니다:",
+    },
+    "gui.rules.try.failed": {
+        "en": "Could not try {name}: {error}",
+        "zh": "无法试 {name}：{error}",
+        "zh-TW": "無法試 {name}：{error}",
+        "ja": "{name} を試せません: {error}",
+        "ko": "{name}을(를) 시험하지 못했습니다: {error}",
+    },
+    "gui.rules.try.not_a_file": {
+        "en": "Not a file: {path}",
+        "zh": "不是文件：{path}",
+        "zh-TW": "不是檔案：{path}",
+        "ja": "ファイルではありません: {path}",
+        "ko": "파일이 아닙니다: {path}",
+    },
+    "gui.rules.restore.title": {
+        "en": "Restore the built-in rules?",
+        "zh": "恢复内置规则？",
+        "zh-TW": "還原內建規則？",
+        "ja": "内蔵のルールに戻しますか？",
+        "ko": "기본 규칙으로 복원할까요?",
+    },
+    "gui.rules.restore.text_file": {
+        "en": "Your rules file is moved to the recycle bin and the built-in "
+        "rules are used again. Changes on this page that are not saved are "
+        "lost.",
+        "zh": "你的规则文件会被移到回收站，之后重新使用内置规则。本页尚未保存的修改会丢失。",
+        "zh-TW": "你的規則檔會被移到資源回收筒，之後重新使用內建規則。本頁尚未儲存的修改會遺失。",
+        "ja": "あなたのルールファイルをごみ箱に移し、内蔵のルールをまた使います。このページの未保存の変更は失われます。",
+        "ko": "사용자 규칙 파일을 휴지통으로 옮기고 기본 규칙을 다시 사용합니다. 이 페이지에서 저장하지 않은 변경은 사라집니다.",
+    },
+    "gui.rules.restore.text_edits": {
+        "en": "The changes on this page that are not saved are lost.",
+        "zh": "本页尚未保存的修改会丢失。",
+        "zh-TW": "本頁尚未儲存的修改會遺失。",
+        "ja": "このページの未保存の変更は失われます。",
+        "ko": "이 페이지에서 저장하지 않은 변경은 사라집니다.",
+    },
+    "gui.rules.restore.confirm": {
+        "en": "Restore",
+        "zh": "恢复",
+        "zh-TW": "還原",
+        "ja": "戻す",
+        "ko": "복원",
+    },
+    "gui.rules.leave.window": {
+        "en": "Unsaved rules",
+        "zh": "规则尚未保存",
+        "zh-TW": "規則尚未儲存",
+        "ja": "未保存のルール",
+        "ko": "저장하지 않은 규칙",
+    },
+    "gui.rules.leave.title": {
+        "en": "Save the changes to the rules?",
+        "zh": "要保存对规则的修改吗？",
+        "zh-TW": "要儲存對規則的修改嗎？",
+        "ja": "ルールの変更を保存しますか？",
+        "ko": "규칙의 변경을 저장할까요?",
+    },
+    "gui.rules.leave.text": {
+        "en": "The rules were changed and have not been saved.",
+        "zh": "规则已修改，但还没有保存。",
+        "zh-TW": "規則已修改，但還沒有儲存。",
+        "ja": "ルールが変更されていますが、まだ保存されていません。",
+        "ko": "규칙이 바뀌었지만 아직 저장되지 않았습니다.",
+    },
+    "gui.rules.leave.text_invalid": {
+        "en": "The rules were changed and have not been saved. They have "
+        "problems and cannot be saved as they are.",
+        "zh": "规则已修改，但还没有保存。规则存在问题，现在这样无法保存。",
+        "zh-TW": "規則已修改，但還沒有儲存。規則有問題，現在這樣無法儲存。",
+        "ja": "ルールが変更されていますが、まだ保存されていません。問題があるため、このままでは保存できません。",
+        "ko": "규칙이 바뀌었지만 아직 저장되지 않았습니다. 문제가 있어 이대로는 저장할 수 없습니다.",
+    },
+    "gui.rules.leave.discard": {
+        "en": "Discard changes",
+        "zh": "放弃修改",
+        "zh-TW": "捨棄修改",
+        "ja": "変更を破棄",
+        "ko": "변경 버리기",
+    },
+    "gui.rules.leave.stay": {
+        "en": "Keep editing",
+        "zh": "继续编辑",
+        "zh-TW": "繼續編輯",
+        "ja": "編集を続ける",
+        "ko": "계속 편집",
+    },
 }
 
 # Chinese regions and scripts written in Traditional characters.

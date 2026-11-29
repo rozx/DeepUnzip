@@ -63,6 +63,12 @@ FONT_SIZE_MONO = 13
 FONT_SIZE_HEADING = 15
 FONT_SIZE_TITLE = 21
 
+# ---------- rule editor ----------
+RULE_LIST_WIDTH = 300
+# The on/off switch of a rule: its track, and the gap around its knob.
+SWITCH_SIZE = (34, 20)
+SWITCH_GAP = 3
+
 
 def style_sheet() -> str:
     """The Qt style sheet of the whole program."""
@@ -418,5 +424,38 @@ QLabel[role="number"] {{
     color: {TEXT_SECONDARY};
     font-family: {mono};
     font-size: {FONT_SIZE_MONO}px;
+}}
+
+/* ---------- rule editor ---------- */
+#ruleCard {{
+    margin: 1px;
+}}
+#ruleCard[invalid="true"] {{
+    border-color: {WARNING_TEXT};
+}}
+#ruleCard[selected="true"] {{
+    margin: 0;
+    border: 2px solid {ACCENT};
+}}
+#ruleForm QRadioButton {{
+    min-height: 28px;
+}}
+#ruleForm QLineEdit[invalid="true"] {{
+    border-color: {WARNING_TEXT};
+}}
+#ruleForm QLineEdit:disabled {{
+    background: transparent;
+    border-color: {BORDER};
+    color: {TEXT_DISABLED};
+}}
+#ruleNote {{
+    background: {SURFACE};
+    border: 1px solid {BORDER};
+    border-radius: {RADIUS_SMALL}px;
+}}
+#trialPanel {{
+    background: {RAIL};
+    border: none;
+    border-top: 1px solid {BORDER_SOFT};
 }}
 """

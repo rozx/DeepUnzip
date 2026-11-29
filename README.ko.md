@@ -165,6 +165,8 @@ deepunzip [옵션] <파일 또는 폴더>...
 
 ### 규칙에 없는 방식으로 파일 이름이 망가져 있습니다
 
+가장 쉬운 방법은 그래픽 프로그램(`deepunzip-gui`. 지금은 소스에서 실행합니다: `poetry install --with gui` 다음에 `poetry run deepunzip-gui`)의 "이름 변경 규칙" 페이지입니다. 규칙을 새로 만들고 실제 파일로 시험해 본 뒤, 결과를 확인하고 저장하세요. 저장한 규칙은 그 뒤에 시작하는 폴더에 적용됩니다. 그래픽 프로그램을 쓰지 않을 때는 아래 방법으로 파일을 직접 고칠 수 있습니다.
+
 기본 규칙 [`deepunzip/config/cloaked_file_rules.json`](deepunzip/config/cloaked_file_rules.json)을 프로그램과 같은 위치(소스에서 실행할 때는 프로젝트 루트)에 `cloaked_file_rules.json`이라는 이름 그대로 복사하고 거기에 규칙을 추가하세요. 형식은 [AGENTS.md](AGENTS.md)의 "Renaming/Uncloaking rules" 절에 있습니다. 이 파일은 기본 규칙 전체를 대신하며 프로그램을 업그레이드해도 남습니다. 내용에 오류가 있으면 경고를 표시하고 기본 규칙을 사용합니다. 이름에 `.7z`, `.rar`, `.zip`이 없는 파일은 내용이 실제로 압축 파일일 때만 이름을 바꿉니다. 새 규칙 기여도 환영합니다.
 
 ### `temp.deepunzip-`로 시작하는 폴더가 생겼습니다

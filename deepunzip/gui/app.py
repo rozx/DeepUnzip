@@ -49,6 +49,7 @@ def _run(arguments: Sequence[str], settings: SettingsController) -> int:
     from deepunzip.gui.controller import Controller
     from deepunzip.gui.views.application import create_application
     from deepunzip.gui.views.main_window import MainWindow
+    from deepunzip.gui.views.rules_page import add_rules_page
     from deepunzip.gui.views.services import system_services
     from deepunzip.gui.views.settings_page import add_settings_page
 
@@ -57,7 +58,9 @@ def _run(arguments: Sequence[str], settings: SettingsController) -> int:
     services = system_services()
     # The deletion mode is asked when each entry starts.
     controller = Controller(threads=threads, recycle_bin=settings.recycle_bin)
+    # The window brings Tasks and Global passwords; the rail orders the pages.
     window = MainWindow(controller, services)
+    add_rules_page(window, services)
     add_settings_page(window, settings, services)
     # Qt has taken its own options out of the arguments; the rest are paths.
     paths = [str(argument) for argument in app.arguments()[1:]]

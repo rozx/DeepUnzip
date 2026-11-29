@@ -15,6 +15,9 @@ Progress is merged on the way: a progress update replaces the one before it
 when that one is still waiting and belongs to the same entry. Only the
 newest update in the queue is ever replaced, so the order of the others is
 kept and a percentage never lands on the next archive.
+
+`QtBackground` is for short work beside the engine (the rules page's "try a
+file"): a job on a thread of its own, its result back on the interface thread.
 """
 
 import threading
@@ -89,3 +92,41 @@ class QtThreads(WorkerThreads):
                 if stranded:
                     self._wake.wake.emit()
                 raise
+
+
+class QtBackground:
+    """Runs a job on a thread of its own and hands what it returned to
+    `done` on the thread that created this object (the interface thread),
+    through the Qt event loop: `rule_editor.Background` for a real window.
+
+    It is for short work that reads files and must not hold up the window
+    ("try a file" of the rules page), not for engine calls. The thread is a
+    daemon: work that never ends does not keep the program from exiting.
+    `job` must not raise; `done` is never called inside `run`.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._finished: Deque[Callable[[], None]] = deque()
+        self._wake = _Wake(self._deliver_finished)
+
+    def run(self, job: Callable[[], Any], done: Callable[[Any], None]) -> None:
+        def work() -> None:
+            result = job()
+            with self._lock:
+                self._finished.append(lambda: done(result))
+            try:
+                self._wake.wake.emit()
+            except RuntimeError:
+                pass  # the application is gone: nobody waits for the answer
+
+        threading.Thread(target=work, name="deepunzip-background", daemon=True).start()
+
+    def _deliver_finished(self) -> None:
+        """Interface thread: hand over the answers, in the order they came."""
+        while True:
+            with self._lock:
+                if not self._finished:
+                    return
+                call = self._finished.popleft()
+            call()

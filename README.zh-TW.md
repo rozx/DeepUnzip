@@ -165,6 +165,8 @@ deepunzip [選項] <檔案或資料夾>...
 
 ### 檔名被改成了規則沒涵蓋的樣子
 
+最方便的辦法是用圖形介面程式（`deepunzip-gui`，目前需要從原始碼執行：`poetry install --with gui` 後執行 `poetry run deepunzip-gui`）的「改名規則」頁：新增一條規則，用一個真實的檔案試一試，確認結果後儲存。儲存的規則對之後開始的資料夾生效。不用圖形介面時，也可以依下面的方法直接改檔案。
+
 把內建規則 [`deepunzip/config/cloaked_file_rules.json`](deepunzip/config/cloaked_file_rules.json) 複製到程式旁邊（從原始碼執行時是專案根目錄），檔名仍叫 `cloaked_file_rules.json`，再在裡面加一條規則，格式見 [AGENTS.md](AGENTS.md) 的「Renaming/Uncloaking rules」一節。這個檔案會整個取代內建規則，升級程式也不會遺失；如果寫錯了，程式會提出警告並改用內建規則。檔名裡沒有 `.7z`、`.rar` 或 `.zip` 的檔案，只有內容確實是壓縮檔時才會被改名。歡迎把新規則提交回來。
 
 ### 資料夾裡出現了 `temp.deepunzip-` 開頭的資料夾

@@ -105,7 +105,20 @@ class MainWindow(QMainWindow):
     def _register_page(self, button: QPushButton, page: QWidget) -> None:
         self.pages.addWidget(page)
         self._page_buttons[page] = button
-        button.clicked.connect(lambda: self.show_page(page))
+        button.clicked.connect(lambda: self._leave_for(page))
+
+    def _leave_for(self, page: QWidget) -> None:
+        """A page button was pressed. The page that is shown is asked first
+        if it has a method `before_leave(proceed)`: when that returns False
+        the page stays, and calls `proceed` once it may be left."""
+        current = self.pages.currentWidget()
+        ask = getattr(current, "before_leave", None)
+        if current is not None and current is not page and ask is not None:
+            if not ask(lambda: self.show_page(page)):
+                # The press has checked the other page's button.
+                self._page_buttons[current].setChecked(True)
+                return
+        self.show_page(page)
 
     # ---------- paths into the queue ----------
 
