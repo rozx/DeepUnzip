@@ -19,10 +19,14 @@ import os
 from dataclasses import dataclass
 from typing import Callable, Optional
 
-from deepunzip.classes.PasswordBook import BookFile, PasswordBook
+from deepunzip.classes.PasswordBook import BookBusyError, BookFile, PasswordBook
 from deepunzip.gui import view_model as vm
 from deepunzip.gui.controller import Controller
 from deepunzip.modules.i18n import t
+
+# How long an edit waits for another program's save of the same book. The
+# editors run on the interface thread: a busy book fails at once and says so.
+EDIT_LOCK_TIMEOUT = 0.5
 
 
 @dataclass(frozen=True)
@@ -291,7 +295,7 @@ class BookEditors:
         self._forget_notes(folder)
         was_global = password in book.global_file.entries()
         try:
-            reports = book.move_to_global(password)
+            reports = book.move_to_global(password, timeout=EDIT_LOCK_TIMEOUT)
         except ValueError:
             self._notify()  # no longer in the book: show the book as it is
             return False
@@ -380,7 +384,7 @@ class BookEditors:
         """Write the book now. When that fails the edit is taken back, so
         the list is the one on disk and nothing waits to be saved later."""
         try:
-            report = file.save()
+            report = file.save(timeout=EDIT_LOCK_TIMEOUT)
         except OSError as error:
             undo()
             self._errors[str(file.path)] = _save_error(file, error)
@@ -407,6 +411,8 @@ def _undo(change: Callable[[str], object], password: str) -> None:
 
 
 def _save_error(file: BookFile, error: OSError) -> str:
+    if isinstance(error, BookBusyError):
+        return t("gui.books.busy", path=file.path)
     # The reason alone: the text names the file already.
     reason = error.strerror or str(error)
     return t("summary.passwords_failed", path=file.path, error=reason)

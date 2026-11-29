@@ -151,3 +151,29 @@ def test_move_to_global_takes_each_lock_in_turn(monkeypatch, program_dir, tmp_pa
     assert most[0] == 1 and held == []
     assert "secret" in BookFile(program_dir / "passwords.txt").entries()
     assert "secret" not in BookFile(root / "passwords.txt").entries()
+
+
+def test_a_save_with_a_short_timeout_fails_fast_as_busy(tmp_path):
+    """The window's editors must not wait: a busy book fails at once."""
+    import time
+
+    path = tmp_path / "passwords.txt"
+    path.write_text("alpha\n", encoding="utf-8")
+    book = BookFile(path)
+    book.add("beta")
+    context = multiprocessing.get_context("spawn")
+    ready = context.Event()
+    release = context.Event()
+    holder = context.Process(target=_hold_in_child, args=(str(path), ready, release))
+    holder.start()
+    try:
+        assert ready.wait(30)
+        started = time.monotonic()
+        with pytest.raises(password_book.BookBusyError):
+            book.save(timeout=0.05)
+        assert time.monotonic() - started < 2
+    finally:
+        release.set()
+        holder.join(timeout=30)
+
+    assert book.has_unsaved_changes()

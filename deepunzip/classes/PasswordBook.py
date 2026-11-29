@@ -194,7 +194,9 @@ class BookFile:
         with self._lock:
             return bool(self._added or self._removed)
 
-    def save(self, keep: tuple[str, ...] = ()) -> Optional[SaveReport]:
+    def save(
+        self, keep: tuple[str, ...] = (), timeout: Optional[float] = None
+    ) -> Optional[SaveReport]:
         """Merge the pending changes into the file; None when there are none.
 
         The file is read again, so lines someone added by hand survive: only
@@ -206,12 +208,15 @@ class BookFile:
         `keep` are passwords that must be in the file afterwards even if this
         object believes they are saved already: another program may have
         removed them meanwhile.
+
+        `timeout` is how long to wait for another program's save of this
+        book (default `LOCK_TIMEOUT`); then `BookBusyError` is raised.
         """
         with self._lock:
             if not self.has_unsaved_changes() and not keep:
                 return None
             path = _save_target(str(self.path))
-            with _BookLock(path):
+            with _BookLock(path, timeout=timeout):
                 return self._save_locked(path, keep)
 
     def _save_locked(self, path: str, keep: tuple[str, ...]) -> Optional[SaveReport]:
@@ -347,11 +352,13 @@ class PasswordBook:
             raise ValueError("This root has no folder book")
         self.folder_file.remove(password)
 
-    def move_to_global(self, password: str) -> list[SaveReport]:
+    def move_to_global(
+        self, password: str, timeout: Optional[float] = None
+    ) -> list[SaveReport]:
         """Move a folder password to the global book and save both.
 
         The global book is saved first, so a failure can leave the password
-        in both books and never in neither.
+        in both books and never in neither. `timeout` is passed to each save.
         """
         if self.folder_file is None or password not in self.folder_file.entries():
             raise ValueError("Password not found in the folder book")
@@ -359,9 +366,9 @@ class PasswordBook:
         # Saved with `keep`: the file is read again, so a password another
         # program removed from it since it was loaded is written back before
         # the folder's copy goes.
-        reports = [self.global_file.save(keep=(password,))]
+        reports = [self.global_file.save(keep=(password,), timeout=timeout)]
         self.folder_file.remove(password)
-        reports.append(self.folder_file.save())
+        reports.append(self.folder_file.save(timeout=timeout))
         return [report for report in reports if report is not None]
 
     # ---------- saving ----------
@@ -373,6 +380,10 @@ class PasswordBook:
         """Save every file of this view that has pending changes."""
         reports = [file.save() for file in self.files()]
         return [report for report in reports if report is not None]
+
+
+class BookBusyError(OSError):
+    """Another program held the book's lock for longer than the wait."""
 
 
 class _BookLock:
@@ -418,7 +429,7 @@ class _BookLock:
                 return
             except OSError:
                 if time.monotonic() >= deadline:
-                    raise OSError(
+                    raise BookBusyError(
                         f"another program is saving this book: {self.lock_path}"
                     )
                 time.sleep(_LOCK_POLL)

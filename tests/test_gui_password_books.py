@@ -364,6 +364,31 @@ def test_failed_add_shows_the_error_and_the_list_stays_as_on_disk(
     assert file.entries() == ["f1"] and not file.has_unsaved_changes()
 
 
+def test_a_busy_book_fails_at_once_and_says_so(monkeypatch, ui, tmp_path):
+    """Another program holds the book's lock: the window does not wait for
+    it (the editors run on the interface thread), and says why."""
+    from deepunzip.classes import PasswordBook as password_book
+
+    book = _write(tmp_path / "mods" / "passwords.txt", "f1\n")
+    entry_id = ui.add(book.parent)
+    timeouts: list[float] = []
+
+    def busy(self, fd):
+        timeouts.append(self.timeout)
+        raise password_book.BookBusyError("another program is saving this book")
+
+    monkeypatch.setattr(password_book._BookLock, "_acquire", busy)
+
+    assert ui.editors.add_folder_password(entry_id, "new") is False
+
+    assert timeouts and max(timeouts) <= pb.EDIT_LOCK_TIMEOUT < 1
+    assert ui.folder(entry_id).error == (
+        f"Another program is saving {book} right now. Try again in a moment."
+    )
+    assert ui.shown(entry_id) == [("#1", "f1")]
+    assert _read(book) == "f1\n"
+
+
 def test_failed_remove_keeps_the_password_in_its_place(monkeypatch, ui, tmp_path):
     book = _write(tmp_path / "mods" / "passwords.txt", "f1\nf2\nf3\n")
     entry_id = ui.add(book.parent)

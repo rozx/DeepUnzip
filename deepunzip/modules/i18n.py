@@ -1836,6 +1836,13 @@ CATALOG: dict[str, dict[str, str]] = {
         "ja": "さらに {count} 個表示（未表示 {hidden} 個）",
         "ko": "{count}개 더 보기 (표시되지 않은 항목 {hidden}개)",
     },
+    "gui.books.busy": {
+        "en": "Another program is saving {path} right now. Try again in a moment.",
+        "zh": "另一个程序正在保存 {path}，请稍后再试。",
+        "zh-TW": "另一個程式正在儲存 {path}，請稍後再試。",
+        "ja": "別のプログラムが {path} を保存中です。少し待ってからもう一度お試しください。",
+        "ko": "다른 프로그램이 지금 {path}을(를) 저장하고 있습니다. 잠시 후 다시 시도하세요.",
+    },
     "gui.books.duplicate": {
         "en": "This password is already in the book.",
         "zh": "密码本里已经有这个密码。",
