@@ -429,6 +429,7 @@ description = "Python bindings for the Qt cross-platform application and UI fram
 optional = false
 python-versions = "<3.16,>=3.10"
 groups = ["gui"]
+markers = "python_version >= \"3.12\""
 files = [
     {file = "pyside6_essentials-6.12.0-cp310-abi3-macosx_14_0_universal2.whl", hash = "sha256:0867b709a724db28b161227c7d6ecb5ed10cc09226a53542417ac6dee1308239"},
     {file = "pyside6_essentials-6.12.0-cp310-abi3-manylinux_2_34_x86_64.whl", hash = "sha256:16f4b5e41daf49235ae048458243da9efe5f3d8040f9cc5aa454ce69893d3bd9"},
@@ -550,6 +551,7 @@ description = "Python/C++ bindings helper module"
 optional = false
 python-versions = "<3.16,>=3.10"
 groups = ["gui"]
+markers = "python_version >= \"3.12\""
 files = [
     {file = "shiboken6-6.12.0-cp310-abi3-macosx_14_0_universal2.whl", hash = "sha256:47105e05baf57d35453e07d240bbe59cb4b8d9565377ea5134ff9fb37d4f5c02"},
     {file = "shiboken6-6.12.0-cp310-abi3-manylinux_2_34_x86_64.whl", hash = "sha256:3bde565bb0890044b5c7f63808adddede5abc241e9395a2bfed61919884d6240"},
@@ -591,4 +593,4 @@ files = [
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11,<3.15"
-content-hash = "5346a6e095a0e0529463be6bb29a5e34cc70d55b039bea72f3f41ef0c44376c8"
+content-hash = "10abd6edd8d79142f167d3c7c24a58350b70b6bb477a6a38a6ebf0bd36b5ff33"
