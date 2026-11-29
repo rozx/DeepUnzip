@@ -1081,3 +1081,22 @@ def test_marking_a_work_dir_never_writes_through_a_link(tmp_path):
     assert outside.read_text(encoding="utf-8") == "keep me\n"
     assert not os.path.islink(work_dir / wp.OWNER_FILE)
     assert wp.work_dir_in_use(str(work_dir)) is False  # this process owns it
+
+
+def test_an_owner_marker_that_cannot_be_read_counts_as_in_use(monkeypatch, tmp_path):
+    """Another account may not read a private marker; the run may be live."""
+    wp.mark_work_dir(str(tmp_path), pid=os.getpid() + 1)
+    real_open = open
+
+    def refuse(file, *args, **kwargs):
+        if str(file).endswith(wp.OWNER_FILE):
+            raise PermissionError("Permission denied")
+        return real_open(file, *args, **kwargs)
+
+    monkeypatch.setattr("builtins.open", refuse)
+
+    assert wp.work_dir_in_use(str(tmp_path)) is True
+
+
+def test_a_work_dir_without_an_owner_marker_is_a_leftover(tmp_path):
+    assert wp.work_dir_in_use(str(tmp_path)) is False

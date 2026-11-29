@@ -455,8 +455,9 @@ def mark_work_dir(work_dir: str, pid: Optional[int] = None) -> None:
 def work_dir_in_use(work_dir: str) -> bool:
     """True if the run that owns `work_dir` may still be running.
 
-    A directory without a readable owner (an older version, or a run that died
-    before marking it) is a leftover. An owner on another computer cannot be
+    A directory without an owner marker, or with a damaged one (an older
+    version, or a run that died before marking it), is a leftover; a marker
+    that exists but cannot be read counts as running. An owner on another computer cannot be
     checked, so it counts as running. This process never owns a leftover: its
     PID belonged to an earlier process.
     """
@@ -464,7 +465,13 @@ def work_dir_in_use(work_dir: str) -> bool:
         with open(os.path.join(work_dir, OWNER_FILE), encoding="utf-8") as handle:
             owner = json.load(handle)
         pid, host = int(owner["pid"]), str(owner["host"])
-    except (OSError, ValueError, TypeError, KeyError):
+    except FileNotFoundError:
+        return False
+    except OSError:
+        # A marker that exists but cannot be read (another account's private
+        # marker on a shared root): its run may be live, so keep its files.
+        return True
+    except (ValueError, TypeError, KeyError):
         return False
     if host != socket.gethostname():
         return True
