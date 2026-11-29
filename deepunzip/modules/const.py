@@ -41,9 +41,16 @@ _STAGED_FILES = (
 )
 
 
+# The lock file beside a password book, `<prefix><book name>`, that every
+# save of the book holds for its read, merge and replace
+# (`PasswordBook._BookLock`). It is never removed.
+LOCK_PREFIX = ".deepunzip-lock-"
+
+
 def is_ignored_file(name: str) -> bool:
-    """Whether a scan skips a file of this name (`IGNORED_FILES`, staging files)."""
-    if name in IGNORED_FILES:
+    """Whether a scan skips a file of this name (`IGNORED_FILES`, staging
+    files, the lock files of password books)."""
+    if name in IGNORED_FILES or name.startswith(LOCK_PREFIX):
         return True
     if not name.endswith(".tmp"):
         return False

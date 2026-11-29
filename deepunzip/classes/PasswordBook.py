@@ -17,13 +17,25 @@ import io
 import os
 import re
 import stat
+import sys
 import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional, Union
 
 from deepunzip.modules import program_folder
+from deepunzip.modules.const import LOCK_PREFIX
 from deepunzip.modules.utils import write_text_atomic
+
+if sys.platform == "win32":
+    import msvcrt
+else:
+    import fcntl
+
+# How long a save waits for another program's save of the same book.
+LOCK_TIMEOUT = 10.0
+_LOCK_POLL = 0.05
 
 BOOK_FILENAME = "passwords.txt"
 BACKUP_SUFFIX = ".bak"
@@ -199,6 +211,12 @@ class BookFile:
             if not self.has_unsaved_changes() and not keep:
                 return None
             path = _save_target(str(self.path))
+            with _BookLock(path):
+                return self._save_locked(path, keep)
+
+    def _save_locked(self, path: str, keep: tuple[str, ...]) -> Optional[SaveReport]:
+        """The read, merge and replace of `save`, under the book's lock."""
+        with self._lock:
             lines, encoding = _read_lines(path, strict=True)
             on_disk = set(_passwords_in(lines))
             if not self.has_unsaved_changes() and set(keep) <= on_disk:
@@ -355,6 +373,68 @@ class PasswordBook:
         """Save every file of this view that has pending changes."""
         reports = [file.save() for file in self.files()]
         return [report for report in reports if report is not None]
+
+
+class _BookLock:
+    """An exclusive lock on the file beside a book, held by one save.
+
+    Separate programs (two windows, or the window and the console program)
+    each read, merge and replace the book; without the lock one of them can
+    replace the file with a merge that misses the other's password. The lock
+    file is created beside the book and never removed: removing it would let
+    a third save lock a new file while the second still holds the old one.
+    A link at its name is refused, never followed.
+    """
+
+    def __init__(self, book_path: str, timeout: Optional[float] = None) -> None:
+        folder, name = os.path.split(book_path)
+        self.lock_path = os.path.join(folder or ".", LOCK_PREFIX + name)
+        self.timeout = LOCK_TIMEOUT if timeout is None else timeout
+        self._fd: Optional[int] = None
+
+    def __enter__(self) -> "_BookLock":
+        Path(self.lock_path).parent.mkdir(parents=True, exist_ok=True)
+        flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
+        if os.path.islink(self.lock_path):
+            raise OSError(f"a link is at the lock name: {self.lock_path}")
+        fd = os.open(self.lock_path, flags, 0o600)
+        try:
+            self._acquire(fd)
+        except BaseException:
+            os.close(fd)
+            raise
+        self._fd = fd
+        return self
+
+    def _acquire(self, fd: int) -> None:
+        deadline = time.monotonic() + self.timeout
+        while True:
+            try:
+                if sys.platform == "win32":
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                else:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return
+            except OSError:
+                if time.monotonic() >= deadline:
+                    raise OSError(
+                        f"another program is saving this book: {self.lock_path}"
+                    )
+                time.sleep(_LOCK_POLL)
+
+    def __exit__(self, *exc: object) -> None:
+        fd, self._fd = self._fd, None
+        if fd is None:
+            return
+        try:
+            if sys.platform == "win32":
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
 
 
 def _save_target(path: str) -> str:

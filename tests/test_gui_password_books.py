@@ -14,6 +14,7 @@ from deepunzip.classes.ArchiveTypes import ArchivePasswordError
 from deepunzip.gui import password_books as pb
 from deepunzip.gui.controller import Controller
 from deepunzip.gui.view_model import EntryState
+from deepunzip.modules.const import LOCK_PREFIX
 from deepunzip.modules import events as ev
 from deepunzip.modules import multipart_assembly as ma
 
@@ -353,7 +354,10 @@ def test_failed_add_shows_the_error_and_the_list_stays_as_on_disk(
     )
     assert ui.shown(entry_id) == [("#1", "f1")] and view.badge == "1"
     assert _read(book) == "f1\n"
-    assert os.listdir(book.parent) == ["passwords.txt"]  # no half-written file
+    # No half-written file; the lock beside the book is kept by design.
+    assert [
+        name for name in os.listdir(book.parent) if not name.startswith(LOCK_PREFIX)
+    ] == ["passwords.txt"]
     # Nothing is left pending: a running extraction does not try it, and no
     # later save writes it.
     file = ui.controller.books.for_root(str(book.parent)).folder_file

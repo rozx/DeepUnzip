@@ -7,6 +7,7 @@ import threading
 import pytest
 
 from deepunzip.classes.PasswordBook import BookFile
+from deepunzip.modules.const import LOCK_PREFIX
 
 
 def _book(tmp_path, text=None, encoding="utf-8"):
@@ -128,7 +129,11 @@ def test_failed_save_leaves_the_old_file_and_the_pending_changes(monkeypatch, tm
         book.save()
 
     assert path.read_text(encoding="utf-8") == "alpha\n"
-    assert os.listdir(tmp_path) == ["passwords.txt"]
+    # Only the book (and its lock, kept by design): no half-written file.
+    assert sorted(os.listdir(tmp_path)) == [
+        LOCK_PREFIX + "passwords.txt",
+        "passwords.txt",
+    ]
     assert book.has_unsaved_changes()
     # The password is still tried: it stays in the list until it is saved.
     assert book.entries() == ["alpha", "beta"]
