@@ -395,6 +395,34 @@ class TestRelocations:
 
 
 class TestPerSource:
+    def test_clear_for_matches_a_deleted_path_by_place_not_spelling(
+        self, tmp_path, monkeypatch
+    ):
+        """On a volume that ignores letter case, the run may name a deleted
+        volume with another case than the history did."""
+        from deepunzip.modules import output_location
+
+        h = RenameHistory(str(tmp_path))
+        h.record(str(tmp_path / "a.bin"), str(tmp_path / "Set.7z.001"))
+        monkeypatch.setattr(
+            output_location,
+            "_same_place",
+            lambda first, second: first.casefold() == second.casefold(),
+        )
+        assert h.clear_for(str(tmp_path / "set.7z.001")) == 1
+        assert h.entries == []
+
+    def test_clear_for_keeps_a_different_path_on_a_case_sensitive_volume(
+        self, tmp_path
+    ):
+        h = RenameHistory(str(tmp_path))
+        (tmp_path / "Set.7z.001").write_bytes(b"x")
+        (tmp_path / "set.7z.001").write_bytes(b"y")
+        h.record(str(tmp_path / "a.bin"), str(tmp_path / "Set.7z.001"))
+        if os.path.samefile(tmp_path / "Set.7z.001", tmp_path / "set.7z.001"):
+            pytest.skip("this volume ignores letter case")
+        assert h.clear_for(str(tmp_path / "set.7z.001")) == 0
+
     def test_clear_for_drops_only_that_sources_uncloak_entries(self, tmp_path):
         h = RenameHistory(str(tmp_path))
         h.record(str(tmp_path / "a.bin"), str(tmp_path / "a.7z"))

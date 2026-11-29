@@ -129,16 +129,21 @@ class RenameHistory:
         deleted it, so no work directory needs to be kept for it. A volume
         that merely disappeared is not passed here and keeps its record.
         """
+        # By place, not spelling: on a volume that ignores letter case the
+        # run may name the volume differently than the history did. (Imported
+        # here: output_location imports const, which imports this module.)
+        from deepunzip.modules.output_location import _same_place
+
         target = os.path.abspath(renamed_path)
+
+        def deleted(entry: dict) -> bool:
+            if entry.get("kind", KIND_UNCLOAK) not in (KIND_UNCLOAK, KIND_RELOCATION):
+                return False
+            recorded = entry["renamed"]
+            return recorded == target or _same_place(recorded, target)
+
         before = len(self.entries)
-        self.entries = [
-            e
-            for e in self.entries
-            if not (
-                e.get("kind", KIND_UNCLOAK) in (KIND_UNCLOAK, KIND_RELOCATION)
-                and e["renamed"] == target
-            )
-        ]
+        self.entries = [e for e in self.entries if not deleted(e)]
         cleared = before - len(self.entries)
         if cleared:
             self._persist()
