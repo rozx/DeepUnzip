@@ -880,3 +880,10 @@ class TestOutputPathNormalization:
 
 if __name__ == "__main__":
     pytest.main([__file__])
+
+
+def test_a_reservation_marker_is_not_scanned():
+    from deepunzip.modules import const
+
+    assert const.is_ignored_file(const.RESERVING_PREFIX + "a.txt")
+    assert not const.is_ignored_file("reserving-a.txt")

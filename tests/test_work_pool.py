@@ -487,15 +487,53 @@ def test_identical_files_from_two_archives_are_written_once(tmp_path):
     assert deleted(result) == ["A.7z", "B.7z"]
 
 
-def test_an_empty_file_in_the_output_is_never_taken_as_an_identical_copy(tmp_path):
-    """An empty file there may be another run's reservation of the name
-    (where hard links are not possible): it is filled in later, so it does
-    not stand for an empty extracted file, whose archive could then go."""
+def test_an_empty_file_in_the_output_is_an_identical_copy_of_an_empty_one(tmp_path):
+    """A completed empty output deduplicates like any other file, so a run
+    tried again does not pile up numbered empty copies."""
     write(tmp_path / "unzipped" / "a.txt", "")
     write(tmp_path / "A.7z", archive({"a.txt": ""}))
     result, _ = run_pool(tmp_path, sources=_scanned(tmp_path, "A.7z"))
-    assert output_files(tmp_path) == ["a.txt", "a_1.txt"]
+    assert output_files(tmp_path) == ["a.txt"]
+    assert len(result.duplicates_skipped) == 1
+
+
+def test_an_empty_file_being_reserved_is_not_an_identical_copy(tmp_path):
+    """While another run holds an empty reservation of the name (where hard
+    links are not possible) it is not yet the file it will be, so it does
+    not stand for an empty extracted file, whose archive could then go."""
+    write(tmp_path / "unzipped" / "a.txt", "")
+    write(tmp_path / "unzipped" / (wp.RESERVING_PREFIX + "a.txt"), "")
+    write(tmp_path / "A.7z", archive({"a.txt": ""}))
+    result, _ = run_pool(tmp_path, sources=_scanned(tmp_path, "A.7z"))
+    assert "a_1.txt" in output_files(tmp_path)
     assert result.duplicates_skipped == []
+
+
+def test_publishing_without_hard_links_marks_the_reservation(monkeypatch, tmp_path):
+    source = tmp_path / "staged.txt"
+    source.write_text("content", encoding="utf-8")
+    destination = tmp_path / "out" / "a.txt"
+    destination.parent.mkdir()
+    marker = destination.parent / (wp.RESERVING_PREFIX + "a.txt")
+    seen: list[bool] = []
+    real_replace = os.replace
+
+    def no_links(*args, **kwargs):
+        raise OSError(1, "hard links are not supported here")
+
+    def replace(src, dst):
+        seen.append(marker.exists() and destination.exists())
+        real_replace(src, dst)
+
+    monkeypatch.setattr(wp.sys, "platform", "linux")
+    monkeypatch.setattr(wp.os, "link", no_links)
+    monkeypatch.setattr(wp.os, "replace", replace)
+
+    wp._publish(str(source), str(destination))
+
+    assert seen == [True]  # the empty placeholder is marked while it waits
+    assert destination.read_text(encoding="utf-8") == "content"
+    assert not marker.exists()
 
 
 def test_different_file_with_the_same_name_is_still_renamed(tmp_path):

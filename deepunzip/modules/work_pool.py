@@ -47,7 +47,7 @@ from deepunzip.modules.events import (  # re-exported for callers
     RunResumed,
     SetAssembled,
 )
-from deepunzip.modules.const import OUTPUT_FOLDER, WORK_DIR_PREFIX
+from deepunzip.modules.const import OUTPUT_FOLDER, RESERVING_PREFIX, WORK_DIR_PREFIX
 from deepunzip.modules.file_utils import normalize_output_relative_path
 from deepunzip.modules.output_location import inside_work_dir
 from deepunzip.modules.run_control import ExtractionCancelled, RunControl
@@ -295,19 +295,28 @@ def _md5(path: str, cache: dict[str, str]) -> str:
 def _same_content(path: str, existing: str, cache: dict[str, str]) -> bool:
     """True if `existing` is a file with the same size and MD5 as `path`.
 
-    An empty file is never the same: it may be another run's reservation of
-    the name (`_publish` where hard links are not possible), not yet filled.
+    An empty file is the same only when it is not reserved: while another
+    run holds it as a placeholder of the name (`_publish` where hard links
+    are not possible, marked by `RESERVING_PREFIX`), it is not yet filled.
     """
     try:
         size = os.path.getsize(path)
-        return (
-            size > 0
-            and os.path.isfile(existing)
-            and os.path.getsize(existing) == size
-            and _md5(existing, cache) == _md5(path, cache)
-        )
+        if not (os.path.isfile(existing) and os.path.getsize(existing) == size):
+            return False
+        if size == 0:
+            return not _being_reserved(existing)
+        return _md5(existing, cache) == _md5(path, cache)
     except OSError:
         return False
+
+
+def _reservation_marker(destination: str) -> str:
+    folder, name = os.path.split(destination)
+    return os.path.join(folder, RESERVING_PREFIX + name)
+
+
+def _being_reserved(destination: str) -> bool:
+    return os.path.lexists(_reservation_marker(destination))
 
 
 _NUMBERED_STEM = re.compile(r"(.+)_([1-9][0-9]*)")
@@ -457,9 +466,9 @@ def work_dir_in_use(work_dir: str) -> bool:
 
     A directory without an owner marker, or with a damaged one (an older
     version, or a run that died before marking it), is a leftover; a marker
-    that exists but cannot be read counts as running. An owner on another computer cannot be
-    checked, so it counts as running. This process never owns a leftover: its
-    PID belonged to an earlier process.
+    that exists but cannot be read counts as running. An owner on another
+    computer cannot be checked, so it counts as running. This process never
+    owns a leftover: its PID belonged to an earlier process.
     """
     try:
         with open(os.path.join(work_dir, OWNER_FILE), encoding="utf-8") as handle:
@@ -561,15 +570,23 @@ def _publish(source: str, destination: str) -> None:
                     os.unlink(destination)
                 raise
             return
-    # Raises FileExistsError if the name is taken; nobody else can take it
-    # once this placeholder is there.
-    os.close(os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+    # The marker says the empty placeholder below is a reservation, not a
+    # finished empty file. Each raises FileExistsError if the name is taken
+    # (another writer reserving it); nobody else can take it once both exist.
+    marker = _reservation_marker(destination)
+    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0)
+    os.close(os.open(marker, flags, 0o600))
     try:
-        os.replace(source, destination)
-    except BaseException:
+        os.close(os.open(destination, flags, 0o600))
+        try:
+            os.replace(source, destination)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.unlink(destination)
+            raise
+    finally:
         with contextlib.suppress(OSError):
-            os.unlink(destination)
-        raise
+            os.unlink(marker)
 
 
 def _copy_complete(source: str, destination: str) -> None:
