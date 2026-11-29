@@ -526,7 +526,8 @@ def _publish(source: str, destination: str) -> None:
     other systems a rename would replace it, so the file is hard-linked under
     the new name, which fails if the name is taken, and the old name removed.
     Where hard links are not possible (some file systems, a symbolic link)
-    the name is checked just before the rename instead.
+    the name is first reserved with an empty file created exclusively, which
+    only this writer can then replace.
     """
     if sys.platform == "win32":
         os.rename(source, destination)
@@ -547,9 +548,15 @@ def _publish(source: str, destination: str) -> None:
                     os.unlink(destination)
                 raise
             return
-    if os.path.lexists(destination):
-        raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), destination)
-    os.rename(source, destination)
+    # Raises FileExistsError if the name is taken; nobody else can take it
+    # once this placeholder is there.
+    os.close(os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+    try:
+        os.replace(source, destination)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(destination)
+        raise
 
 
 def _copy_complete(source: str, destination: str) -> None:

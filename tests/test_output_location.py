@@ -524,6 +524,51 @@ def test_symbolic_link_moves_to_another_volume_as_a_link(tmp_path, other_volume)
     assert not os.path.lexists(source) and os.listdir(out) == ["link.txt"]
 
 
+posix_only = pytest.mark.skipif(
+    os.name == "nt", reason="a rename on Windows already refuses"
+)
+
+
+@posix_only
+def test_move_without_hard_links_never_replaces_a_file_published_meanwhile(
+    tmp_path, monkeypatch
+):
+    source = _folder(tmp_path / "work") / "a.txt"
+    source.write_text("new", encoding="utf-8")
+    taken = _folder(tmp_path / "out") / "a.txt"
+    taken.write_text("theirs", encoding="utf-8")
+
+    def no_link(*args, **kwargs):
+        raise OSError(errno.EPERM, "Operation not permitted")
+
+    monkeypatch.setattr(wp.os, "link", no_link)
+    # Another writer publishes right after this one found the name free.
+    monkeypatch.setattr(wp.os.path, "lexists", lambda path: False)
+
+    with pytest.raises(FileExistsError):
+        wp.move_file(str(source), str(taken))
+
+    assert taken.read_text(encoding="utf-8") == "theirs"
+    assert source.read_text(encoding="utf-8") == "new"
+
+
+@posix_only
+def test_move_without_hard_links_publishes_under_a_free_name(tmp_path, monkeypatch):
+    source = _folder(tmp_path / "work") / "a.txt"
+    source.write_text("new", encoding="utf-8")
+    target = _folder(tmp_path / "out") / "a.txt"
+
+    def no_link(*args, **kwargs):
+        raise OSError(errno.EPERM, "Operation not permitted")
+
+    monkeypatch.setattr(wp.os, "link", no_link)
+
+    wp.move_file(str(source), str(target))
+
+    assert target.read_text(encoding="utf-8") == "new"
+    assert not source.exists() and os.listdir(target.parent) == ["a.txt"]
+
+
 # ------------------------------
 # The engine: extract_files
 # ------------------------------
