@@ -1049,14 +1049,6 @@ CATALOG: dict[str, dict[str, str]] = {
         "ja": "v{version}",
         "ko": "v{version}",
     },
-    # Who made the program, at the bottom of the rail.
-    "gui.rail.author": {
-        "en": "by {author}",
-        "zh": "作者 {author}",
-        "zh-TW": "作者 {author}",
-        "ja": "作者 {author}",
-        "ko": "만든 이 {author}",
-    },
     "gui.settings.about.author": {
         "en": "By {author}",
         "zh": "作者：{author}",

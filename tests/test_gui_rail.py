@@ -11,6 +11,7 @@ from PySide6.QtGui import QIcon  # noqa: E402
 from PySide6.QtWidgets import QLabel  # noqa: E402
 
 import deepunzip  # noqa: E402
+from deepunzip.gui import theme  # noqa: E402
 from deepunzip.gui.controller import Controller  # noqa: E402
 from deepunzip.gui.views import pixel_icons  # noqa: E402
 from deepunzip.gui.views import rail as rail_module  # noqa: E402
@@ -132,7 +133,7 @@ def test_the_pixel_icons_are_square_grids_of_one_size():
         assert "#" in "".join(grid), name
         sizes.add(len(grid))
     assert len(sizes) == 1
-    assert {"tasks", "passwords", "rules", "settings", "home", "report"} <= set(
+    assert {"tasks", "passwords", "rules", "settings", "github", "report"} <= set(
         pixel_icons.GRIDS
     )
 
@@ -142,9 +143,19 @@ def test_the_logo_path_is_the_one_the_package_carries():
     assert rail_module.app_icon_path is services_module.app_icon_path
 
 
-def test_the_author_stands_below_the_links(window):
+def test_the_author_and_the_project_page_are_one_link_with_the_github_mark(window):
+    """The footer: "Rozx" with the GitHub mark opens the repository; then
+    the issue form. No separate author line."""
     rail = window.rail
+    github = pixel_icons.icon("github", theme.ACCENT, None, rail_module.ICON_SIZE)
 
-    assert rail.author.text() == t("gui.rail.author", author="Rozx")
+    assert rail.project_link.text() == deepunzip.__author__ == "Rozx"
+    assert _image(rail.project_link.icon(), QIcon.State.Off) == _image(
+        github, QIcon.State.Off
+    )
+    assert rail.project_link.accessibleName() == t("gui.link.project")
+    assert services_module.PROJECT_URL in rail.project_link.toolTip()
+    assert not hasattr(rail, "author")
     order = _layout_order(rail)
-    assert order.index(rail.issue_link) < order.index(rail.author)
+    footer = order[order.index(rail.page_buttons()[-1]) + 1 :]
+    assert footer == [rail.project_link, rail.issue_link]

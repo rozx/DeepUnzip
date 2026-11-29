@@ -87,17 +87,14 @@ class Rail(QFrame):
         self.tasks = self.add_page(t("gui.nav.tasks"), ORDER_TASKS, "tasks")
         self.tasks.setChecked(True)
 
+        # The author with the GitHub mark: the project's page on GitHub.
         self.project_link = self._link(
-            "gui.link.project", PROJECT_URL, "home", open_url
+            deepunzip.__author__, PROJECT_URL, "github", open_url
         )
-        self.issue_link = self._link("gui.link.issue", ISSUE_URL, "report", open_url)
+        self.project_link.setAccessibleName(t("gui.link.project"))
+        self.issue_link = self._link(t("gui.link.issue"), ISSUE_URL, "report", open_url)
         layout.addWidget(self.project_link)
         layout.addWidget(self.issue_link)
-        layout.addSpacing(6)
-        self.author = widgets.label(
-            t("gui.rail.author", author=deepunzip.__author__), "railAuthor"
-        )
-        layout.addWidget(self.author)
 
     def add_page(
         self, title: str, order: int, icon: Optional[str] = None
@@ -126,9 +123,9 @@ class Rail(QFrame):
 
     @staticmethod
     def _link(
-        key: str, url: str, icon: str, open_url: Callable[[str], bool]
+        text: str, url: str, icon: str, open_url: Callable[[str], bool]
     ) -> QPushButton:
-        link = widgets.button(t(key), "link", t("gui.link.tip", url=url))
+        link = widgets.button(text, "link", t("gui.link.tip", url=url))
         link.setIcon(pixel_icons.icon(icon, theme.ACCENT, None, ICON_SIZE))
         link.setIconSize(QSize(ICON_SIZE, ICON_SIZE))
         link.clicked.connect(lambda: open_url(url))
