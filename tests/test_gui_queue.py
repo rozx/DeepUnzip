@@ -676,6 +676,29 @@ def test_a_default_output_reached_through_a_link_is_still_refused(tmp_path):
     }
 
 
+def test_a_queued_file_link_inside_another_entrys_output_is_refused(tmp_path):
+    """A queued archive that is a link placed in `p/unzipped` resolves
+    elsewhere, but its job scans `p/unzipped` itself for sibling volumes:
+    the first entry's output is still another entry's input."""
+    parent = tmp_path / "p"
+    unzipped = _folder(parent, "unzipped", files=())
+    (parent / "archive.zip").write_bytes(b"data")
+    elsewhere = _folder(tmp_path, "elsewhere", files=("real.7z",))
+    link = unzipped / "link.7z"
+    try:
+        os.symlink(elsewhere / "real.7z", link)
+    except OSError:
+        pytest.skip("symbolic links are not allowed here")
+    queue = QueueModel()
+    queue.add([str(parent / "archive.zip"), str(link)])
+    file_entry, link_entry = queue.entries
+    assert link_entry.root == str(unzipped)
+
+    refused = refused_outputs(queue.entries)
+
+    assert refused[file_entry.id].code == output_location.IN_OTHER_ROOT
+
+
 def test_a_file_and_a_sibling_folder_keep_their_default_outputs(tmp_path):
     parent = tmp_path / "p"
     sub = _folder(parent, "sub")

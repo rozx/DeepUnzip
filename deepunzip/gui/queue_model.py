@@ -222,13 +222,19 @@ def _refuse_defaults_in_inputs(
         for other in entries:
             if other is entry:
                 continue
-            for path in other.paths:
+            for path, listed_in in _scanned_places(other):
                 # By place on disk: a link, a junction or another letter
                 # case may name the same folder.
                 if output_location.place_within(default, path):
                     code = output_location.IN_OTHER_ROOT
                 elif output_location.place_within(path, default):
                     code = output_location.CONTAINS_INPUT
+                elif listed_in is not None and output_location.place_within(
+                    listed_in, default
+                ):
+                    # A queued file (possibly a link to elsewhere) listed in
+                    # this output: its job looks there for sibling volumes.
+                    code = output_location.IN_OTHER_ROOT
                 else:
                     continue
                 refused[entry.id] = output_location.OutputRefused(
@@ -238,6 +244,18 @@ def _refuse_defaults_in_inputs(
             if entry.id in refused:
                 break
     return refused
+
+
+def _scanned_places(entry: QueueEntry) -> list[tuple[str, Optional[str]]]:
+    """Each path of an entry with, for a file, the folder it is listed in:
+    sibling volumes are looked for directly in that folder even when the
+    file itself is a link to somewhere else."""
+    places: list[tuple[str, Optional[str]]] = []
+    for path in entry.paths:
+        is_folder = entry.folders.get(path, os.path.isdir(path))
+        listed_in = None if is_folder else os.path.dirname(os.path.abspath(path))
+        places.append((path, listed_in))
+    return places
 
 
 def default_output_name(root: str) -> str:
