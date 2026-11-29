@@ -12,6 +12,7 @@ See openspec/changes/archive/2026-11-29-add-output-location/design.md.
 """
 
 import os
+import sys
 from typing import Mapping, Optional, Sequence
 
 from deepunzip.modules.const import WORK_DIR_PREFIX
@@ -61,10 +62,70 @@ def _same_place(first: str, second: str) -> bool:
     if any(exists):
         return False  # only one is there, so they cannot be one place
 
-    def folded(path: str) -> str:
-        return os.path.normcase(os.path.realpath(path)).casefold()
+    # Neither exists: they are one place if they hang below one existing
+    # folder by the same names, compared as that folder's file system
+    # compares them.
+    first_base, first_names = _existing_ancestor(first)
+    second_base, second_names = _existing_ancestor(second)
+    if len(first_names) != len(second_names):
+        return False
+    try:
+        if not os.path.samefile(first_base, second_base):
+            return False
+    except OSError:
+        return False
+    if _ignores_case(first_base):
+        return [n.casefold() for n in first_names] == [
+            n.casefold() for n in second_names
+        ]
+    return first_names == second_names
 
-    return folded(first) == folded(second)
+
+def _existing_ancestor(path: str) -> tuple[str, list[str]]:
+    """The nearest existing folder of `path`, and the names below it."""
+    current = os.path.realpath(path)
+    names: list[str] = []
+    while not os.path.exists(current):
+        parent, name = os.path.split(current)
+        if parent == current:
+            break
+        names.insert(0, name)
+        current = parent
+    return current, names
+
+
+def _ignores_case(folder: str) -> bool:
+    """True if the file system of the existing `folder` ignores letter case.
+
+    It is asked, not assumed: the first name on the way up that has letters
+    is looked up in the other case. Without such a name the platform's usual
+    file system decides (Windows and macOS ignore case).
+    """
+    current = os.path.realpath(folder)
+    while True:
+        parent, name = os.path.split(current)
+        if parent == current:
+            return sys.platform in ("win32", "darwin")
+        if name.swapcase() != name:
+            other = os.path.join(parent, name.swapcase())
+            try:
+                return os.path.samefile(current, other)
+            except OSError:
+                return False
+        current = parent
+
+
+def inside_work_dir(path: str) -> bool:
+    """True if a folder on the way to `path`, as resolved on disk, is named
+    like a work directory: a run on that folder removes it as a leftover."""
+    real = os.path.realpath(path)
+    while True:
+        parent, name = os.path.split(real)
+        if parent == real:
+            return False
+        if name.casefold().startswith(WORK_DIR_PREFIX):
+            return True
+        real = parent
 
 
 def _names_below(path: str, folder: str) -> Optional[list[str]]:
@@ -117,9 +178,13 @@ def _check(
                 raise OutputRefused(
                     CONTAINS_INPUT, absolute, root, os.path.abspath(path)
                 )
-    if below_root is not None and any(
-        name.casefold().startswith(WORK_DIR_PREFIX) for name in below_root
-    ):
+    in_work_dir = (
+        any(name.casefold().startswith(WORK_DIR_PREFIX) for name in below_root)
+        if below_root is not None
+        # Outside the root it may be the work directory of another folder.
+        else inside_work_dir(absolute)
+    )
+    if in_work_dir:
         # It would be removed as the leftover of an interrupted run.
         raise OutputRefused(IN_WORK_DIR, absolute, root)
     for other, other_folder in taken.items():

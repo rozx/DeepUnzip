@@ -236,6 +236,56 @@ def test_another_letter_case_is_another_folder_where_case_matters(tmp_path):
     assert _resolve([root], {root: other_case}) == {str(root): str(other_case)}
 
 
+def _case_matters(folder: Path) -> bool:
+    probe = folder / "CaseProbe"
+    probe.mkdir()
+    try:
+        return not (folder / "caseprobe").exists()
+    finally:
+        probe.rmdir()
+
+
+def test_new_folders_differing_in_case_are_two_folders_where_case_matters(tmp_path):
+    first, second = _folder(tmp_path / "a"), _folder(tmp_path / "b")
+    if not _case_matters(tmp_path):
+        pytest.skip("this file system ignores letter case")
+    out, other = tmp_path / "lib" / "out", tmp_path / "lib" / "OUT"
+
+    # Neither exists yet: on this file system they are still two folders.
+    assert _resolve([first, second], {first: out, second: other}) == {
+        str(first): str(out),
+        str(second): str(other),
+    }
+    file_a, file_b = first / "x.7z", first / "y.7z"
+    write(file_a, "x")
+    write(file_b, "y")
+    refused = _refusal([file_a, file_b], {file_a: out, file_b: other})
+    assert refused.code == "output_conflict"
+
+
+def test_new_folders_differing_in_case_are_one_folder_where_case_is_ignored(
+    tmp_path, monkeypatch
+):
+    first, second = _folder(tmp_path / "a"), _folder(tmp_path / "b")
+    monkeypatch.setattr(ol, "_ignores_case", lambda folder: True)
+    out, other = tmp_path / "lib" / "out", tmp_path / "lib" / "OUT"
+
+    assert _refusal([first, second], {first: out, second: other}).code == (
+        "output_shared"
+    )
+
+
+def test_folder_in_another_folders_work_directory_is_refused(tmp_path):
+    root = _folder(tmp_path / "in")
+    other = _folder(tmp_path / "other" / "temp.deepunzip-1234")
+    before = _tree(tmp_path)
+
+    refused = _refusal([root], {root: other / "out"})
+
+    assert refused.code == "output_in_work_dir"
+    assert _tree(tmp_path) == before
+
+
 # ------------------------------
 # The input scan
 # ------------------------------
