@@ -206,7 +206,7 @@ macOS에서는 처음 실행하기 전에 격리 속성을 지우세요(위의 "
 
 ## 개발
 
-Python 3.11 이상과 [Poetry](https://python-poetry.org/)가 필요합니다.
+Python 3.11 이상과 [Poetry](https://python-poetry.org/)가 필요합니다. 그래픽 프로그램에는 Python 3.12 이상이 필요합니다.
 
 ```bash
 git clone https://github.com/rozx/DeepUnzip.git

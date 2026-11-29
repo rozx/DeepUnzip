@@ -206,7 +206,7 @@ It is the work folder of a run that was interrupted. Run DeepUnzip on the same f
 
 ## Development
 
-You need Python 3.11+ and [Poetry](https://python-poetry.org/).
+You need Python 3.11+ and [Poetry](https://python-poetry.org/); the graphical program needs Python 3.12 or later.
 
 ```bash
 git clone https://github.com/rozx/DeepUnzip.git

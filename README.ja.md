@@ -206,7 +206,7 @@ macOS では、最初に起動する前に検疫属性を外してください�
 
 ## 開発
 
-Python 3.11 以降と [Poetry](https://python-poetry.org/) が必要です。
+Python 3.11 以降と [Poetry](https://python-poetry.org/) が必要です。グラフィカル版には Python 3.12 以降が必要です。
 
 ```bash
 git clone https://github.com/rozx/DeepUnzip.git
