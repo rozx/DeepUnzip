@@ -19,6 +19,7 @@ bundle itself). The input scan never enters it: see `file_utils.read_dir`.
 """
 
 import os
+import posixpath
 import sys
 from pathlib import Path
 from typing import Mapping
@@ -70,8 +71,10 @@ def resolve_user_folder(
         base = Path(roaming) if roaming else home / "AppData" / "Roaming"
         return base / USER_FOLDER_NAME
     configuration = environment.get("XDG_CONFIG_HOME", "")
-    # The variable counts only as an absolute path (XDG base directories).
-    base = Path(configuration) if os.path.isabs(configuration) else home / ".config"
+    # The variable counts only as an absolute path (XDG base directories),
+    # read by POSIX rules whatever system evaluates this.
+    absolute = posixpath.isabs(configuration)
+    base = Path(configuration) if absolute else home / ".config"
     return base / USER_FOLDER_NAME.lower()
 
 

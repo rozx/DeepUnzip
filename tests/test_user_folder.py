@@ -148,3 +148,15 @@ def test_the_first_rules_create_the_folder(monkeypatch, tmp_path):
 
     assert result.saved, result.message()
     assert (folder / cloak_rule_store.USER_RULES_FILENAME).is_file()
+
+
+def test_the_linux_rule_reads_paths_as_posix_whatever_system_runs_it(monkeypatch):
+    """On Windows, Python 3.13 does not count `/srv/config` as absolute; the
+    rule is about a Linux variable, so it reads it as a POSIX path."""
+    import ntpath
+
+    monkeypatch.setattr(pf.os, "path", ntpath)
+
+    folder = pf.resolve_user_folder("linux", {"XDG_CONFIG_HOME": "/srv/config"}, HOME)
+
+    assert folder == Path("/srv/config/deepunzip")
