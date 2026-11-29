@@ -80,6 +80,17 @@ def test_every_language_choice_survives_a_round_trip(program_dir, language):
         b"null",
         b"[" * 100000,
     ],
+    # Short names: the test's name goes into an environment variable, and
+    # Windows refuses one that is longer than 32767 characters.
+    ids=[
+        "cut_off",
+        "empty",
+        "not_text",
+        "a_list",
+        "a_string",
+        "null",
+        "nested_too_deep",
+    ],
 )
 def test_a_file_that_is_not_a_json_object_gives_the_defaults(program_dir, content):
     _write(program_dir, content)
