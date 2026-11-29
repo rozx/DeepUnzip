@@ -14,7 +14,6 @@ openspec/changes/archive/2026-11-29-add-gui-app/design.md
 """
 
 import os
-import stat
 from typing import Optional, Sequence
 
 from deepunzip.gui.view_model import AddResult, EntryState, QueueEntry
@@ -111,16 +110,24 @@ def group_overlapping(
     return result
 
 
-def folder_identity(path: str) -> Optional[tuple[int, ...]]:
-    """The folder `path` names on disk: the entry itself (a link is not its
-    target) and what it leads to. None if it is not a folder now."""
+FolderIdentity = tuple[bool, str]
+
+
+def folder_identity(path: str) -> Optional[FolderIdentity]:
+    """Which folder `path` names: whether the path itself is a link (or a
+    Windows junction), and the real place it leads to. None if it is not a
+    folder now.
+
+    A folder made again at the same place without a link is the folder the
+    user chose; its file id may differ, so the inode is not part of this.
+    """
     try:
-        own, target = os.lstat(path), os.stat(path)
+        if not os.path.isdir(path):
+            return None
+        linked = os.path.islink(path) or os.path.isjunction(path)
+        return (linked, os.path.normcase(os.path.realpath(path)))
     except OSError:
         return None
-    if not stat.S_ISDIR(target.st_mode):
-        return None
-    return (own.st_dev, own.st_ino, target.st_dev, target.st_ino)
 
 
 def missing_path(entry: QueueEntry) -> Optional[str]:
@@ -350,7 +357,7 @@ class QueueModel:
                 for path in group
             }
             # Likewise which folder each folder path was.
-            identities: dict[str, tuple[int, ...]] = {}
+            identities: dict[str, FolderIdentity] = {}
             for path in group:
                 if not folders[path]:
                     continue

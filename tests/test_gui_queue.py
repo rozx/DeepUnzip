@@ -654,15 +654,39 @@ def test_a_queued_folder_replaced_by_a_link_is_not_what_was_added(tmp_path):
     assert missing_path(entry) == str(chosen)
 
 
-def test_a_queued_folder_replaced_by_another_folder_is_not_what_was_added(
+def test_a_folder_made_again_at_the_chosen_place_is_still_the_chosen_folder(
     tmp_path,
 ):
+    """A plain folder at the same place, reached without a link, is where
+    the user pointed. Its file id may differ (always on Windows), so the
+    identity is the place on disk, not the inode."""
     chosen = _folder(tmp_path, "chosen")
     queue = QueueModel()
     queue.add([str(chosen)])
     (entry,) = queue.entries
 
-    os.rename(chosen, tmp_path / "moved")
+    os.rename(chosen, tmp_path / "moved")  # the old inode stays in use
     _folder(tmp_path, "chosen", files=("b.7z",))
+
+    assert missing_path(entry) is None
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink"), reason="needs symbolic links")
+def test_a_queued_folder_reached_through_a_swapped_parent_is_not_what_was_added(
+    tmp_path,
+):
+    parent = _folder(tmp_path, "parent")
+    chosen = _folder(parent, "chosen")
+    elsewhere = _folder(tmp_path, "elsewhere")
+    _folder(elsewhere, "chosen")
+    queue = QueueModel()
+    queue.add([str(chosen)])
+    (entry,) = queue.entries
+
+    shutil.rmtree(parent)
+    try:
+        os.symlink(elsewhere, parent, target_is_directory=True)
+    except OSError:
+        pytest.skip("symbolic links are not allowed here")
 
     assert missing_path(entry) == str(chosen)
