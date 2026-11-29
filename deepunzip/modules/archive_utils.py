@@ -14,7 +14,7 @@ from deepunzip.modules.archive_extension_utils import (  # noqa: F401
 )
 from deepunzip.modules.utils import sanitize_path, sanitize_filename
 from deepunzip.modules.const import PATH_ERROR_KEYWORDS
-from deepunzip.modules import seven_zip_progress
+from deepunzip.modules import seven_zip_progress, seven_zip_runtime
 from deepunzip.modules.seven_zip_runtime import (
     bundled_engine_path,
     resolve_seven_zip_path,
@@ -99,6 +99,7 @@ def _run_7z_cmd(
         capture_output=True,
         text=False,
         check=False,
+        **seven_zip_runtime.child_process_options(),
     )
     stdout, stderr = _decode_subprocess_output(result.stdout, result.stderr)
     return stdout, stderr, result.returncode

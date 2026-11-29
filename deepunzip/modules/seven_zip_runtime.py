@@ -4,9 +4,27 @@ import os
 import platform
 import sys
 from pathlib import Path
-from typing import Optional
+from typing import Any, Dict, Optional
 
 from deepunzip.classes.ArchiveTypes import SevenZipNotFoundError
+
+# CREATE_NO_WINDOW. `subprocess` has the name on Windows only.
+_CREATE_NO_WINDOW = 0x08000000
+
+
+def _is_windows() -> bool:
+    return sys.platform == "win32"
+
+
+def child_process_options() -> Dict[str, Any]:
+    """Keyword arguments for every `subprocess` call that starts 7-Zip.
+
+    On Windows a console program started by a program that has no console
+    opens a console window of its own; the flag prevents it, so the windowed
+    graphical program shows none while it extracts. Elsewhere there is
+    nothing to pass, and `subprocess` refuses the argument there.
+    """
+    return {"creationflags": _CREATE_NO_WINDOW} if _is_windows() else {}
 
 
 def bundled_engine_path(root: Optional[Path] = None) -> Path:

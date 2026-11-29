@@ -243,6 +243,28 @@ def spawned(monkeypatch):
             process.wait()
 
 
+def test_the_progress_runner_never_leaves_its_process_behind(spawned):
+    # Ctrl+C in the console program. On Windows 7-Zip is started without a
+    # console window, so it has no part in the program's console and the
+    # interrupt does not reach it by itself.
+    script = (
+        "import sys, time;"
+        "sys.stderr.write(' 10%\\r'); sys.stderr.flush();"
+        "time.sleep(15)"
+    )
+
+    def interrupted(percent):
+        raise KeyboardInterrupt
+
+    started = time.monotonic()
+    with pytest.raises(KeyboardInterrupt):
+        szp.run_with_progress([sys.executable, "-c", script], interrupted)
+
+    (process,) = spawned["processes"]
+    assert process.returncode is not None  # ended and reaped
+    assert time.monotonic() - started < 10  # stopped, not waited for
+
+
 def _cancel_when(control, ready):
     """Request a cancel from another thread once `ready()` is true."""
 

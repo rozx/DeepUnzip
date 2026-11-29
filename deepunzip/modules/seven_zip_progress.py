@@ -17,6 +17,7 @@ import subprocess
 import threading
 from typing import IO, Callable, Optional
 
+from deepunzip.modules import seven_zip_runtime
 from deepunzip.modules.run_control import ExtractionCancelled, RunControl
 
 _SEPARATORS = re.compile(rb"[\b\r\n]")
@@ -66,6 +67,7 @@ def run_with_progress(
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
+        **seven_zip_runtime.child_process_options(),
     ) as process:
         stdout, stderr = process.stdout, process.stderr
         assert stdout is not None and stderr is not None
@@ -73,14 +75,21 @@ def run_with_progress(
         reader = threading.Thread(target=lambda: chunks.append(stdout.read()))
         reader.daemon = True
         reader.start()
-        while True:
-            data = os.read(stderr.fileno(), 4096)  # returns what is available
-            if not data:
-                break
-            for percent in parser.feed(data):
+        try:
+            while True:
+                data = os.read(stderr.fileno(), 4096)  # returns what is available
+                if not data:
+                    break
+                for percent in parser.feed(data):
+                    on_progress(percent)
+            for percent in parser.close():
                 on_progress(percent)
-        for percent in parser.close():
-            on_progress(percent)
+        except BaseException:
+            # Left early (Ctrl+C in the console program): 7-Zip must not go
+            # on alone. Started without a console window, it has no part in
+            # the program's console on Windows and never sees the interrupt.
+            _stop(process)
+            raise
         reader.join()
         code = process.wait()
     return b"".join(chunks), parser.text, code
@@ -155,6 +164,7 @@ def run_cancellable(
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
+        **seven_zip_runtime.child_process_options(),
     )
     stdout, stderr = process.stdout, process.stderr
     assert stdout is not None and stderr is not None

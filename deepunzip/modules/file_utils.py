@@ -11,7 +11,7 @@ from deepunzip.modules.const import (
 )
 from deepunzip.classes.ArchiveGroup import ArchiveGroup
 from deepunzip.modules.utils import get_string_similarity
-from deepunzip.modules import cloak_rule_store
+from deepunzip.modules import cloak_rule_store, program_folder
 from deepunzip.modules.cloaked_file_detector import CloakedFileDetector
 from deepunzip.modules.regex import multipart_regex
 from deepunzip.modules.i18n import t
@@ -188,6 +188,10 @@ def read_dir(
     `output_dir`, the output folder chosen for the input root, is skipped by
     path wherever it is met, also when it is the folder being walked.
 
+    The program's own installation (`program_folder.installation_folder`: the
+    folder of a one-folder package, or the app bundle) is skipped in the same
+    way, so the program never takes its own files for input.
+
     `detector` previews disguised names, to find the sibling volumes of a file
     passed as input. A run passes the detector it renames with, so the preview
     and the renames use the same rules; without one the active rules are loaded
@@ -195,6 +199,8 @@ def read_dir(
     """
     result = []
     is_output_dir = _SameFolder(output_dir)
+    installation = program_folder.installation_folder()
+    is_installation = _SameFolder(str(installation) if installation else None)
 
     def multipart_key(path: str) -> tuple[str, str] | None:
         nonlocal detector
@@ -212,17 +218,19 @@ def read_dir(
     # Use ignored files from constants
     for path in file_paths:
         if os.path.isdir(path):
-            if is_output_dir(path):
+            if is_output_dir(path) or is_installation(path):
                 continue
             # Read files from directory
             for root, dirs, files in os.walk(path):
-                # Skip the output folder and run work directories (with contents)
+                # Skip the output folder, run work directories and the
+                # program's own installation (with contents)
                 dirs[:] = [
                     d
                     for d in dirs
                     if d != OUTPUT_FOLDER
                     and not d.startswith(WORK_DIR_PREFIX)
                     and not is_output_dir(os.path.join(root, d))
+                    and not is_installation(os.path.join(root, d))
                 ]
 
                 for filename in files:
