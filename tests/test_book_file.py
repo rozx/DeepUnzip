@@ -544,3 +544,33 @@ def test_a_save_works_where_fchmod_exists_but_fchown_does_not(monkeypatch, tmp_p
     book.save()
 
     assert path.read_text(encoding="utf-8") == "alpha\nbeta\n"
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink"), reason="needs symbolic links")
+def test_a_link_made_after_the_save_target_was_approved_is_not_followed(
+    monkeypatch, tmp_path
+):
+    """The approved file is replaced as an entry: a link put at its name
+    while the save merges is replaced, never written through."""
+    from deepunzip.classes import PasswordBook as module
+
+    folder = tmp_path / "mods"
+    folder.mkdir()
+    book, path = _book(folder, "alpha\n")
+    outside = tmp_path / "outside.txt"
+    outside.write_text("unrelated\n", encoding="utf-8")
+    real_read = module._read_lines
+
+    def read_then_swap(target, strict=False):
+        result = real_read(target, strict=strict)
+        os.remove(path)
+        os.symlink(outside, path)
+        return result
+
+    monkeypatch.setattr(module, "_read_lines", read_then_swap)
+    book.add("beta")
+    book.save()
+
+    assert outside.read_text(encoding="utf-8") == "unrelated\n"
+    assert not os.path.islink(path)
+    assert path.read_text(encoding="utf-8") == "alpha\nbeta\n"

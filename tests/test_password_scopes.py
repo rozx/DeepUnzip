@@ -1,5 +1,6 @@
 """Global and folder password books: one view per input root."""
 
+import os
 from pathlib import Path
 
 import pytest
@@ -447,3 +448,37 @@ def test_a_folder_book_linked_to_the_global_book_is_not_a_separate_book(
 
     assert view.folder_file is None
     assert view.global_file is books.global_file
+
+
+def test_staging_files_have_one_reserved_name_whatever_the_target(
+    monkeypatch, tmp_path
+):
+    """A same-folder link to `shared-passwords.txt` must not stage as
+    `shared-passwords.txt.<random>.tmp`, which no ignore rule covers."""
+    from deepunzip.modules import const, utils
+
+    staged: list[str] = []
+    real_replace = utils.os.replace
+
+    def replace(src, dst):
+        staged.append(os.path.basename(src))
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(utils.os, "replace", replace)
+    utils.write_text_atomic(str(tmp_path / "shared-passwords.txt"), "x\n")
+
+    [name] = staged
+    assert name.startswith(utils.STAGING_PREFIX) and name.endswith(".tmp")
+    assert utils.STAGING_PREFIX == const.STAGING_PREFIX
+    assert const.is_ignored_file(name)
+    assert sorted(os.listdir(tmp_path)) == ["shared-passwords.txt"]
+
+
+def test_a_reserved_staging_leftover_is_never_scanned_as_input(tmp_path):
+    from deepunzip.modules import utils
+
+    root = tmp_path / "mods"
+    _write(root / (utils.STAGING_PREFIX + "k3x9q2.tmp"), "half written\n")
+    _write(root / "data.bin", "x")
+
+    assert [Path(p).name for p in file_utils.read_dir([str(root)])] == ["data.bin"]

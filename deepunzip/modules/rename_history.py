@@ -389,8 +389,8 @@ class RenameHistory:
         text = json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)
         try:
             # Staged exclusively and replaced in one step; never written
-            # through a link at the staging name.
-            write_text_atomic(path, text)
+            # through a link, at the staging name or at the history's own.
+            write_text_atomic(path, text, follow_link=False)
         except OSError:
             pass  # leave the prior state in place
 

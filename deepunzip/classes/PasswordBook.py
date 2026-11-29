@@ -222,7 +222,11 @@ class BookFile:
             # folder of the user's files does not exist before it).
             Path(path).parent.mkdir(parents=True, exist_ok=True)
             backup = self._back_up(path, encoding)
-            write_text_atomic(path, "".join(f"{line}\n" for line in kept))
+            # The approved target is replaced as an entry: a link put at its
+            # name meanwhile is not followed.
+            write_text_atomic(
+                path, "".join(f"{line}\n" for line in kept), follow_link=False
+            )
 
             before = set(self.entries())
             self._saved = _passwords_in(kept)

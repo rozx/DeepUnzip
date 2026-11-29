@@ -507,3 +507,20 @@ def test_the_history_is_not_written_through_a_link_at_its_staging_name(tmp_path)
 
     assert victim.read_text(encoding="utf-8") == "do not touch\n"
     assert (root / HISTORY_FILENAME).exists()
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink"), reason="needs symbolic links")
+def test_the_history_is_not_written_through_a_link_at_its_own_name(tmp_path):
+    root = tmp_path / "root"
+    root.mkdir()
+    victim = tmp_path / "victim.txt"
+    victim.write_text("do not touch\n", encoding="utf-8")
+    try:
+        os.symlink(victim, root / HISTORY_FILENAME)
+    except OSError:
+        pytest.skip("symbolic links are not allowed here")
+
+    RenameHistory(str(root)).record(str(root / "a.bin"), str(root / "a.7z"))
+
+    assert victim.read_text(encoding="utf-8") == "do not touch\n"
+    assert not os.path.islink(root / HISTORY_FILENAME)

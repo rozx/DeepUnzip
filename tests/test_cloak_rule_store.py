@@ -337,7 +337,7 @@ def test_save_replaces_the_file_through_a_temporary_file(monkeypatch, program_di
     store.save([_rule(name="second")])
 
     [(staged, target, old)] = replaced
-    assert staged.startswith("cloaked_file_rules.json.") and staged.endswith(".tmp")
+    assert staged.startswith(const.STAGING_PREFIX) and staged.endswith(".tmp")
     assert const.is_ignored_file(staged)
     assert (target, old) == ("cloaked_file_rules.json", [_rule()])
     assert store.load_active().rules == [_rule(name="second")]

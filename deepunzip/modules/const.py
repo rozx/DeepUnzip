@@ -29,9 +29,11 @@ IGNORED_FILES = {
     "deepunzip-gui-settings.json.tmp",
 }
 
-# The files a save stages before it replaces one of the program's own files,
-# `<name>.<random>.tmp` (`utils.write_text_atomic`), left behind only when a
-# save is interrupted.
+# A save stages its file as `.deepunzip-staging-<random>.tmp` beside the
+# file it replaces (`utils.write_text_atomic`), left behind only when a save
+# is interrupted. Saves of earlier versions staged `<name>.<random>.tmp` for
+# these names; such leftovers are skipped too.
+STAGING_PREFIX = ".deepunzip-staging-"
 _STAGED_FILES = (
     "passwords.txt",
     "cloaked_file_rules.json",
@@ -43,7 +45,9 @@ def is_ignored_file(name: str) -> bool:
     """Whether a scan skips a file of this name (`IGNORED_FILES`, staging files)."""
     if name in IGNORED_FILES:
         return True
-    return name.endswith(".tmp") and any(
+    if not name.endswith(".tmp"):
+        return False
+    return name.startswith(STAGING_PREFIX) or any(
         name.startswith(staged + ".") for staged in _STAGED_FILES
     )
 

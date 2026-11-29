@@ -171,6 +171,8 @@ passwords.txt
 passwords.txt.bak
 passwords.txt.tmp
 passwords.txt.*.tmp
+# Staging files of an interrupted save (utils.write_text_atomic), in any folder.
+.deepunzip-staging-*.tmp
 # The user rules file of a source run (the program folder is the repo root);
 # the built-in rules are deepunzip/config/cloaked_file_rules.json.
 /cloaked_file_rules.json

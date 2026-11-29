@@ -160,29 +160,36 @@ def get_string_similarity(str1, str2):
     return SequenceMatcher(None, str1.lower(), str2.lower()).ratio()
 
 
-def write_text_atomic(path: str, text: str) -> None:
+def write_text_atomic(path: str, text: str, follow_link: bool = True) -> None:
     """Write `text` as UTF-8 through a temporary file that replaces `path`.
 
     A reader sees the old file or the new one, never half of it. On failure
     the temporary file is removed and the error is raised.
 
-    Every save stages its own file, `<name>.<random>.tmp` beside `path`,
-    created exclusively: another save in progress, or a link at any name,
-    is never touched. The staging file gets the mode of the file it
-    replaces, so a private file stays private; group access is kept only if
-    the group can be kept too, and a new file is readable by its owner only.
-    When `path` is a link, the file it points to is replaced and the link is
-    kept.
+    Every save stages its own file, `.deepunzip-staging-<random>.tmp`
+    beside `path` (one reserved name, whatever the target is called, so one
+    ignore rule covers every leftover), created exclusively: another save
+    in progress, or a link at any name, is never touched. The staging file
+    gets the mode of the file it replaces, so a private file stays private;
+    group access is kept only if the group can be kept too, and a new file
+    is readable by its owner only. When `path` is a link, the file it points
+    to is replaced and the link is kept; with `follow_link=False` the entry
+    at `path` itself is replaced, so a link put there after the caller chose
+    `path` is never followed.
     """
-    if os.path.islink(path):
+    if follow_link and os.path.islink(path):
         path = os.path.realpath(path)
     try:
-        dest: Optional[os.stat_result] = os.stat(path)
+        dest: Optional[os.stat_result] = (
+            os.stat(path) if follow_link else os.lstat(path)
+        )
     except OSError:
         dest = None
-    directory, name = os.path.split(path)
+    if dest is not None and stat.S_ISLNK(dest.st_mode):
+        dest = None  # a link's own mode says nothing: owner-only
+    directory = os.path.dirname(path)
     fd, tmp_path = tempfile.mkstemp(
-        prefix=name + ".", suffix=STAGING_SUFFIX, dir=directory or "."
+        prefix=STAGING_PREFIX, suffix=STAGING_SUFFIX, dir=directory or "."
     )
     created = os.fstat(fd)
     try:
@@ -199,6 +206,7 @@ def write_text_atomic(path: str, text: str) -> None:
         raise
 
 
+STAGING_PREFIX = ".deepunzip-staging-"
 STAGING_SUFFIX = ".tmp"
 
 
