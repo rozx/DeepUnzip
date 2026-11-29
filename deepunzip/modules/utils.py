@@ -4,6 +4,7 @@ import re
 import stat
 import sys
 import tempfile
+import time
 import unicodedata
 from difflib import SequenceMatcher
 from typing import Optional
@@ -172,13 +173,16 @@ def write_text_atomic(path: str, text: str, follow_link: bool = True) -> None:
     beside `path` (one reserved name, whatever the target is called, so one
     ignore rule covers every leftover), created exclusively: another save
     in progress, or a link at any name, is never touched. The staging file
-    is owner-only, with no more than the owner had on the file it replaces;
-    a new file is readable by its owner only. When `path` is a link, the file it points
-    to is replaced and the link is kept; with `follow_link=False` the entry
-    at `path` itself is replaced, so a link put there after the caller chose
-    `path` is never followed. On Windows the replaced file's access list is
-    copied onto the staging file before anything is written, and a save
-    whose list cannot be copied is refused.
+    is owner-only from its creation: on POSIX its mode is no more than the
+    owner had on the file it replaces (0600 for a new file); on Windows it
+    is created with the replaced file's access list (protected or
+    inheriting, as that file's was), or an owner-only one for a new file,
+    and a save whose access list cannot be read is refused. When `path` is
+    a link, the file it points to is replaced and the link is kept; with
+    `follow_link=False` the entry at `path` itself is replaced, so a link
+    put there after the caller chose `path` is never followed. On Windows a
+    replace refused because another program is reading the file is tried
+    again for a short while.
     """
     if follow_link and os.path.islink(path):
         path = os.path.realpath(path)
@@ -190,23 +194,16 @@ def write_text_atomic(path: str, text: str, follow_link: bool = True) -> None:
         dest = None
     if dest is not None and stat.S_ISLNK(dest.st_mode):
         dest = None  # a link's own mode says nothing: owner-only
-    directory = os.path.dirname(path)
-    fd, tmp_path = tempfile.mkstemp(
-        prefix=STAGING_PREFIX, suffix=STAGING_SUFFIX, dir=directory or "."
-    )
+    directory = os.path.dirname(path) or "."
+    fd, tmp_path = _create_staging(directory, path if dest is not None else None)
     created = os.fstat(fd)
     handed_over = False  # once os.fdopen owns `fd`, it closes it
     try:
-        if dest is not None:
-            # Before any byte is written: the staging file would otherwise
-            # carry the folder's access list (Windows), which may be broader.
-            _copy_access(path, tmp_path)
-        if hasattr(os, "fchmod"):  # also on Windows since Python 3.13
-            os.fchmod(fd, _staging_mode(dest))
+        _set_staging_mode(fd, dest)
         handed_over = True
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(text)
-        os.replace(tmp_path, path)
+        _replace(tmp_path, path, retry_sharing=sys.platform == "win32")
     except OSError:
         if not handed_over:
             # Windows cannot remove a file that is still open.
@@ -218,6 +215,25 @@ def write_text_atomic(path: str, text: str, follow_link: bool = True) -> None:
 
 STAGING_PREFIX = ".deepunzip-staging-"
 STAGING_SUFFIX = ".tmp"
+
+
+def _create_staging(directory: str, source: Optional[str]) -> tuple[int, str]:
+    """Create a new staging file in `directory`: `(fd, path)`, open for
+    writing. `source` is the file it will replace (None for a new file).
+
+    On Windows the file is created with its access list already in place,
+    so no handle is ever opened under the folder's inherited one.
+    """
+    if sys.platform == "win32":
+        return _create_staging_windows(directory, source)
+    return tempfile.mkstemp(prefix=STAGING_PREFIX, suffix=STAGING_SUFFIX, dir=directory)
+
+
+def _set_staging_mode(fd: int, dest: Optional[os.stat_result]) -> None:
+    """Give a POSIX staging file its owner-only mode (Windows: its access
+    list was set at creation; there the mode bits only mean read-only)."""
+    if sys.platform != "win32" and hasattr(os, "fchmod"):
+        os.fchmod(fd, _staging_mode(dest))
 
 
 def _staging_mode(dest: Optional[os.stat_result]) -> int:
@@ -233,51 +249,160 @@ def _staging_mode(dest: Optional[os.stat_result]) -> int:
     return stat.S_IMODE(dest.st_mode) & 0o700
 
 
+_SHARING_RETRY_SECONDS = 2.0
+
+
+def _replace(source: str, target: str, retry_sharing: bool) -> None:
+    """`os.replace`, tried again for a short while when `retry_sharing` and
+    the target is held open by a reader (Windows sharing violation)."""
+    delay, waited = 0.02, 0.0
+    while True:
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError:
+            if not retry_sharing or waited >= _SHARING_RETRY_SECONDS:
+                raise
+        time.sleep(delay)
+        waited += delay
+        delay = min(delay * 2, 0.25)
+
+
 _SE_FILE_OBJECT = 1
 _DACL_SECURITY_INFORMATION = 0x00000004
-_PROTECTED_DACL_SECURITY_INFORMATION = 0x80000000
+# A new file's access list: full access for its owner only, protected so the
+# folder's inheritable entries are not added.
+_OWNER_ONLY_SDDL = "D:P(A;;FA;;;OW)"
+_GENERIC_WRITE = 0x40000000
+_CREATE_NEW = 1
+_FILE_ATTRIBUTE_NORMAL = 0x80
+_ERROR_FILE_EXISTS = 80
+_ERROR_ALREADY_EXISTS = 183
 
 
-def _copy_access(source: str, target: str) -> None:
-    """Give `target` the access list (DACL) of `source`, protected so that
-    the folder's inherited entries are not added. No-op off Windows, where
-    the mode bits (`_staging_mode`) do this job. Raises OSError on failure.
-    """
+def _create_staging_windows(directory: str, source: Optional[str]) -> tuple[int, str]:
+    """Create the staging file with CreateFileW and a security descriptor:
+    `source`'s (its access list, protected or inheriting as it is), or an
+    owner-only one for a new file. Raises OSError on any failure, leaving
+    nothing behind."""
     if sys.platform != "win32":
-        return
+        raise OSError("staging files are created this way on Windows only")
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateFileW.argtypes = [
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.HANDLE,
+    ]
+    kernel32.CreateFileW.restype = wintypes.HANDLE
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.LocalFree.restype = ctypes.c_void_p
+
+    class _SecurityAttributes(ctypes.Structure):
+        _fields_ = [
+            ("nLength", wintypes.DWORD),
+            ("lpSecurityDescriptor", ctypes.c_void_p),
+            ("bInheritHandle", wintypes.BOOL),
+        ]
+
+    invalid = ctypes.c_void_p(-1).value
+    descriptor = _security_descriptor(source)
+    try:
+        attributes = _SecurityAttributes(
+            ctypes.sizeof(_SecurityAttributes), descriptor, False
+        )
+        for _ in range(100):
+            name = os.path.join(
+                directory, STAGING_PREFIX + os.urandom(6).hex() + STAGING_SUFFIX
+            )
+            handle = kernel32.CreateFileW(
+                name,
+                _GENERIC_WRITE,
+                0,
+                ctypes.byref(attributes),
+                _CREATE_NEW,
+                _FILE_ATTRIBUTE_NORMAL,
+                None,
+            )
+            if handle is None or handle == invalid:
+                error = ctypes.get_last_error()
+                if error in (_ERROR_FILE_EXISTS, _ERROR_ALREADY_EXISTS):
+                    continue
+                raise ctypes.WinError(error)
+            try:
+                fd = msvcrt.open_osfhandle(handle, os.O_WRONLY | os.O_BINARY)
+            except OSError:
+                kernel32.CloseHandle(handle)
+                with contextlib.suppress(OSError):
+                    os.remove(name)
+                raise
+            return fd, name
+        raise FileExistsError("no free staging name in " + directory)
+    finally:
+        kernel32.LocalFree(descriptor)
+
+
+def _security_descriptor(source: Optional[str]) -> int:
+    """A self-relative security descriptor (LocalFree it): `source`'s access
+    list, or the owner-only one. Windows only."""
+    if sys.platform != "win32":
+        raise OSError("security descriptors are read on Windows only")
     import ctypes
     from ctypes import wintypes
 
     advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    dacl = ctypes.c_void_p()
     descriptor = ctypes.c_void_p()
-    error = advapi32.GetNamedSecurityInfoW(
-        wintypes.LPCWSTR(source),
-        _SE_FILE_OBJECT,
-        _DACL_SECURITY_INFORMATION,
-        None,
-        None,
-        ctypes.byref(dacl),
-        None,
-        ctypes.byref(descriptor),
-    )
-    if error:
-        raise OSError(error, "could not read the access list", source)
-    try:
-        error = advapi32.SetNamedSecurityInfoW(
-            wintypes.LPWSTR(target),
-            _SE_FILE_OBJECT,
-            _DACL_SECURITY_INFORMATION | _PROTECTED_DACL_SECURITY_INFORMATION,
-            None,
-            None,
-            dacl,
-            None,
+    if source is None:
+        advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [
+            wintypes.LPCWSTR,
+            wintypes.DWORD,
+            ctypes.POINTER(ctypes.c_void_p),
+            ctypes.c_void_p,
+        ]
+        advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW.restype = (
+            wintypes.BOOL
         )
-    finally:
-        kernel32.LocalFree(descriptor)
-    if error:
-        raise OSError(error, "could not copy the access list", target)
+        if not advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            _OWNER_ONLY_SDDL, 1, ctypes.byref(descriptor), None
+        ):
+            raise ctypes.WinError(ctypes.get_last_error())
+    else:
+        advapi32.GetNamedSecurityInfoW.argtypes = [
+            wintypes.LPCWSTR,
+            ctypes.c_int,
+            wintypes.DWORD,
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            ctypes.POINTER(ctypes.c_void_p),
+            ctypes.c_void_p,
+            ctypes.POINTER(ctypes.c_void_p),
+        ]
+        advapi32.GetNamedSecurityInfoW.restype = wintypes.DWORD
+        dacl = ctypes.c_void_p()
+        error = advapi32.GetNamedSecurityInfoW(
+            source,
+            _SE_FILE_OBJECT,
+            _DACL_SECURITY_INFORMATION,
+            None,
+            None,
+            ctypes.byref(dacl),
+            None,
+            ctypes.byref(descriptor),
+        )
+        if error:
+            raise OSError(error, "could not read the access list", source)
+    if not descriptor.value:
+        raise OSError("no security descriptor")
+    return descriptor.value
 
 
 def _dacl_string(path: str) -> str:

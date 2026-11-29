@@ -585,50 +585,59 @@ def test_a_link_made_after_the_save_target_was_approved_is_not_followed(
     assert path.read_text(encoding="utf-8") == "alpha\nbeta\n"
 
 
-def test_the_access_list_is_copied_before_any_password_is_written(
-    monkeypatch, tmp_path
-):
+def _track_staging(monkeypatch):
+    """Record each `_create_staging` call: (source, staging path, fd)."""
+    from deepunzip.modules import utils
+
+    calls: list[tuple] = []
+    real = utils._create_staging
+
+    def tracking(directory, source):
+        fd, name = real(directory, source)
+        calls.append((source, name, fd, os.path.getsize(name)))
+        return fd, name
+
+    monkeypatch.setattr(utils, "_create_staging", tracking)
+    return calls
+
+
+def test_the_staging_file_is_created_with_the_books_security(monkeypatch, tmp_path):
+    """The replaced book is the security source of the staging file from its
+    creation, before any password is written (Windows: its access list)."""
     from deepunzip.modules import utils
 
     book, path = _book(tmp_path, "alpha\n")
-    calls: list[tuple[str, str, int]] = []
-
-    def copy_access(source, target):
-        calls.append((source, target, os.path.getsize(target)))
-
-    monkeypatch.setattr(utils, "_copy_access", copy_access)
+    calls = _track_staging(monkeypatch)
     book.add("beta")
     book.save()
 
-    [(source, target, size)] = calls
+    [(source, name, _fd, size)] = calls
     assert os.path.samefile(source, path)
-    assert os.path.basename(target).startswith(utils.STAGING_PREFIX)
+    assert os.path.basename(name).startswith(utils.STAGING_PREFIX)
     assert size == 0
     assert path.read_text(encoding="utf-8") == "alpha\nbeta\n"
 
 
-def test_a_new_book_keeps_the_folders_access_list(monkeypatch, tmp_path):
-    from deepunzip.modules import utils
-
-    calls: list[tuple[str, str]] = []
-    monkeypatch.setattr(utils, "_copy_access", lambda s, t: calls.append((s, t)))
+def test_a_new_book_is_staged_owner_only(monkeypatch, tmp_path):
+    calls = _track_staging(monkeypatch)
     book, path = _book(tmp_path)
     book.add("first")
     book.save()
 
-    assert calls == []
+    [(source, _name, _fd, _size)] = calls
+    assert source is None  # no book to copy: owner-only on every platform
     assert path.read_text(encoding="utf-8") == "first\n"
 
 
-def test_a_save_whose_access_list_cannot_be_copied_is_refused(monkeypatch, tmp_path):
+def test_a_save_whose_staging_file_cannot_be_secured_is_refused(monkeypatch, tmp_path):
     from deepunzip.modules import utils
 
     book, path = _book(tmp_path, "alpha\n")
 
-    def refuse(source, target):
+    def refuse(directory, source):
         raise OSError("access list not copied")
 
-    monkeypatch.setattr(utils, "_copy_access", refuse)
+    monkeypatch.setattr(utils, "_create_staging", refuse)
     book.add("beta")
     with pytest.raises(OSError):
         book.save()
@@ -639,6 +648,85 @@ def test_a_save_whose_access_list_cannot_be_copied_is_refused(monkeypatch, tmp_p
     assert sorted(p.name for p in tmp_path.iterdir()) == sorted(
         [LOCK_PREFIX + "passwords.txt", "passwords.txt"]
     )
+
+
+def test_a_failed_save_closes_its_staging_file_before_removing_it(
+    monkeypatch, tmp_path
+):
+    """Windows cannot remove a file that is still open."""
+    from deepunzip.modules import utils
+
+    book, path = _book(tmp_path, "alpha\n")
+    calls = _track_staging(monkeypatch)
+
+    def fail(*args):
+        raise OSError("mode not set")
+
+    monkeypatch.setattr(utils, "_set_staging_mode", fail)
+    book.add("beta")
+    with pytest.raises(OSError):
+        book.save()
+
+    [(_source, name, fd, _size)] = calls
+    with pytest.raises(OSError):
+        os.fstat(fd)  # closed
+    assert not os.path.exists(name)
+    assert path.read_text(encoding="utf-8") == "alpha\n"
+
+
+def test_a_replace_blocked_by_a_reader_is_tried_again(monkeypatch, tmp_path):
+    """Windows refuses to replace a file another program has open for
+    reading (a sharing violation); the save waits briefly and tries again."""
+    from deepunzip.modules import utils
+
+    source = tmp_path / "staged"
+    source.write_text("new\n", encoding="utf-8")
+    target = tmp_path / "book"
+    target.write_text("old\n", encoding="utf-8")
+    attempts: list[int] = []
+    real_replace = os.replace
+
+    def busy_twice(src, dst):
+        attempts.append(1)
+        if len(attempts) <= 2:
+            raise PermissionError(32, "being used by another process")
+        real_replace(src, dst)
+
+    monkeypatch.setattr(utils.os, "replace", busy_twice)
+    monkeypatch.setattr(utils.time, "sleep", lambda seconds: None)
+
+    utils._replace(str(source), str(target), retry_sharing=True)
+
+    assert len(attempts) == 3
+    assert target.read_text(encoding="utf-8") == "new\n"
+
+
+def test_a_replace_that_stays_blocked_gives_up(monkeypatch, tmp_path):
+    from deepunzip.modules import utils
+
+    def always_busy(src, dst):
+        raise PermissionError(32, "being used by another process")
+
+    monkeypatch.setattr(utils.os, "replace", always_busy)
+    monkeypatch.setattr(utils.time, "sleep", lambda seconds: None)
+
+    with pytest.raises(PermissionError):
+        utils._replace(str(tmp_path / "a"), str(tmp_path / "b"), retry_sharing=True)
+
+
+def test_a_replace_is_tried_once_off_windows(monkeypatch, tmp_path):
+    from deepunzip.modules import utils
+
+    attempts: list[int] = []
+
+    def busy(src, dst):
+        attempts.append(1)
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(utils.os, "replace", busy)
+    with pytest.raises(PermissionError):
+        utils._replace(str(tmp_path / "a"), str(tmp_path / "b"), retry_sharing=False)
+    assert attempts == [1]
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows access lists")
@@ -662,34 +750,28 @@ def test_a_save_keeps_the_windows_access_list_of_the_book(tmp_path):
     assert path.read_text(encoding="utf-8") == "alpha\nbeta\n"
 
 
-def test_a_refused_save_closes_its_staging_file_before_removing_it(
-    monkeypatch, tmp_path
-):
-    """Windows cannot remove a file that is still open, so a staging file
-    whose access list could not be copied must be closed first."""
-    import tempfile
+@pytest.mark.skipif(os.name != "nt", reason="Windows access lists")
+def test_a_new_windows_book_is_owner_only(tmp_path):
+    from deepunzip.modules import utils
 
+    book, path = _book(tmp_path)
+    book.add("first")
+    book.save()
+
+    acl = utils._dacl_string(str(path))
+    assert acl.startswith("D:P")  # protected: the folder's entries are not added
+    assert "OW" in acl
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows access lists")
+def test_a_windows_book_that_inherits_its_access_list_still_does(tmp_path):
     from deepunzip.modules import utils
 
     book, path = _book(tmp_path, "alpha\n")
-    opened: list[int] = []
-    real_mkstemp = tempfile.mkstemp
+    assert not utils._dacl_string(str(path)).startswith("D:P")
 
-    def tracking_mkstemp(*args, **kwargs):
-        fd, name = real_mkstemp(*args, **kwargs)
-        opened.append(fd)
-        return fd, name
-
-    def refuse(source, target):
-        raise OSError("access list not copied")
-
-    monkeypatch.setattr(utils.tempfile, "mkstemp", tracking_mkstemp)
-    monkeypatch.setattr(utils, "_copy_access", refuse)
     book.add("beta")
-    with pytest.raises(OSError):
-        book.save()
+    book.save()
 
-    assert opened
-    for fd in opened:
-        with pytest.raises(OSError):
-            os.fstat(fd)  # closed
+    assert not utils._dacl_string(str(path)).startswith("D:P")
+    assert path.read_text(encoding="utf-8") == "alpha\nbeta\n"
