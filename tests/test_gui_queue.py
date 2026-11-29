@@ -690,3 +690,24 @@ def test_a_queued_folder_reached_through_a_swapped_parent_is_not_what_was_added(
         pytest.skip("symbolic links are not allowed here")
 
     assert missing_path(entry) == str(chosen)
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink"), reason="needs symbolic links")
+def test_a_queued_files_folder_replaced_by_a_link_is_not_what_was_added(tmp_path):
+    """A file-only entry runs in its folder: if that folder becomes a link to
+    another one holding a file of the same name, the engine must not run
+    there."""
+    chosen = _folder(tmp_path, "chosen", files=("a.7z",))
+    elsewhere = _folder(tmp_path, "elsewhere", files=("a.7z",))
+    queue = QueueModel()
+    queue.add([str(chosen / "a.7z")])
+    (entry,) = queue.entries
+    assert missing_path(entry) is None
+
+    shutil.rmtree(chosen)
+    try:
+        os.symlink(elsewhere, chosen, target_is_directory=True)
+    except OSError:
+        pytest.skip("symbolic links are not allowed here")
+
+    assert missing_path(entry) is not None

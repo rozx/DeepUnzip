@@ -150,6 +150,9 @@ def missing_path(entry: QueueEntry) -> Optional[str]:
         own_root = path if os.path.isdir(path) else os.path.dirname(path)
         if not _within(own_root, entry.root):
             return path
+    root_identity = entry.identities.get(entry.root)
+    if root_identity is not None and root_identity != folder_identity(entry.root):
+        return entry.paths[0] if entry.paths else entry.root
     groups = work_pool.group_input_roots(entry.paths)
     if len(groups) != 1 or _key(groups[0][0]) != _key(entry.root):
         return entry.paths[0] if entry.paths else entry.root
@@ -372,6 +375,20 @@ class QueueModel:
                 identity = known_identity or folder_identity(path)
                 if identity is not None:
                     identities[path] = identity
+            # And the folder the entry runs in, also for an entry of files
+            # only: its folder could be swapped for a link to another one.
+            if root not in identities:
+                known_root = next(
+                    (
+                        holder.identities[root]
+                        for holder in members
+                        if root in holder.identities
+                    ),
+                    None,
+                )
+                root_identity = known_root or folder_identity(root)
+                if root_identity is not None:
+                    identities[root] = root_identity
             if not members:
                 entry = QueueEntry(self._next_id, root, list(group))
                 entry.folders = folders
