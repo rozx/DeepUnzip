@@ -1410,12 +1410,12 @@ class WorkPool:
         A different file with the same name is kept: `item` gets a numbered name.
         """
         destination = os.path.join(self.output_dir, self._output_relpath(item))
-        if self._leads_into_work_dir(os.path.dirname(destination)):
+        if self._refused_destination(os.path.dirname(destination)):
             return False
         if os.path.exists(destination):
             for existing in copies.of(destination):
-                if inside_work_dir(existing):
-                    continue  # removed as a leftover later: not an output
+                if inside_work_dir(existing) or self._leaves_output(existing):
+                    continue  # not a lasting file of this output folder
                 if _same_content(item.path, existing, digests):
                     with contextlib.suppress(OSError):
                         os.remove(item.path)
@@ -1447,13 +1447,23 @@ class WorkPool:
         item.output_path = destination
         return True
 
-    def _leads_into_work_dir(self, folder: str) -> bool:
-        """True if `folder`, as resolved on disk, is inside a work directory,
-        which a later run would remove as a leftover. That covers a link
-        below the output folder and an output folder (the default one too)
-        that is itself such a link. A link elsewhere is the user's choice and
-        is followed."""
-        return inside_work_dir(folder)
+    def _refused_destination(self, folder: str) -> bool:
+        """True if files must not be placed in `folder`, as resolved on disk.
+
+        A folder inside a work directory is removed by a later run as a
+        leftover; that covers an output folder (the default one too) that is
+        itself a link there. A link below the output folder that leads out
+        of it is refused as well: only the output folder was chosen. The
+        output folder itself may be a link the user pointed elsewhere.
+        """
+        return inside_work_dir(folder) or self._leaves_output(folder)
+
+    def _leaves_output(self, path: str) -> bool:
+        """True if `path`, with links followed, is not inside the output
+        folder (itself resolved once, so a linked output folder is kept)."""
+        base = os.path.normcase(os.path.realpath(self.output_dir))
+        real = os.path.normcase(os.path.realpath(path))
+        return real != base and not real.startswith(base.rstrip(os.sep) + os.sep)
 
     def _finalize(self) -> bool:
         """Move outputs and unresolved derived items out; True if work dir kept."""

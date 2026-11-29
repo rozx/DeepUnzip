@@ -497,16 +497,62 @@ def test_linked_output_folder_that_leads_into_a_work_directory_is_not_used(
     assert (out / "b.txt").exists() and (root / "A.7z").exists()
 
 
-def test_linked_output_folder_elsewhere_is_used(tmp_path):
+def test_link_below_the_output_folder_that_leads_elsewhere_is_not_followed(tmp_path):
+    """Only the output folder was chosen: a link inside it that leads out
+    of it would put files where nobody asked for them."""
     root = _folder(tmp_path / "in")
     out = _folder(tmp_path / "library")
     elsewhere = _folder(tmp_path / "disk" / "films")
     _symlink(out / "sub", elsewhere)
+    write(root / "A.7z", archive({"sub/a.txt": "a", "b.txt": "b"}))
+
+    result, _ = run_pool(root, sources=[str(root / "A.7z")], output_dir=str(out))
+
+    assert os.listdir(elsewhere) == []
+    assert [(i.name, i.reason) for i in result.unresolved] == [("a.txt", "move failed")]
+    assert (out / "b.txt").exists() and (root / "A.7z").exists()
+
+
+def test_link_below_the_output_folder_that_stays_inside_it_is_followed(tmp_path):
+    root = _folder(tmp_path / "in")
+    out = _folder(tmp_path / "library")
+    inside = _folder(out / "films")
+    _symlink(out / "sub", inside)
     write(root / "A.7z", archive({"sub/a.txt": "a"}))
 
     result, _ = run_pool(root, sources=[str(root / "A.7z")], output_dir=str(out))
 
-    assert os.listdir(elsewhere) == ["a.txt"] and result.unresolved == []
+    assert os.listdir(inside) == ["a.txt"] and result.unresolved == []
+
+
+def test_output_folder_that_is_itself_a_link_elsewhere_is_used(tmp_path):
+    """The chosen folder may be a link: it is where the user pointed."""
+    root = _folder(tmp_path / "in")
+    target = _folder(tmp_path / "disk" / "library")
+    out = tmp_path / "library"
+    _symlink(out, target)
+    write(root / "A.7z", archive({"sub/a.txt": "a"}))
+
+    result, _ = run_pool(root, sources=[str(root / "A.7z")], output_dir=str(out))
+
+    assert os.listdir(target / "sub") == ["a.txt"] and result.unresolved == []
+
+
+def test_identical_file_linked_from_outside_the_output_is_not_the_output(tmp_path):
+    root = _folder(tmp_path / "in")
+    out = _folder(tmp_path / "library")
+    elsewhere = _folder(tmp_path / "disk")
+    write(elsewhere / "a.txt", "a")
+    try:
+        (out / "a.txt").symlink_to(elsewhere / "a.txt")
+    except (OSError, NotImplementedError):
+        pytest.skip("cannot create symbolic links here")
+    write(root / "A.7z", archive({"a.txt": "a"}))
+
+    result, _ = run_pool(root, sources=[str(root / "A.7z")], output_dir=str(out))
+
+    assert (out / "a_1.txt").read_text(encoding="utf-8") == "a"
+    assert result.unresolved == []
 
 
 def test_symbolic_link_moves_to_another_volume_as_a_link(tmp_path, other_volume):
