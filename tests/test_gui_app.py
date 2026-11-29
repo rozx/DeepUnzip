@@ -19,6 +19,8 @@ from deepunzip.modules import archive_utils, i18n
 PACKAGE_HOME = Path(deepunzip.gui.__file__).parent.parent.parent
 # The real one: every test gets a replacement that draws nothing (conftest).
 message_box = app.message_box
+# The real one: every test runs the start as on a supported Python (conftest).
+python_version = app._python_version
 PYPROJECT = PACKAGE_HOME / "pyproject.toml"
 
 
@@ -388,3 +390,76 @@ def test_only_the_toolkit_may_be_missing_for_the_type_check():
     assert overrides == [
         {"module": ["PySide6", "PySide6.*"], "ignore_missing_imports": True}
     ]
+
+
+# ------------------------------
+# The Python the graphical program runs on
+# ------------------------------
+
+
+def _on_python(monkeypatch, version):
+    monkeypatch.setattr(app, "_python_version", lambda: version)
+
+
+def test_the_graphical_program_needs_python_3_12_or_later():
+    assert app.MINIMUM_PYTHON == (3, 12)
+
+
+def test_an_older_python_is_one_line_and_code_2_before_the_toolkit_is_tried(
+    monkeypatch, capsys, boxes
+):
+    _on_python(monkeypatch, (3, 11))
+    _no_toolkit(monkeypatch)
+
+    assert app.main(["/some/folder"]) == 2
+
+    printed = capsys.readouterr()
+    text = i18n.t("gui.start.python_too_old", version="3.11", minimum="3.12")
+    # Started from a terminal: one line, no box, and not "install the group",
+    # which would install nothing on this Python.
+    assert printed.err == text + "\n"
+    assert "3.11" in text and "3.12" in text
+    assert boxes == []
+
+
+def test_an_older_python_fails_the_self_check_with_its_reason(
+    monkeypatch, tmp_path, boxes
+):
+    _on_python(monkeypatch, (3, 11))
+    _toolkit_loads(monkeypatch)
+    _no_window(monkeypatch)
+    report = tmp_path / "report.txt"
+
+    assert app.main(["--self-check", "--self-check-report", str(report)]) == 2
+
+    text = i18n.t("gui.start.python_too_old", version="3.11", minimum="3.12")
+    assert report.read_text(encoding="utf-8") == text + "\n"
+    assert boxes == []
+
+
+def test_a_package_on_an_older_python_is_broken_and_gets_a_box(
+    monkeypatch, capsys, boxes
+):
+    _on_python(monkeypatch, (3, 11))
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+
+    assert app.main([]) == 2
+
+    text = i18n.t("gui.start.python_too_old", version="3.11", minimum="3.12")
+    assert boxes == [text]
+
+
+@pytest.mark.parametrize("version", [(3, 12), (3, 13), (3, 14)])
+def test_python_3_12_and_later_start_as_before(monkeypatch, boxes, version):
+    _on_python(monkeypatch, version)
+    _toolkit_loads(monkeypatch)
+    _no_engine(monkeypatch)
+    _no_window(monkeypatch)
+
+    # The start goes on to the next check: the engine.
+    assert app.main([]) == 2
+    assert boxes == [ENGINE_MISSING]
+
+
+def test_the_version_seam_reads_the_running_python():
+    assert python_version() == tuple(sys.version_info[:2])

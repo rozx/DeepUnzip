@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 import deepunzip.gui
+from deepunzip.gui import app
 import test_main
 from deepunzip.gui.controller import Controller
 from deepunzip.modules import const, render
@@ -127,8 +128,12 @@ def test_the_program_runs_in_a_process_without_streams(tmp_path):
     )
 
     assert done.returncode == 0, done.stderr
-    # With the toolkit the check passes; without it, it says which is missing.
-    if importlib.util.find_spec("PySide6") is None:
+    # With the toolkit on a Python it supports the check passes; otherwise it
+    # says what is wrong: the Python first, then the missing toolkit.
+    if sys.version_info < app.MINIMUM_PYTHON:
+        assert "Python 3.12" in report.read_text(encoding="utf-8")
+        check = "self-check 2"
+    elif importlib.util.find_spec("PySide6") is None:
         assert report.read_text(encoding="utf-8").count("PySide6") == 1
         check = "self-check 2"
     else:

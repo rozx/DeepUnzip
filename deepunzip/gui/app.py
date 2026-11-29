@@ -31,6 +31,12 @@ EXIT_NO_TOOLKIT = 2
 # self-check.
 EXIT_START_FAILED = 2
 
+# The oldest Python the graphical program runs on. On 3.11 the toolkit's
+# Linux packages give back references to True and None they do not hold,
+# and the interpreter stops with a fatal error after some thousand signals;
+# from 3.12 on those objects are immortal (tests/test_gui_refcounts.py).
+MINIMUM_PYTHON = (3, 12)
+
 SELF_CHECK = "--self-check"
 SELF_CHECK_REPORT = "--self-check-report"
 # The whole report of a self-check that passed. Not translated: it is read
@@ -96,6 +102,14 @@ class _StartProblem:
     box: bool = True
 
 
+def _python_version() -> tuple[int, int]:
+    return (sys.version_info[0], sys.version_info[1])
+
+
+def _version_text(version: tuple[int, int]) -> str:
+    return ".".join(str(part) for part in version)
+
+
 def _import_toolkit() -> None:
     import PySide6.QtWidgets  # noqa: F401
 
@@ -112,15 +126,27 @@ def _detail(failed: BaseException) -> str:
 
 
 def _start_problem() -> Optional[_StartProblem]:
-    """Why the window cannot be opened, or None: the toolkit does not load,
-    or the engine is not there."""
+    """Why the window cannot be opened, or None: the Python is too old, the
+    toolkit does not load, or the engine is not there."""
     # The check the controller runs before each entry; no toolkit needed.
     from deepunzip.gui.controller import engine_problem
 
+    frozen = bool(getattr(sys, "frozen", False))
+    version = _python_version()
+    if version < MINIMUM_PYTHON:
+        # Before the toolkit is tried: "install the gui group" would install
+        # nothing on this Python. A package is built on a newer one, so one
+        # that gets here is broken and says so in a box.
+        text = i18n.t(
+            "gui.start.python_too_old",
+            version=_version_text(version),
+            minimum=_version_text(MINIMUM_PYTHON),
+        )
+        return _StartProblem(text, box=frozen)
     try:
         _import_toolkit()
     except ImportError as failed:
-        if _not_installed(failed) and not getattr(sys, "frozen", False):
+        if _not_installed(failed) and not frozen:
             return _StartProblem(i18n.t("gui.missing_toolkit"), box=False)
         # A package without its toolkit is broken; Poetry cannot mend it.
         return _StartProblem(i18n.t("gui.start.toolkit_failed", detail=failed))

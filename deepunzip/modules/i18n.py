@@ -2317,6 +2317,23 @@ CATALOG: dict[str, dict[str, str]] = {
         "ko": "계속 편집",
     },
     # ---------- gui: self-check and start-up errors ----------
+    "gui.start.python_too_old": {
+        "en": "The graphical program needs Python {minimum} or later; this is "
+        "Python {version}. Set up the environment with a newer Python, for "
+        "example: poetry env use python3.13, then poetry install --with gui",
+        "zh": "图形界面需要 Python {minimum} 或更高版本，当前是 Python {version}。"
+        "请用更新的 Python 建立环境，例如：poetry env use python3.13，"
+        "然后 poetry install --with gui",
+        "zh-TW": "圖形介面需要 Python {minimum} 或更新版本，目前是 Python {version}。"
+        "請用較新的 Python 建立環境，例如：poetry env use python3.13，"
+        "然後 poetry install --with gui",
+        "ja": "グラフィカル版には Python {minimum} 以降が必要です（現在は Python "
+        "{version}）。新しい Python で環境を作り直してください。例: poetry env "
+        "use python3.13 のあと poetry install --with gui",
+        "ko": "그래픽 버전에는 Python {minimum} 이상이 필요합니다. 현재는 Python "
+        "{version}입니다. 더 새로운 Python으로 환경을 만드세요. 예: poetry env "
+        "use python3.13 실행 후 poetry install --with gui",
+    },
     "gui.start.toolkit_failed": {
         "en": "The graphical toolkit (PySide6) could not be loaded: {detail}",
         "zh": "无法加载图形界面库（PySide6）：{detail}",
