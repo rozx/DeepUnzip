@@ -298,22 +298,16 @@ class BookEditors:
         if book is None or folder is None or password not in folder.entries():
             return False
         self._forget_notes(folder)
-        was_global = password in book.global_file.entries()
         try:
             reports = book.move_to_global(password, timeout=EDIT_LOCK_TIMEOUT)
         except ValueError:
             self._notify()  # no longer in the book: show the book as it is
             return False
         except OSError as error:
-            if password in folder.entries():
-                # The global book was not saved: take the password out again.
-                failed = book.global_file
-                if not was_global:
-                    _undo(failed.remove, password)
-            else:
-                # The global book has it; the folder book keeps it as well.
-                failed = folder
-                _undo(failed.add, password)
+            # The book that failed took its change back itself: when it is
+            # the folder book, the global one has the password and the folder
+            # keeps it as well.
+            failed = getattr(error, "failed_file", folder)
             self._errors[str(folder.path)] = _save_error(failed, error)
             self._notify()
             return False
@@ -370,29 +364,37 @@ class BookEditors:
         if not password:
             return False
         self._forget_notes(file)
-        if not file.add(password):
+        if password in file.entries():
             self._notices[str(file.path)] = t("gui.books.duplicate")
             self._notify()
             return False
-        return self._save(file, lambda: _undo(file.remove, password))
+        return self._edit(file, add=password)
 
     def _remove(self, file: BookFile, password: str) -> bool:
         self._forget_notes(file)
+        return self._edit(file, remove=password)
+
+    def _edit(
+        self, file: BookFile, add: Optional[str] = None, remove: Optional[str] = None
+    ) -> bool:
+        """Change the book and write it now, in one step under its lock
+        (`BookFile.edit`). Nothing is staged in the shared book before the
+        lock is held, and an edit whose save fails is taken back, so the
+        list is the one on disk and nothing waits to be saved later."""
         try:
-            file.remove(password)
+            changed, report = file.edit(
+                add=add, remove=remove, timeout=EDIT_LOCK_TIMEOUT
+            )
         except ValueError:
             self._notify()  # no longer in the book: show the book as it is
             return False
-        return self._save(file, lambda: _undo(file.add, password))
-
-    def _save(self, file: BookFile, undo: Callable[[], None]) -> bool:
-        """Write the book now. When that fails the edit is taken back, so
-        the list is the one on disk and nothing waits to be saved later."""
-        try:
-            report = file.save(timeout=EDIT_LOCK_TIMEOUT)
         except OSError as error:
-            undo()
             self._errors[str(file.path)] = _save_error(file, error)
+            self._notify()
+            return False
+        if not changed:
+            if add is not None:  # added by someone else meanwhile
+                self._notices[str(file.path)] = t("gui.books.duplicate")
             self._notify()
             return False
         if report is not None and report.backup is not None:
@@ -405,14 +407,6 @@ class BookEditors:
     def _forget_notes(self, file: BookFile) -> None:
         self._errors.pop(str(file.path), None)
         self._notices.pop(str(file.path), None)
-
-
-def _undo(change: Callable[[str], object], password: str) -> None:
-    """Take one pending edit back; nothing when the book has moved on."""
-    try:
-        change(password)
-    except ValueError:
-        pass
 
 
 def _save_error(file: BookFile, error: OSError) -> str:

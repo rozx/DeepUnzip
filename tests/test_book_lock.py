@@ -204,9 +204,8 @@ def test_a_save_waiting_for_another_program_does_not_hold_up_this_one(tmp_path):
         started = time.monotonic()
         assert book.entries() == ["alpha", "beta"]
         assert time.monotonic() - started < 1
-        book.add("gamma")
         with pytest.raises(password_book.BookBusyError):
-            book.save(timeout=0.5)
+            book.edit(add="gamma", timeout=0.5)
         assert time.monotonic() - started < 2
     finally:
         release.set()
@@ -216,3 +215,70 @@ def test_a_save_waiting_for_another_program_does_not_hold_up_this_one(tmp_path):
     assert not worker.is_alive()
     saved = BookFile(path).entries()
     assert saved[:2] == ["alpha", "beta"]
+
+
+def test_an_edit_that_could_not_take_the_lock_is_never_saved(tmp_path):
+    """An editor's edit that timed out is not staged in the shared book, so
+    the engine's save that then gets the lock does not write it."""
+    import threading
+    import time
+
+    path = tmp_path / "passwords.txt"
+    path.write_text("alpha\n", encoding="utf-8")
+    book = BookFile(path)
+    book.add("learned")  # the engine's pending password
+    context = multiprocessing.get_context("spawn")
+    ready = context.Event()
+    release = context.Event()
+    holder = context.Process(target=_hold_in_child, args=(str(path), ready, release))
+    holder.start()
+    worker = threading.Thread(target=book.save, daemon=True)
+    try:
+        assert ready.wait(30)
+        worker.start()
+        time.sleep(0.2)
+        with pytest.raises(password_book.BookBusyError):
+            book.edit(add="typed", timeout=0.2)
+        with pytest.raises(password_book.BookBusyError):
+            book.edit(remove="alpha", timeout=0.2)
+        assert book.entries() == ["alpha", "learned"]
+    finally:
+        release.set()
+        holder.join(timeout=30)
+        worker.join(timeout=30)
+
+    assert BookFile(path).entries() == ["alpha", "learned"]
+    assert book.entries() == ["alpha", "learned"]
+
+
+def test_an_edit_adds_or_removes_and_saves_under_the_lock(tmp_path):
+    path = tmp_path / "passwords.txt"
+    path.write_text("alpha\n", encoding="utf-8")
+    book = BookFile(path)
+
+    assert book.edit(add="beta")[0] is True
+    assert book.edit(add="beta")[0] is False  # already there: nothing saved
+    assert book.edit(remove="alpha")[0] is True
+    with pytest.raises(ValueError):
+        book.edit(remove="missing")
+
+    assert path.read_text(encoding="utf-8") == "beta\n"
+    assert not book.has_unsaved_changes()
+
+
+def test_an_edit_whose_save_fails_is_taken_back(monkeypatch, tmp_path):
+    path = tmp_path / "passwords.txt"
+    path.write_text("alpha\n", encoding="utf-8")
+    book = BookFile(path)
+
+    def refuse(*args, **kwargs):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(password_book, "write_text_atomic", refuse)
+    with pytest.raises(PermissionError):
+        book.edit(add="beta")
+    with pytest.raises(PermissionError):
+        book.edit(remove="alpha")
+
+    assert book.entries() == ["alpha"]
+    assert not book.has_unsaved_changes()

@@ -222,6 +222,44 @@ class BookFile:
         with _BookLock(path, timeout=timeout):
             return self._save_locked(path, keep)
 
+    def edit(
+        self,
+        add: Optional[str] = None,
+        remove: Optional[str] = None,
+        keep: tuple[str, ...] = (),
+        timeout: Optional[float] = None,
+    ) -> tuple[bool, Optional[SaveReport]]:
+        """Add or remove one password and save, as one step under the lock.
+
+        For an editor: nothing is staged in this shared book until the lock
+        is held, so an edit that cannot get it (`BookBusyError`) is not
+        written by another save of this book meanwhile, and one whose save
+        fails is taken back. Returns whether the book changed, and the save
+        report. Adding a password already there changes nothing (False);
+        removing one that is not there raises ValueError.
+        """
+        with self._lock:
+            path = _save_target(str(self.path))
+        with _BookLock(path, timeout=timeout):
+            with self._lock:
+                added = add is not None and self.add(add)
+                removed = None
+                if not added and remove is not None:
+                    self.remove(remove)  # ValueError when it is not there
+                    removed = remove
+                changed = added or removed is not None
+                if not changed and not keep:
+                    return False, None
+                try:
+                    report = self._save_locked(path, keep)
+                except BaseException:
+                    if added and add is not None:
+                        self.remove(add)
+                    if removed is not None:
+                        self.add(removed)
+                    raise
+                return changed, report
+
     def _save_locked(self, path: str, keep: tuple[str, ...]) -> Optional[SaveReport]:
         """The read, merge and replace of `save`, under the book's lock."""
         with self._lock:
@@ -400,16 +438,31 @@ class PasswordBook:
 
         The global book is saved first, so a failure can leave the password
         in both books and never in neither. `timeout` is passed to each save.
+        Each book is changed only while its lock is held (`BookFile.edit`),
+        and a book whose save fails is taken back; the OSError raised names
+        that book in `failed_file`.
         """
         if self.folder_file is None or password not in self.folder_file.entries():
             raise ValueError("Password not found in the folder book")
-        self.global_file.add(password)
-        # Saved with `keep`: the file is read again, so a password another
-        # program removed from it since it was loaded is written back before
-        # the folder's copy goes.
-        reports = [self.global_file.save(keep=(password,), timeout=timeout)]
-        self.folder_file.remove(password)
-        reports.append(self.folder_file.save(timeout=timeout))
+        folder = self.folder_file
+        reports: list[Optional[SaveReport]] = []
+        try:
+            # Saved with `keep`: the file is read again, so a password another
+            # program removed from it since it was loaded is written back
+            # before the folder's copy goes.
+            reports.append(
+                self.global_file.edit(add=password, keep=(password,), timeout=timeout)[
+                    1
+                ]
+            )
+        except OSError as error:
+            error.failed_file = self.global_file  # type: ignore[attr-defined]
+            raise
+        try:
+            reports.append(folder.edit(remove=password, timeout=timeout)[1])
+        except OSError as error:
+            error.failed_file = folder  # type: ignore[attr-defined]
+            raise
         return [report for report in reports if report is not None]
 
     # ---------- saving ----------
