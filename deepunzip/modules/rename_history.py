@@ -6,7 +6,7 @@ group, the renamed source files can be put back to their original names. This
 preserves the user's ability to handle failed groups manually.
 
 Persistence is eager — every record/revert/clear writes the JSON file
-atomically (temp + os.replace) so a crash mid-run still leaves a recoverable
+atomically (`utils.write_text_atomic`) so a crash mid-run still leaves a recoverable
 record. The file lives at `<input_root>/.unzip-rename-history.tmp.json` and
 is removed on clean completion.
 """
@@ -19,6 +19,8 @@ import re
 import uuid
 from datetime import datetime
 from typing import Optional
+
+from deepunzip.modules.utils import write_text_atomic
 
 
 HISTORY_FILENAME = ".unzip-rename-history.tmp.json"
@@ -35,6 +37,13 @@ def _inside(path: str, folder: str) -> bool:
         return os.path.commonpath([path, folder]) == folder
     except ValueError:  # another drive
         return False
+
+
+def _parent_inside(path: str, folder: str) -> bool:
+    """Whether the folder holding `path`, with every link in it followed,
+    is `folder` or below it: a move by that path stays inside `folder`."""
+    parent = os.path.realpath(os.path.dirname(os.path.abspath(path)))
+    return _inside(parent, os.path.realpath(folder))
 
 
 class RenameHistory:
@@ -88,16 +97,23 @@ class RenameHistory:
         restored = 0
         for entry in [e for e in self.entries if e.get("kind") == KIND_RELOCATION]:
             renamed, original = entry["renamed"], entry["original"]
-            if os.path.exists(renamed):
+            if os.path.lexists(renamed):
                 target = original
                 if os.path.exists(target):
                     target = self._collision_safe_path(original)
+                if not self._move_stays_inside(renamed, target):
+                    continue  # a link leads out of the root: keep the record
                 try:
                     os.makedirs(os.path.dirname(target), exist_ok=True)
                     os.replace(renamed, target)
                 except OSError:
                     continue
                 restored += 1
+            elif not os.path.lexists(original) and self._in_work_dir(renamed):
+                # Neither moved back nor where it was put, and the work
+                # directory it was moved into is still there and may hold it:
+                # the record stays, and keeps that directory from cleanup.
+                continue
             self.entries.remove(entry)
             self._persist()
         return restored
@@ -156,6 +172,8 @@ class RenameHistory:
             if os.path.exists(target):
                 target = self._collision_safe_path(original)
 
+            if not self._move_stays_inside(renamed, target):
+                continue  # a link leads out of the root: keep the record
             try:
                 os.rename(renamed, target)
             except OSError:
@@ -202,6 +220,8 @@ class RenameHistory:
             if os.path.exists(target):
                 target = self._collision_safe_path(original)
 
+            if not self._move_stays_inside(renamed, target):
+                continue  # a link leads out of the root: keep the record
             try:
                 os.rename(renamed, target)
             except OSError:
@@ -271,8 +291,10 @@ class RenameHistory:
 
         Recovery renames and moves files by the paths in the file, so an
         entry must not reach outside the folder it was found in. Paths of a
-        folder that was moved (inside `recorded_root`) are taken to where
-        the folder is now. Returns how many entries were dropped.
+        folder that was moved (inside `recorded_root`, when the file was
+        written for another root) are taken to where the folder is now, also
+        when they happen to be spelled inside the new root already (contents
+        moved into their parent). Returns how many entries were dropped.
         """
         kept = []
         for entry in self.entries:
@@ -284,7 +306,8 @@ class RenameHistory:
         dropped = len(self.entries) - len(kept)
         if kept != self.entries:
             self.entries = kept
-            self._persist()
+            if kept:  # with nothing left the caller deletes the file
+                self._persist()
         return dropped
 
     def _in_root(self, path: object) -> Optional[str]:
@@ -292,7 +315,10 @@ class RenameHistory:
         if not isinstance(path, str):
             return None
         path = os.path.abspath(path)
-        if _inside(path, self.recorded_root) and not _inside(path, self.input_root):
+        moved = os.path.normcase(self.recorded_root) != os.path.normcase(
+            self.input_root
+        )
+        if moved and _inside(path, self.recorded_root):
             path = os.path.join(
                 self.input_root, os.path.relpath(path, self.recorded_root)
             )
@@ -324,6 +350,25 @@ class RenameHistory:
     # Internals
     # ------------------------------------------------------------------
 
+    def _in_work_dir(self, path: str) -> bool:
+        """Whether `path` is in a work directory of the root that exists."""
+        # Imported here: `const` itself imports this module.
+        from deepunzip.modules.const import WORK_DIR_PREFIX
+
+        if not _inside(path, self.input_root):
+            return False
+        first = os.path.relpath(path, self.input_root).split(os.sep)[0]
+        return first.startswith(WORK_DIR_PREFIX) and os.path.isdir(
+            os.path.join(self.input_root, first)
+        )
+
+    def _move_stays_inside(self, source: str, target: str) -> bool:
+        """Both ends of a recovery move are in the input root on disk, not
+        only by spelling (a link or junction can lead out of it)."""
+        return _parent_inside(source, self.input_root) and _parent_inside(
+            target, self.input_root
+        )
+
     def _history_path(self) -> str:
         return os.path.join(self.input_root, HISTORY_FILENAME)
 
@@ -341,18 +386,13 @@ class RenameHistory:
             "entries": self.entries,
         }
 
-        tmp_path = path + ".tmp"
+        text = json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)
         try:
-            with open(tmp_path, "w", encoding="utf-8") as f:
-                json.dump(payload, f, ensure_ascii=False, indent=2, sort_keys=True)
-            os.replace(tmp_path, path)
+            # Staged exclusively and replaced in one step; never written
+            # through a link at the staging name.
+            write_text_atomic(path, text)
         except OSError:
-            # If we cannot persist, fall back to leaving prior state in place.
-            try:
-                if os.path.exists(tmp_path):
-                    os.remove(tmp_path)
-            except OSError:
-                pass
+            pass  # leave the prior state in place
 
     @staticmethod
     def _collision_safe_path(original: str) -> str:

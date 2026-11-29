@@ -372,3 +372,138 @@ def test_console_list_names_renames_by_their_path_in_the_root(
         "renamed": os.path.join("sub", "x.7z.001"),
         "original": os.path.join("sub", "x.bin"),
     }
+
+
+# ------------------------------
+# Review round 2: moved contents, links, and what is written
+# ------------------------------
+
+
+def test_volumes_of_contents_moved_up_one_level_are_restored(tmp_path):
+    """The folder's contents moved into its parent: the recorded paths are
+    inside the new root already, and must still be taken along."""
+    outer = tmp_path / "outer"
+    old = outer / "old"
+    old.mkdir(parents=True)
+    _stranded_volume(old)
+    for name in os.listdir(old):
+        os.rename(old / name, outer / name)
+    old.rmdir()
+
+    stranded = main._maybe_recover_pending_renames(str(outer), interactive=False)
+
+    assert (outer / "src" / "X.7z.002").read_bytes() == b"volume"
+    assert stranded == []
+
+
+def test_a_volume_that_cannot_be_found_keeps_its_record(tmp_path):
+    """Neither where it was moved nor its home: the work directory it was
+    moved into may still hold it, so its record (and that directory) stay."""
+    root = tmp_path / "root"
+    root.mkdir()
+    home, stranded = _stranded_volume(root)
+    stranded.rename(stranded.parent / "renamed-by-someone")
+
+    left = main._maybe_recover_pending_renames(str(root), interactive=False)
+
+    assert [entry["renamed"] for entry in left] == [str(stranded)]
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink"), reason="needs symbolic links")
+def test_a_volume_is_not_moved_through_a_link_out_of_the_root(tmp_path):
+    root, outside = tmp_path / "root", tmp_path / "outside"
+    root.mkdir()
+    outside.mkdir()
+    foreign = outside / "keep.txt"
+    foreign.write_bytes(b"not ours")
+    try:
+        os.symlink(outside, root / "link", target_is_directory=True)
+    except OSError:
+        pytest.skip("symbolic links are not allowed here")
+    # Spelled inside the root, but the folder is outside it.
+    RenameHistory(str(root)).record(
+        str(root / "taken.txt"), str(root / "link" / "keep.txt"), kind="relocation"
+    )
+
+    main._maybe_recover_pending_renames(str(root), interactive=False)
+
+    assert foreign.read_bytes() == b"not ours"
+    assert not (root / "taken.txt").exists()
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink"), reason="needs symbolic links")
+def test_a_volume_is_not_restored_through_a_link_out_of_the_root(tmp_path):
+    root, outside = tmp_path / "root", tmp_path / "outside"
+    root.mkdir()
+    outside.mkdir()
+    try:
+        os.symlink(outside, root / "home", target_is_directory=True)
+    except OSError:
+        pytest.skip("symbolic links are not allowed here")
+    stranded = root / "temp.deepunzip-old" / "X.7z.002"
+    stranded.parent.mkdir()
+    stranded.write_bytes(b"volume")
+    RenameHistory(str(root)).record(
+        str(root / "home" / "X.7z.002"), str(stranded), kind="relocation"
+    )
+
+    main._maybe_recover_pending_renames(str(root), interactive=False)
+
+    assert os.listdir(outside) == []
+    assert stranded.read_bytes() == b"volume"
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink"), reason="needs symbolic links")
+def test_a_rename_is_not_reverted_through_a_link_out_of_the_root(tmp_path):
+    root, outside = tmp_path / "root", tmp_path / "outside"
+    root.mkdir()
+    outside.mkdir()
+    foreign = outside / "keep.7z.001"
+    foreign.write_bytes(b"not ours")
+    try:
+        os.symlink(outside, root / "link", target_is_directory=True)
+    except OSError:
+        pytest.skip("symbolic links are not allowed here")
+    RenameHistory(str(root)).record(
+        str(root / "link" / "keep.bin"), str(root / "link" / "keep.7z.001")
+    )
+
+    main._maybe_recover_pending_renames(str(root), ask=lambda question: True)
+
+    assert os.listdir(outside) == ["keep.7z.001"]
+
+
+def test_rejecting_every_entry_writes_no_history(monkeypatch, tmp_path):
+    root, outside = tmp_path / "root", tmp_path / "outside"
+    root.mkdir()
+    outside.mkdir()
+    RenameHistory(str(root)).record(
+        str(outside / "a.bin"), str(outside / "a.7z"), kind="uncloak"
+    )
+    writes = []
+    monkeypatch.setattr(
+        RenameHistory, "_persist", lambda self: writes.append(list(self.entries))
+    )
+
+    main._maybe_recover_pending_renames(str(root), interactive=False)
+
+    assert writes == []
+    assert not (root / HISTORY_FILENAME).exists()
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink"), reason="needs symbolic links")
+def test_the_history_is_not_written_through_a_link_at_its_staging_name(tmp_path):
+    root = tmp_path / "root"
+    root.mkdir()
+    victim = tmp_path / "victim.txt"
+    victim.write_text("do not touch\n", encoding="utf-8")
+    staging = root / (HISTORY_FILENAME + ".tmp")
+    try:
+        os.symlink(victim, staging)
+    except OSError:
+        pytest.skip("symbolic links are not allowed here")
+
+    RenameHistory(str(root)).record(str(root / "a.bin"), str(root / "a.7z"))
+
+    assert victim.read_text(encoding="utf-8") == "do not touch\n"
+    assert (root / HISTORY_FILENAME).exists()
