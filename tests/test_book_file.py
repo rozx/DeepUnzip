@@ -674,6 +674,12 @@ def test_a_failed_save_closes_its_staging_file_before_removing_it(
     assert path.read_text(encoding="utf-8") == "alpha\n"
 
 
+def _sharing_violation() -> PermissionError:
+    error = PermissionError(13, "being used by another process")
+    error.winerror = 32  # ERROR_SHARING_VIOLATION, as Windows reports it
+    return error
+
+
 def test_a_replace_blocked_by_a_reader_is_tried_again(monkeypatch, tmp_path):
     """Windows refuses to replace a file another program has open for
     reading (a sharing violation); the save waits briefly and tries again."""
@@ -689,7 +695,7 @@ def test_a_replace_blocked_by_a_reader_is_tried_again(monkeypatch, tmp_path):
     def busy_twice(src, dst):
         attempts.append(1)
         if len(attempts) <= 2:
-            raise PermissionError(32, "being used by another process")
+            raise _sharing_violation()
         real_replace(src, dst)
 
     monkeypatch.setattr(utils.os, "replace", busy_twice)
@@ -705,7 +711,7 @@ def test_a_replace_that_stays_blocked_gives_up(monkeypatch, tmp_path):
     from deepunzip.modules import utils
 
     def always_busy(src, dst):
-        raise PermissionError(32, "being used by another process")
+        raise _sharing_violation()
 
     monkeypatch.setattr(utils.os, "replace", always_busy)
     monkeypatch.setattr(utils.time, "sleep", lambda seconds: None)
@@ -729,16 +735,20 @@ def test_a_replace_is_tried_once_off_windows(monkeypatch, tmp_path):
     assert attempts == [1]
 
 
-def _access(sddl: str) -> tuple[bool, str]:
-    """A DACL string as (protected, entries), without bookkeeping flags."""
-    control, _, rest = sddl[2:].partition("(")
-    return ("P" in control.replace("AI", "").replace("AR", ""), "(" + rest)
+def _access(sddl: str) -> str:
+    """A DACL string without the auto-inherited bookkeeping flag (AI); every
+    other flag and entry counts. The staging code compares the same way."""
+    from deepunzip.modules import utils
+
+    return utils._without_auto_inherited(sddl)
 
 
 def test_the_access_comparison_ignores_only_the_auto_inherited_flag():
     assert _access("D:PAI(A;;FA;;;SY)") == _access("D:P(A;;FA;;;SY)")
     assert _access("D:AI(A;;FA;;;SY)") != _access("D:P(A;;FA;;;SY)")
     assert _access("D:P(A;;FA;;;SY)") != _access("D:P(A;;FA;;;BA)")
+    assert _access("D:PAR(A;;FA;;;SY)") != _access("D:P(A;;FA;;;SY)")  # AR kept
+    assert _access("D:NO_ACCESS_CONTROL") != _access("D:")  # null vs empty
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows access lists")

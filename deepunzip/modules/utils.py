@@ -250,6 +250,7 @@ def _staging_mode(dest: Optional[os.stat_result]) -> int:
 
 
 _SHARING_RETRY_SECONDS = 2.0
+_SHARING_ERRORS = (32, 33)  # ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
 
 
 def _replace(source: str, target: str, retry_sharing: bool) -> None:
@@ -260,8 +261,11 @@ def _replace(source: str, target: str, retry_sharing: bool) -> None:
         try:
             os.replace(source, target)
             return
-        except PermissionError:
-            if not retry_sharing or waited >= _SHARING_RETRY_SECONDS:
+        except PermissionError as error:
+            # Only a sharing or lock violation passes; a lasting denial (an
+            # access list, a read-only file) is reported at once.
+            sharing = getattr(error, "winerror", None) in _SHARING_ERRORS
+            if not (retry_sharing and sharing) or waited >= _SHARING_RETRY_SECONDS:
                 raise
         time.sleep(delay)
         waited += delay
@@ -274,6 +278,9 @@ _DACL_SECURITY_INFORMATION = 0x00000004
 # folder's inheritable entries are not added.
 _OWNER_ONLY_SDDL = "D:P(A;;FA;;;OW)"
 _GENERIC_WRITE = 0x40000000
+_READ_CONTROL = 0x00020000
+_WRITE_DAC = 0x00040000
+_PROTECTED_DACL_SECURITY_INFORMATION = 0x80000000
 _CREATE_NEW = 1
 _FILE_ATTRIBUTE_NORMAL = 0x80
 _ERROR_FILE_EXISTS = 80
@@ -326,7 +333,7 @@ def _create_staging_windows(directory: str, source: Optional[str]) -> tuple[int,
             )
             handle = kernel32.CreateFileW(
                 name,
-                _GENERIC_WRITE,
+                _GENERIC_WRITE | _READ_CONTROL | _WRITE_DAC,
                 0,
                 ctypes.byref(attributes),
                 _CREATE_NEW,
@@ -339,6 +346,11 @@ def _create_staging_windows(directory: str, source: Optional[str]) -> tuple[int,
                     continue
                 raise ctypes.WinError(error)
             try:
+                if source is not None:
+                    # An inheriting book takes the entries of the folder it
+                    # is in now, which may grant more than it had (a book
+                    # moved here): then it gets its own entries, protected.
+                    _keep_access_no_broader(handle, source)
                 fd = msvcrt.open_osfhandle(handle, os.O_WRONLY | os.O_BINARY)
             except OSError:
                 kernel32.CloseHandle(handle)
@@ -405,8 +417,69 @@ def _security_descriptor(source: Optional[str]) -> int:
     return descriptor.value
 
 
-def _dacl_string(path: str) -> str:
-    """The access list of `path` as an SDDL string (Windows only; tests)."""
+def _without_auto_inherited(sddl: str) -> str:
+    """An access list's SDDL without the "AI" (auto-inherited) control flag,
+    which is bookkeeping for propagation and says nothing about access.
+    Every other flag ("P", "AR", "NO_ACCESS_CONTROL") and entry is kept."""
+    if not sddl.startswith("D:"):
+        return sddl
+    body = sddl[2:]
+    cut = body.find("(")
+    control, entries = (body, "") if cut < 0 else (body[:cut], body[cut:])
+    if control == "NO_ACCESS_CONTROL":
+        return sddl
+    return "D:" + control.replace("AI", "") + entries
+
+
+_ACE = re.compile(r"\(([^()]*)\)")
+
+
+def _plain_entries(sddl: str) -> list[str]:
+    """The entries of an access list's SDDL with their "ID" (inherited) flag
+    removed. Raises OSError for a list it cannot read entry by entry."""
+    body = _without_auto_inherited(sddl)[2:]
+    if body == "NO_ACCESS_CONTROL":
+        return ["NO_ACCESS_CONTROL"]
+    cut = body.find("(")
+    text = "" if cut < 0 else body[cut:]
+    entries = _ACE.findall(text)
+    if "".join("(" + entry + ")" for entry in entries) != text:
+        raise OSError("an access list entry could not be compared")
+    plain = []
+    for entry in entries:
+        fields = entry.split(";")
+        if len(fields) != 6:
+            raise OSError("an access list entry could not be compared")
+        flags = fields[1]
+        tokens = [flags[i : i + 2] for i in range(0, len(flags), 2)]
+        fields[1] = "".join(token for token in tokens if token != "ID")
+        plain.append(";".join(fields))
+    return plain
+
+
+def _narrowing_sddl(book: str, staging: str) -> Optional[str]:
+    """None if the staging file's entries are the book's (inherited or not);
+    else the book's entries as a protected list, to give the staging file
+    so it grants no more than the book did. Raises OSError when the lists
+    cannot be compared, so the save is refused rather than guessed."""
+    entries = _plain_entries(book)
+    if entries == _plain_entries(staging):
+        return None
+    if entries == ["NO_ACCESS_CONTROL"]:
+        raise OSError("a book without an access list cannot be narrowed to")
+    return "D:P" + "".join("(" + entry + ")" for entry in entries)
+
+
+def _keep_access_no_broader(handle: object, source: str) -> None:
+    """Give the staging file behind `handle` the entries of `source` when
+    it took others from its folder. Raises OSError if that cannot be done."""
+    target = _narrowing_sddl(_path_sddl(source), _handle_sddl(handle))
+    if target is not None:
+        _apply_protected_sddl(handle, target)
+
+
+def _sddl_of(descriptor: object, where: str) -> str:
+    """Format a security descriptor's access list as SDDL (Windows only)."""
     if sys.platform != "win32":
         raise OSError("access lists are read on Windows only")
     import ctypes
@@ -414,10 +487,55 @@ def _dacl_string(path: str) -> str:
 
     advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    convert = advapi32.ConvertSecurityDescriptorToStringSecurityDescriptorW
+    convert.argtypes = [
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.LPWSTR),
+        ctypes.c_void_p,
+    ]
+    convert.restype = wintypes.BOOL
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.LocalFree.restype = ctypes.c_void_p
+    text = wintypes.LPWSTR()
+    try:
+        if not convert(
+            descriptor, 1, _DACL_SECURITY_INFORMATION, ctypes.byref(text), None
+        ):
+            raise OSError(ctypes.get_last_error(), "could not format", where)
+        return str(text.value)
+    finally:
+        if text:
+            kernel32.LocalFree(ctypes.cast(text, ctypes.c_void_p))
+
+
+def _path_sddl(path: str) -> str:
+    """The access list of the file at `path` as SDDL (Windows only)."""
+    if sys.platform != "win32":
+        raise OSError("access lists are read on Windows only")
+    import ctypes
+    from ctypes import wintypes
+
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    advapi32.GetNamedSecurityInfoW.argtypes = [
+        wintypes.LPCWSTR,
+        ctypes.c_int,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.c_void_p,
+        ctypes.POINTER(ctypes.c_void_p),
+    ]
+    advapi32.GetNamedSecurityInfoW.restype = wintypes.DWORD
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.LocalFree.restype = ctypes.c_void_p
     dacl = ctypes.c_void_p()
     descriptor = ctypes.c_void_p()
     error = advapi32.GetNamedSecurityInfoW(
-        wintypes.LPCWSTR(path),
+        path,
         _SE_FILE_OBJECT,
         _DACL_SECURITY_INFORMATION,
         None,
@@ -428,21 +546,121 @@ def _dacl_string(path: str) -> str:
     )
     if error:
         raise OSError(error, "could not read the access list", path)
-    text = wintypes.LPWSTR()
     try:
-        if not advapi32.ConvertSecurityDescriptorToStringSecurityDescriptorW(
-            descriptor,
-            1,
-            _DACL_SECURITY_INFORMATION,
-            ctypes.byref(text),
-            None,
-        ):
-            raise OSError(ctypes.get_last_error(), "could not format", path)
-        return str(text.value)
+        return _sddl_of(descriptor.value, path)
     finally:
         kernel32.LocalFree(descriptor)
-        if text:
-            kernel32.LocalFree(text)
+
+
+def _handle_sddl(handle: object) -> str:
+    """The access list of the open file `handle` as SDDL (Windows only)."""
+    if sys.platform != "win32":
+        raise OSError("access lists are read on Windows only")
+    import ctypes
+    from ctypes import wintypes
+
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    advapi32.GetSecurityInfo.argtypes = [
+        wintypes.HANDLE,
+        ctypes.c_int,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.c_void_p,
+        ctypes.POINTER(ctypes.c_void_p),
+    ]
+    advapi32.GetSecurityInfo.restype = wintypes.DWORD
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.LocalFree.restype = ctypes.c_void_p
+    dacl = ctypes.c_void_p()
+    descriptor = ctypes.c_void_p()
+    error = advapi32.GetSecurityInfo(
+        handle,
+        _SE_FILE_OBJECT,
+        _DACL_SECURITY_INFORMATION,
+        None,
+        None,
+        ctypes.byref(dacl),
+        None,
+        ctypes.byref(descriptor),
+    )
+    if error:
+        raise OSError(error, "could not read the staging file's access list")
+    try:
+        return _sddl_of(descriptor.value, "staging file")
+    finally:
+        kernel32.LocalFree(descriptor)
+
+
+def _apply_protected_sddl(handle: object, sddl: str) -> None:
+    """Set the open file `handle`'s access list to `sddl`, protected so the
+    folder's inheritable entries are not added (Windows only)."""
+    if sys.platform != "win32":
+        raise OSError("access lists are set on Windows only")
+    import ctypes
+    from ctypes import wintypes
+
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    to_descriptor = advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW
+    to_descriptor.argtypes = [
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.c_void_p,
+    ]
+    to_descriptor.restype = wintypes.BOOL
+    advapi32.GetSecurityDescriptorDacl.argtypes = [
+        ctypes.c_void_p,
+        ctypes.POINTER(wintypes.BOOL),
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(wintypes.BOOL),
+    ]
+    advapi32.GetSecurityDescriptorDacl.restype = wintypes.BOOL
+    advapi32.SetSecurityInfo.argtypes = [
+        wintypes.HANDLE,
+        ctypes.c_int,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+    ]
+    advapi32.SetSecurityInfo.restype = wintypes.DWORD
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.LocalFree.restype = ctypes.c_void_p
+    descriptor = ctypes.c_void_p()
+    if not to_descriptor(sddl, 1, ctypes.byref(descriptor), None):
+        raise OSError(ctypes.get_last_error(), "could not build the access list")
+    try:
+        present, defaulted = wintypes.BOOL(), wintypes.BOOL()
+        dacl = ctypes.c_void_p()
+        if not advapi32.GetSecurityDescriptorDacl(
+            descriptor,
+            ctypes.byref(present),
+            ctypes.byref(dacl),
+            ctypes.byref(defaulted),
+        ):
+            raise OSError(ctypes.get_last_error(), "could not read the access list")
+        error = advapi32.SetSecurityInfo(
+            handle,
+            _SE_FILE_OBJECT,
+            _DACL_SECURITY_INFORMATION | _PROTECTED_DACL_SECURITY_INFORMATION,
+            None,
+            None,
+            dacl,
+            None,
+        )
+        if error:
+            raise OSError(error, "could not set the staging file's access list")
+    finally:
+        kernel32.LocalFree(descriptor)
+
+
+# The tests read access lists through this name.
+_dacl_string = _path_sddl
 
 
 def _remove_if_same(path: str, created: os.stat_result) -> None:
