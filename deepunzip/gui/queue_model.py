@@ -223,9 +223,11 @@ def _refuse_defaults_in_inputs(
             if other is entry:
                 continue
             for path in other.paths:
-                if _within(default, path):
+                # By place on disk: a link, a junction or another letter
+                # case may name the same folder.
+                if output_location.place_within(default, path):
                     code = output_location.IN_OTHER_ROOT
-                elif _within(path, default):
+                elif output_location.place_within(path, default):
                     code = output_location.CONTAINS_INPUT
                 else:
                     continue

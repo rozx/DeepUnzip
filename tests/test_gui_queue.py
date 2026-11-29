@@ -653,6 +653,29 @@ def test_a_default_output_inside_another_entrys_input_is_refused(tmp_path):
     }
 
 
+def test_a_default_output_reached_through_a_link_is_still_refused(tmp_path):
+    """The same folder queued under another name (a link, a junction or
+    another letter case) is the same place: the check is by place on disk."""
+    parent = tmp_path / "p"
+    unzipped = _folder(parent, "unzipped", files=("old.7z",))
+    (parent / "archive.zip").write_bytes(b"data")
+    alias = tmp_path / "alias"
+    try:
+        os.symlink(unzipped, alias, target_is_directory=True)
+    except OSError:
+        pytest.skip("symbolic links are not allowed here")
+    queue = QueueModel()
+    queue.add([str(parent / "archive.zip"), str(alias)])
+    file_entry, folder_entry = queue.entries
+    assert folder_entry.root == str(alias)
+
+    refused = refused_outputs(queue.entries)
+
+    assert {entry_id: r.code for entry_id, r in refused.items()} == {
+        file_entry.id: output_location.IN_OTHER_ROOT,
+    }
+
+
 def test_a_file_and_a_sibling_folder_keep_their_default_outputs(tmp_path):
     parent = tmp_path / "p"
     sub = _folder(parent, "sub")

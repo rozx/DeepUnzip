@@ -142,6 +142,13 @@ def _names_below(path: str, folder: str) -> Optional[list[str]]:
     return names
 
 
+def place_within(path: str, folder: str) -> bool:
+    """True if `path` is `folder` or inside it, compared by place on disk
+    (links, junctions and the file system's letter case taken into account),
+    never by spelling."""
+    return _names_below(path, folder) is not None
+
+
 def _can_be_written(folder: str) -> bool:
     """True if the nearest existing ancestor is a directory that can be
     written. Nothing is created to find out."""
