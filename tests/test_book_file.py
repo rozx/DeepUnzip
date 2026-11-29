@@ -531,3 +531,16 @@ def test_staging_mode_drops_group_access_when_the_group_cannot_be_kept():
     assert utils._staging_mode(dest, staged, changed.append) == 0o640
     assert changed == [100]
     assert utils._staging_mode(None, staged, refuse) == 0o600
+
+
+def test_a_save_works_where_fchmod_exists_but_fchown_does_not(monkeypatch, tmp_path):
+    """Windows on Python 3.13 has os.fchmod but no os.fchown."""
+    if not hasattr(os, "fchmod"):
+        monkeypatch.setattr(os, "fchmod", lambda fd, mode: None, raising=False)
+    monkeypatch.delattr(os, "fchown", raising=False)
+    book, path = _book(tmp_path, "alpha\n")
+
+    book.add("beta")
+    book.save()
+
+    assert path.read_text(encoding="utf-8") == "alpha\nbeta\n"

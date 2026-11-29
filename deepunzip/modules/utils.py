@@ -187,8 +187,9 @@ def write_text_atomic(path: str, text: str) -> None:
     created = os.fstat(fd)
     try:
         if hasattr(os, "fchmod"):
-            fchown = getattr(os, "fchown")  # POSIX, like fchmod
-            mode = _staging_mode(dest, created, lambda gid: fchown(fd, -1, gid))
+            # Windows has fchmod since Python 3.13, but no fchown: there a
+            # group cannot be kept, so _staging_mode falls back to owner-only.
+            mode = _staging_mode(dest, created, lambda gid: _set_group(fd, gid))
             os.fchmod(fd, mode)
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(text)
@@ -199,6 +200,13 @@ def write_text_atomic(path: str, text: str) -> None:
 
 
 STAGING_SUFFIX = ".tmp"
+
+
+def _set_group(fd: int, gid: int) -> None:
+    fchown = getattr(os, "fchown", None)
+    if fchown is None:
+        raise OSError("fchown is not available")
+    fchown(fd, -1, gid)
 
 
 def _staging_mode(dest: Any, created: Any, set_group: Callable[[int], None]) -> int:
