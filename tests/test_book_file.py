@@ -626,7 +626,10 @@ def test_a_save_whose_access_list_cannot_be_copied_is_refused(monkeypatch, tmp_p
 
     assert path.read_text(encoding="utf-8") == "alpha\n"
     assert book.has_unsaved_changes()
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["passwords.txt"]
+    # No staging file is left; the lock file stays beside the book by design.
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(
+        [LOCK_PREFIX + "passwords.txt", "passwords.txt"]
+    )
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows access lists")
