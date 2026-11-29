@@ -610,3 +610,25 @@ def test_entry_that_waits_again_takes_over_a_later_entry_with_the_same_path(tmp_
 
     assert _shape(queue) == [(str(a), [str(a)], EntryState.WAITING)]
     assert queue.entries[0] is first
+
+
+def test_a_refused_entry_keeps_its_input_protected(tmp_path):
+    """A later entry whose own folder is refused is still another root: an
+    earlier entry's output must not land inside its input."""
+    parent = tmp_path / "p"
+    sub = _folder(parent, "sub")
+    (parent / "x.7z").write_bytes(b"data")
+    queue = QueueModel()
+    queue.add([str(parent / "x.7z"), str(sub)])
+    file_entry, sub_entry = queue.entries
+    assert (file_entry.root, sub_entry.root) == (str(parent), str(sub))
+    # As the folders stand after the Settings page changed during a batch.
+    file_entry.chosen_output = str(sub / "out")
+    sub_entry.chosen_output = str(sub)  # the root itself: refused
+
+    refused = refused_outputs([sub_entry, file_entry])
+
+    assert {entry_id: r.code for entry_id, r in refused.items()} == {
+        sub_entry.id: output_location.IS_ROOT,
+        file_entry.id: output_location.IN_OTHER_ROOT,
+    }

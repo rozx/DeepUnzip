@@ -147,33 +147,37 @@ def refused_outputs(
 
     The engine's validator decides (`output_location.resolve_output_dirs`),
     so one root's output cannot be another root or its output. Returns the
-    refusal of each entry whose folder cannot be used, by entry id; the
-    other entries are then checked without it.
+    refusal of each entry whose folder cannot be used, by entry id. A
+    refused entry stays one of the roots the others are checked against,
+    with its own folder left out: it is still an input, and an output
+    inside it would be scanned or deleted by it.
     """
-    remaining = list(entries)
     refused: dict[int, output_location.OutputRefused] = {}
+    dropped: set[int] = set()  # refused without a chosen folder to leave out
     while True:
+        remaining = [entry for entry in entries if entry.id not in dropped]
         roots = [(entry.root, list(entry.paths)) for entry in remaining]
         # Chosen folders and the Settings page's defaults alike.
         chosen = {
             path: entry.given_output
             for entry in remaining
-            if entry.given_output is not None
+            if entry.given_output is not None and entry.id not in refused
             for path in entry.paths
         }
         try:
             output_location.resolve_output_dirs(roots, chosen)
             return refused
         except output_location.OutputRefused as refusal:
-            choosers = [e for e in remaining if e.given_output is not None]
             culprit = next(
-                (e for e in choosers if e.root == refusal.root),
-                choosers[0] if choosers else None,
+                (e for e in remaining if _key(e.root) == _key(refusal.root)),
+                None,
             )
-            if culprit is None:  # cannot happen: nothing chosen, nothing refused
+            if culprit is None:  # cannot happen: every root is an entry's
                 return refused
-            refused[culprit.id] = refusal
-            remaining.remove(culprit)
+            if culprit.id in refused or culprit.given_output is None:
+                # Its own `<root>/unzipped` is refused: nothing to leave out.
+                dropped.add(culprit.id)
+            refused.setdefault(culprit.id, refusal)
 
 
 def default_output_name(root: str) -> str:
