@@ -782,3 +782,21 @@ def test_control_events_come_from_the_pool_thread_in_order(tmp_path):
     (result,) = results
     assert reasons(result) == {"b.7z": "cancelled"}
     assert_orderly(tmp_path, result)
+
+
+@pytest.mark.parametrize(
+    "files", [[], ["notes.txt"], ["film.7z.002"]], ids=["empty", "regular", "cont"]
+)
+def test_cancel_before_the_pool_is_seen_without_any_archive(tmp_path, files):
+    # A cancel requested while the root was scanned reaches no 7-Zip call
+    # and no archive check point here; the root still counts as cancelled,
+    # so the caller keeps the work directories of earlier runs.
+    for name in files:
+        write(tmp_path / name, "x")
+    control = RunControl()
+    control.request_cancel()
+
+    result, _ = run_pool(tmp_path, FakeEngine(), control=control)
+
+    assert result.cancelled
+    assert not os.path.exists(os.path.join(str(tmp_path), "temp.deepunzip-test"))

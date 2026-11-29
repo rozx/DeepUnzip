@@ -652,6 +652,10 @@ class WorkPool:
                 continue
             if self._fall_back_to_containers():
                 continue
+            # A cancel that came while nothing reached a check point (an
+            # empty scan, only regular files or continuation volumes) is
+            # still a cancel: the caller then keeps earlier work directories.
+            self._stop_if_cancelled()
             break
 
     # ---------- run control ----------
