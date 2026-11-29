@@ -308,14 +308,17 @@ def test_save_keeps_a_private_book_private(tmp_path):
 
 
 @posix_only
-def test_save_keeps_the_mode_of_a_shared_book(tmp_path):
+def test_save_makes_a_shared_book_owner_only(tmp_path):
+    """Group and other bits are not restored: they can stand for an access
+    list (a named user through the group mask) the replacement would not
+    carry. The owner's own access is kept; nobody gains any."""
     book, path = _book(tmp_path, "secret\n")
     path.chmod(0o640)
 
     book.add("another")
     book.save()
 
-    assert path.stat().st_mode & 0o777 == 0o640
+    assert path.stat().st_mode & 0o777 == 0o600
 
 
 @posix_only
@@ -514,23 +517,15 @@ def test_an_oversized_book_loads_empty_and_is_never_rewritten(monkeypatch, tmp_p
     assert book.has_unsaved_changes()
 
 
-def test_staging_mode_drops_group_access_when_the_group_cannot_be_kept():
+def test_staging_mode_is_owner_only():
     from types import SimpleNamespace
 
     from deepunzip.modules import utils
 
-    dest = SimpleNamespace(st_mode=0o100640, st_gid=100)
-    staged = SimpleNamespace(st_gid=200)
-
-    def refuse(gid):
-        raise PermissionError("Operation not permitted")
-
-    assert utils._staging_mode(dest, staged, refuse) == 0o600
-    assert utils._staging_mode(dest, SimpleNamespace(st_gid=100), refuse) == 0o640
-    changed: list[int] = []
-    assert utils._staging_mode(dest, staged, changed.append) == 0o640
-    assert changed == [100]
-    assert utils._staging_mode(None, staged, refuse) == 0o600
+    assert utils._staging_mode(SimpleNamespace(st_mode=0o100640)) == 0o600
+    assert utils._staging_mode(SimpleNamespace(st_mode=0o100400)) == 0o400
+    assert utils._staging_mode(SimpleNamespace(st_mode=0o100777)) == 0o700
+    assert utils._staging_mode(None) == 0o600
 
 
 def test_a_save_works_where_fchmod_exists_but_fchown_does_not(monkeypatch, tmp_path):

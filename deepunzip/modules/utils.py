@@ -4,7 +4,7 @@ import stat
 import tempfile
 import unicodedata
 from difflib import SequenceMatcher
-from typing import Any, Callable, Optional
+from typing import Optional
 
 
 def sanitize_filename(filename: str, max_length: int = 100) -> str:
@@ -170,9 +170,8 @@ def write_text_atomic(path: str, text: str, follow_link: bool = True) -> None:
     beside `path` (one reserved name, whatever the target is called, so one
     ignore rule covers every leftover), created exclusively: another save
     in progress, or a link at any name, is never touched. The staging file
-    gets the mode of the file it replaces, so a private file stays private;
-    group access is kept only if the group can be kept too, and a new file
-    is readable by its owner only. When `path` is a link, the file it points
+    is owner-only, with no more than the owner had on the file it replaces;
+    a new file is readable by its owner only. When `path` is a link, the file it points
     to is replaced and the link is kept; with `follow_link=False` the entry
     at `path` itself is replaced, so a link put there after the caller chose
     `path` is never followed.
@@ -193,11 +192,8 @@ def write_text_atomic(path: str, text: str, follow_link: bool = True) -> None:
     )
     created = os.fstat(fd)
     try:
-        if hasattr(os, "fchmod"):
-            # Windows has fchmod since Python 3.13, but no fchown: there a
-            # group cannot be kept, so _staging_mode falls back to owner-only.
-            mode = _staging_mode(dest, created, lambda gid: _set_group(fd, gid))
-            os.fchmod(fd, mode)
+        if hasattr(os, "fchmod"):  # also on Windows since Python 3.13
+            os.fchmod(fd, _staging_mode(dest))
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(text)
         os.replace(tmp_path, path)
@@ -210,29 +206,17 @@ STAGING_PREFIX = ".deepunzip-staging-"
 STAGING_SUFFIX = ".tmp"
 
 
-def _set_group(fd: int, gid: int) -> None:
-    fchown = getattr(os, "fchown", None)
-    if fchown is None:
-        raise OSError("fchown is not available")
-    fchown(fd, -1, gid)
+def _staging_mode(dest: Optional[os.stat_result]) -> int:
+    """The mode a staging file gets: owner-only, never more than the owner
+    had on the file it replaces.
 
-
-def _staging_mode(dest: Any, created: Any, set_group: Callable[[int], None]) -> int:
-    """The mode a staging file may get: the replaced file's, never broader.
-
-    The staging file can be created with another group (a setgid folder);
-    its group is set to the replaced file's, and when that is refused the
-    group and others lose all access.
+    Group and other bits are not restored: on a file with an access list
+    they stand for entries (a named user, through the group mask) that the
+    new file would not carry, so restoring them could widen access.
     """
     if dest is None:
         return 0o600
-    mode = stat.S_IMODE(dest.st_mode)
-    if created.st_gid != dest.st_gid:
-        try:
-            set_group(dest.st_gid)
-        except OSError:
-            mode &= 0o700
-    return mode
+    return stat.S_IMODE(dest.st_mode) & 0o700
 
 
 def _remove_if_same(path: str, created: os.stat_result) -> None:
