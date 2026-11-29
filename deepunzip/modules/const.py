@@ -46,16 +46,11 @@ _STAGED_FILES = (
 # (`PasswordBook._BookLock`). It is never removed.
 LOCK_PREFIX = ".deepunzip-lock-"
 
-# The marker `<prefix><name>` beside an output file whose name is reserved
-# by an empty placeholder until the file replaces it (`work_pool._publish`,
-# where hard links are not possible). It is removed after the replace.
-RESERVING_PREFIX = ".deepunzip-reserving-"
-
 
 def is_ignored_file(name: str) -> bool:
     """Whether a scan skips a file of this name (`IGNORED_FILES`, staging
-    files, the lock files of password books, reservation markers)."""
-    if name in IGNORED_FILES or name.startswith((LOCK_PREFIX, RESERVING_PREFIX)):
+    files, the lock files of password books)."""
+    if name in IGNORED_FILES or name.startswith(LOCK_PREFIX):
         return True
     if not name.endswith(".tmp"):
         return False

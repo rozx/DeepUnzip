@@ -47,7 +47,7 @@ from deepunzip.modules.events import (  # re-exported for callers
     RunResumed,
     SetAssembled,
 )
-from deepunzip.modules.const import OUTPUT_FOLDER, RESERVING_PREFIX, WORK_DIR_PREFIX
+from deepunzip.modules.const import OUTPUT_FOLDER, WORK_DIR_PREFIX
 from deepunzip.modules.file_utils import normalize_output_relative_path
 from deepunzip.modules.output_location import inside_work_dir
 from deepunzip.modules.run_control import ExtractionCancelled, RunControl
@@ -295,84 +295,19 @@ def _md5(path: str, cache: dict[str, str]) -> str:
 def _same_content(path: str, existing: str, cache: dict[str, str]) -> bool:
     """True if `existing` is a file with the same size and MD5 as `path`.
 
-    An empty file is the same only when it is not reserved: while another
-    run holds it as a placeholder of the name (`_publish` where hard links
-    are not possible, marked by `RESERVING_PREFIX`), it is not yet filled.
+    An empty file is never the same: it may be another run's placeholder of
+    the name (`_publish` where hard links are not possible), not yet filled.
+    A run tried again may therefore add a numbered copy of an empty file.
     """
     try:
         size = os.path.getsize(path)
+        if size == 0:
+            return False
         if not (os.path.isfile(existing) and os.path.getsize(existing) == size):
             return False
-        if size == 0:
-            # One consistent observation: the same empty file before and
-            # after a marker check that found none. A placeholder is created
-            # after its marker and the marker removed only after the real
-            # file replaced it, so a placeholder seen here either still has
-            # its marker or is gone by the second look.
-            before = os.stat(existing)
-            if before.st_size != 0 or _being_reserved(existing):
-                return False
-            after = os.stat(existing)
-            return (after.st_dev, after.st_ino, after.st_size) == (
-                before.st_dev,
-                before.st_ino,
-                0,
-            )
         return _md5(existing, cache) == _md5(path, cache)
     except OSError:
         return False
-
-
-def _reservation_marker(destination: str) -> str:
-    """The marker beside `destination`, with a bounded name (a long output
-    name plus the prefix could exceed a file system's 255-byte limit)."""
-    folder, name = os.path.split(destination)
-    digest = hashlib.sha256(name.encode("utf-8", "surrogateescape")).hexdigest()
-    return os.path.join(folder, RESERVING_PREFIX + digest[:32])
-
-
-def _marker_is_stale(marker: str) -> bool:
-    """True if the marker names a writer on this computer that is gone.
-
-    A marker that cannot be read, or names another computer or a live
-    process, is a live reservation.
-    """
-    try:
-        with open(marker, encoding="utf-8") as handle:
-            owner = json.load(handle)
-        pid, host = int(owner["pid"]), str(owner["host"])
-    except (OSError, ValueError, TypeError, KeyError):
-        return False
-    if host != socket.gethostname() or pid == os.getpid():
-        return False
-    return not _process_running(pid)
-
-
-def _being_reserved(destination: str) -> bool:
-    marker = _reservation_marker(destination)
-    if not os.path.lexists(marker):
-        return False
-    if _marker_is_stale(marker):
-        with contextlib.suppress(OSError):
-            os.unlink(marker)
-        return False
-    return True
-
-
-def _create_marker(marker: str) -> None:
-    """Create the reservation marker exclusively, naming this writer. A stale
-    marker (its writer is gone) is cleared once and the creation retried."""
-    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0)
-    try:
-        fd = os.open(marker, flags, 0o644)
-    except FileExistsError:
-        if not _marker_is_stale(marker):
-            raise
-        with contextlib.suppress(FileNotFoundError):
-            os.unlink(marker)
-        fd = os.open(marker, flags, 0o644)
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        json.dump({"pid": os.getpid(), "host": socket.gethostname()}, handle)
 
 
 _NUMBERED_STEM = re.compile(r"(.+)_([1-9][0-9]*)")
@@ -626,23 +561,16 @@ def _publish(source: str, destination: str) -> None:
                     os.unlink(destination)
                 raise
             return
-    # The marker says the empty placeholder below is a reservation, not a
-    # finished empty file. Each raises FileExistsError if the name is taken
-    # (another writer reserving it); nobody else can take it once both exist.
-    marker = _reservation_marker(destination)
+    # The empty placeholder reserves the name: FileExistsError if it is
+    # taken; only this writer then replaces it.
     flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0)
-    _create_marker(marker)
+    os.close(os.open(destination, flags, 0o600))
     try:
-        os.close(os.open(destination, flags, 0o600))
-        try:
-            os.replace(source, destination)
-        except BaseException:
-            with contextlib.suppress(OSError):
-                os.unlink(destination)
-            raise
-    finally:
+        os.replace(source, destination)
+    except BaseException:
         with contextlib.suppress(OSError):
-            os.unlink(marker)
+            os.unlink(destination)
+        raise
 
 
 def _copy_complete(source: str, destination: str) -> None:

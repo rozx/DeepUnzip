@@ -175,8 +175,6 @@ passwords.txt.*.tmp
 .deepunzip-staging-*.tmp
 # The lock a save of a password book holds; kept beside the book.
 .deepunzip-lock-*
-# Marks an output name reserved by an empty placeholder (work_pool._publish).
-.deepunzip-reserving-*
 # The user rules file of a source run (the program folder is the repo root);
 # the built-in rules are deepunzip/config/cloaked_file_rules.json.
 /cloaked_file_rules.json
