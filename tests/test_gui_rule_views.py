@@ -19,6 +19,7 @@ pytest.importorskip("PySide6")
 
 from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtGui import QFontInfo  # noqa: E402
 from PySide6.QtWidgets import QLabel, QWidget  # noqa: E402
 
 import deepunzip  # noqa: E402
@@ -238,6 +239,26 @@ def test_typing_a_priority_moves_the_rule_and_keeps_the_field(opened):
     assert not ui.page.save_button.isEnabled()
 
 
+def _widest(widget, count=6):
+    """The visible parts of `widget` that need the most width, with their
+    text and font: what a failure on another system has to tell."""
+    found = []
+    for child in widget.findChildren(QWidget):
+        if not child.isVisible():
+            continue
+        text = getattr(child, "text", None)
+        text = text() if callable(text) else ""
+        found.append(
+            (
+                child.minimumSizeHint().width(),
+                type(child).__name__,
+                str(text)[:40],
+                QFontInfo(child.font()).family(),
+            )
+        )
+    return sorted(found, reverse=True)[:count]
+
+
 def test_form_fits_the_smallest_window(opened):
     ui = opened()
     ui.window.resize(*theme.WINDOW_MINIMUM)
@@ -245,8 +266,9 @@ def test_form_fits_the_smallest_window(opened):
     area = ui.page.form.area
 
     # Nothing is cut off at the side: there is no horizontal scrolling.
-    assert area.widget().width() <= area.viewport().width()
-    assert area.horizontalScrollBar().maximum() == 0
+    widest = _widest(area.widget())
+    assert area.widget().width() <= area.viewport().width(), widest
+    assert area.horizontalScrollBar().maximum() == 0, widest
 
 
 def test_matching_type_decides_which_pattern_fields_are_open(opened):
