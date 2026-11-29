@@ -411,15 +411,19 @@ CATALOG: dict[str, dict[str, str]] = {
         "ko": "비밀번호를 저장하지 못했습니다: {path} ({error}). 쓰기 권한을 확인하세요.",
     },
     "summary.folder_book_linked_out": {
-        "en": "{path} is a link to a file that is not directly in its folder, "
-        "so a password for this folder alone was not saved. It is still "
-        "tried in this run.",
-        "zh": "{path} 是一个链接，指向的文件不直接位于其所在文件夹中，" "因此仅用于此文件夹的密码未被保存。本次运行中仍会尝试它。",
-        "zh-TW": "{path} 是一個連結，指向的檔案不直接位於其所在資料夾中，" "因此僅用於此資料夾的密碼未被儲存。本次執行中仍會嘗試它。",
-        "ja": "{path} はフォルダーの直下にないファイルへのリンクのため、"
-        "このフォルダー専用のパスワードは保存されませんでした。今回の実行では引き続き試します。",
-        "ko": "{path}은(는) 폴더 바로 안에 있지 않은 파일을 가리키는 링크이므로 "
-        "이 폴더 전용 비밀번호는 저장되지 않았습니다. 이번 실행에서는 계속 시도합니다.",
+        "en": "A password was to be saved for this folder alone, but {path} is "
+        "a link to a file that is not directly in its folder, so it could not "
+        "be saved there (nor anywhere else). It is still tried in this run.",
+        "zh": "本应把密码只保存给此文件夹，但 {path} 是一个链接，指向的文件不直接位于其所在文件夹中，"
+        "因此无法保存到那里（也不会保存到别处）。本次运行中仍会尝试它。",
+        "zh-TW": "本應把密碼只儲存給此資料夾，但 {path} 是一個連結，指向的檔案不直接位於其所在資料夾中，"
+        "因此無法儲存到那裡（也不會儲存到別處）。本次執行中仍會嘗試它。",
+        "ja": "このフォルダー専用にパスワードを保存するはずでしたが、{path} は"
+        "フォルダーの直下にないファイルへのリンクのため、そこには保存できませんでした"
+        "（ほかの場所にも保存しません）。今回の実行では引き続き試します。",
+        "ko": "이 폴더 전용으로 비밀번호를 저장하려 했지만 {path}은(는) 폴더 바로 안에 "
+        "있지 않은 파일을 가리키는 링크이므로 그곳에 저장할 수 없었습니다(다른 곳에도 "
+        "저장하지 않습니다). 이번 실행에서는 계속 시도합니다.",
     },
     "notice.passwords_backup": {
         "en": "The password book was not UTF-8; its original is kept as {path}.",
@@ -1558,11 +1562,14 @@ CATALOG: dict[str, dict[str, str]] = {
     },
     "gui.password.note": {
         "en": "The password is shown as you type. If it opens the archive, "
-        "it is saved to the book chosen below.",
-        "zh": "输入的密码以明文显示。如果能打开压缩包，会保存到下面选择的密码本。",
-        "zh-TW": "輸入的密碼以明文顯示。如果能開啟壓縮檔，會儲存到下面選擇的密碼本。",
-        "ja": "入力したパスワードはそのまま表示されます。アーカイブを開けた場合は、" "下で選んだパスワード帳に保存します。",
-        "ko": "입력한 비밀번호는 그대로 표시됩니다. 압축 파일이 열리면 아래에서 고른 " "비밀번호 목록에 저장합니다.",
+        "it is saved to the book chosen below, if you choose one; with "
+        '"this run only" it is saved nowhere.',
+        "zh": "输入的密码以明文显示。如果能打开压缩包，会保存到下面选择的密码本（如果选了的话）；" "选择“仅在本次运行中使用”则不保存。",
+        "zh-TW": "輸入的密碼以明文顯示。如果能開啟壓縮檔，會儲存到下面選擇的密碼本（如果選了的話）；" "選擇「僅在本次執行中使用」則不儲存。",
+        "ja": "入力したパスワードはそのまま表示されます。アーカイブを開けた場合は、"
+        "下でパスワード帳を選んでいればそこに保存します。「今回の実行だけ使う」では保存しません。",
+        "ko": "입력한 비밀번호는 그대로 표시됩니다. 압축 파일이 열리면 아래에서 비밀번호 "
+        '목록을 고른 경우 그곳에 저장합니다. "이번 실행에서만 사용"을 고르면 저장하지 않습니다.',
     },
     "gui.password.save_global": {
         "en": "Save to the global password book",
