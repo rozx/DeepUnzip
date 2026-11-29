@@ -1484,10 +1484,37 @@ class WorkPool:
 
     def _leaves_output(self, path: str) -> bool:
         """True if `path`, with links followed, is not inside the output
-        folder (itself resolved once, so a linked output folder is kept)."""
-        base = os.path.normcase(os.path.realpath(self.output_dir))
-        real = os.path.normcase(os.path.realpath(path))
-        return real != base and not real.startswith(base.rstrip(os.sep) + os.sep)
+        folder (itself resolved once, so a linked output folder is kept).
+
+        Folders are compared by place on disk (`os.path.samefile`), never by
+        spelling: a case-insensitive volume may spell the same folder in
+        another case, and on a case-sensitive one two spellings are two
+        folders. Only the part of `path` that exists is compared; what does
+        not exist yet is created below it and cannot hold a link.
+        """
+        base = os.path.realpath(self.output_dir)
+        if not os.path.isdir(base):
+            real, folded = os.path.realpath(path), os.path.normcase(base)
+            real = os.path.normcase(real)
+            return real != folded and not real.startswith(
+                folded.rstrip(os.sep) + os.sep
+            )
+        current = os.path.realpath(path)
+        while not os.path.exists(current):
+            parent = os.path.dirname(current)
+            if parent == current:
+                return True
+            current = parent
+        while True:
+            try:
+                if os.path.samefile(current, base):
+                    return False
+            except OSError:
+                return True
+            parent = os.path.dirname(current)
+            if parent == current:
+                return True
+            current = parent
 
     def _finalize(self) -> bool:
         """Move outputs and unresolved derived items out; True if work dir kept."""

@@ -525,6 +525,50 @@ def test_link_below_the_output_folder_that_stays_inside_it_is_followed(tmp_path)
     assert os.listdir(inside) == ["a.txt"] and result.unresolved == []
 
 
+def test_containment_compares_folders_by_identity_not_by_spelling(
+    monkeypatch, tmp_path
+):
+    """A case-insensitive volume may spell the output folder differently
+    after links are followed; the place on disk is what counts."""
+    root = _folder(tmp_path / "in")
+    out = _folder(tmp_path / "library")
+    alias = tmp_path / "alias"
+    _symlink(alias, out)
+    write(root / "A.7z", archive({"sub/a.txt": "a"}))
+    real_realpath = os.path.realpath
+
+    def other_spelling(path, *args, **kwargs):
+        # The destination resolves to the same folder under another name,
+        # as macOS may report it in another letter case.
+        found = real_realpath(path, *args, **kwargs)
+        inside = os.path.join(str(out), "sub")
+        if found == inside or found.startswith(inside + os.sep):
+            return os.path.join(str(alias), os.path.relpath(found, str(out)))
+        return found
+
+    monkeypatch.setattr(wp.os.path, "realpath", other_spelling)
+
+    result, _ = run_pool(root, sources=[str(root / "A.7z")], output_dir=str(out))
+
+    assert result.unresolved == []
+    assert (out / "sub" / "a.txt").read_text(encoding="utf-8") == "a"
+
+
+def test_folders_that_differ_only_in_case_are_different_places(tmp_path):
+    root = _folder(tmp_path / "in")
+    out = _folder(tmp_path / "library")
+    if not _case_matters(out):
+        pytest.skip("this file system ignores letter case")
+    other = _folder(tmp_path / "LIBRARY")
+    _symlink(out / "sub", other)
+    write(root / "A.7z", archive({"sub/a.txt": "a"}))
+
+    result, _ = run_pool(root, sources=[str(root / "A.7z")], output_dir=str(out))
+
+    assert os.listdir(other) == []
+    assert [(i.name, i.reason) for i in result.unresolved] == [("a.txt", "move failed")]
+
+
 def test_output_folder_that_is_itself_a_link_elsewhere_is_used(tmp_path):
     """The chosen folder may be a link: it is where the user pointed."""
     root = _folder(tmp_path / "in")
