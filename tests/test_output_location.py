@@ -569,10 +569,61 @@ def test_move_without_hard_links_publishes_under_a_free_name(tmp_path, monkeypat
     assert not source.exists() and os.listdir(target.parent) == ["a.txt"]
 
 
+def test_default_output_folder_that_links_into_a_work_directory_is_not_used(
+    tmp_path,
+):
+    root = _folder(tmp_path / "in")
+    work = _folder(tmp_path / "other" / "temp.deepunzip-1234" / "x")
+    _symlink(root / "unzipped", work)
+    write(root / "A.7z", archive({"a.txt": "a"}))
+
+    result, _ = run_pool(root, sources=[str(root / "A.7z")])
+
+    assert os.listdir(work) == []
+    assert [(i.name, i.reason) for i in result.unresolved] == [("a.txt", "move failed")]
+    assert (root / "A.7z").exists()
+
+
 def test_output_of_a_root_inside_a_work_directory_is_refused(tmp_path):
     root = _folder(tmp_path / "other" / "temp.deepunzip-1234" / "in")
 
     assert _refusal([root], {root: root / "out"}).code == "output_in_work_dir"
+
+
+def test_identical_file_in_a_linked_work_directory_is_not_taken_as_the_output(
+    tmp_path,
+):
+    root = _folder(tmp_path / "in")
+    out = _folder(tmp_path / "library")
+    work = _folder(tmp_path / "other" / "temp.deepunzip-1234" / "x")
+    write(work / "a.txt", "a")
+    _symlink(out / "sub", work)
+    write(root / "A.7z", archive({"sub/a.txt": "a"}))
+
+    result, _ = run_pool(root, sources=[str(root / "A.7z")], output_dir=str(out))
+
+    # The copy there is removed by the next run in "other": A.7z stays.
+    assert [(i.name, i.reason) for i in result.unresolved] == [("a.txt", "move failed")]
+    assert (root / "A.7z").exists()
+
+
+def test_identical_file_linked_from_a_work_directory_is_not_taken_as_the_output(
+    tmp_path,
+):
+    root = _folder(tmp_path / "in")
+    out = _folder(tmp_path / "library")
+    work = _folder(tmp_path / "other" / "temp.deepunzip-1234")
+    write(work / "a.txt", "a")
+    try:
+        (out / "a.txt").symlink_to(work / "a.txt")
+    except (OSError, NotImplementedError):
+        pytest.skip("cannot create symbolic links here")
+    write(root / "A.7z", archive({"a.txt": "a"}))
+
+    result, _ = run_pool(root, sources=[str(root / "A.7z")], output_dir=str(out))
+
+    assert (out / "a_1.txt").read_text(encoding="utf-8") == "a"
+    assert result.unresolved == []
 
 
 # ------------------------------

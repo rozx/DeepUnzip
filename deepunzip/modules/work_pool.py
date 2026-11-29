@@ -1404,8 +1404,12 @@ class WorkPool:
         A different file with the same name is kept: `item` gets a numbered name.
         """
         destination = os.path.join(self.output_dir, self._output_relpath(item))
+        if self._leads_into_work_dir(os.path.dirname(destination)):
+            return False
         if os.path.exists(destination):
             for existing in copies.of(destination):
+                if inside_work_dir(existing):
+                    continue  # removed as a leftover later: not an output
                 if _same_content(item.path, existing, digests):
                     with contextlib.suppress(OSError):
                         os.remove(item.path)
@@ -1420,8 +1424,6 @@ class WorkPool:
         try:
             os.makedirs(os.path.dirname(destination), exist_ok=True)
         except OSError:
-            return False
-        if self._leads_into_work_dir(os.path.dirname(destination)):
             return False
         for _attempt in range(_MAX_NAME_ATTEMPTS):
             try:
@@ -1440,16 +1442,12 @@ class WorkPool:
         return True
 
     def _leads_into_work_dir(self, folder: str) -> bool:
-        """True if a link below the output folder leads `folder` into a work
-        directory, which a later run would remove as a leftover. A link
-        elsewhere is the user's choice and is followed."""
-        real, base = os.path.realpath(folder), os.path.realpath(self.output_dir)
-        try:
-            if os.path.commonpath([real, base]) == base:
-                return False
-        except ValueError:
-            pass  # another drive
-        return inside_work_dir(real)
+        """True if `folder`, as resolved on disk, is inside a work directory,
+        which a later run would remove as a leftover. That covers a link
+        below the output folder and an output folder (the default one too)
+        that is itself such a link. A link elsewhere is the user's choice and
+        is followed."""
+        return inside_work_dir(folder)
 
     def _finalize(self) -> bool:
         """Move outputs and unresolved derived items out; True if work dir kept."""
