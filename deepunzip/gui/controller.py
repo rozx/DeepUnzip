@@ -541,7 +541,11 @@ class Controller:
             return SKIP_ALL
         name = os.path.basename(path)
         prompt = vm.PasswordPrompt(
-            job.entry_id, job.root, name, t("prompt.title", name=name)
+            job.entry_id,
+            job.root,
+            name,
+            t("prompt.title", name=name),
+            folder_book=self.books.for_root(job.root).folder_file is not None,
         )
         answer = self._ask(job, prompt)
         if answer is SKIP_ALL:

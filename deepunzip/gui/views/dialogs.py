@@ -124,8 +124,19 @@ class PasswordDialog(Question):
             self._destinations.addButton(choice)
             choices.addWidget(choice)
         self.column.addLayout(choices)
-        to_folder = prompt.default_destination == vm.SAVE_FOLDER
+        to_folder = prompt.folder_book and (
+            prompt.default_destination == vm.SAVE_FOLDER
+        )
         (self.save_folder if to_folder else self.save_global).setChecked(True)
+        # The data folder's book is the global book: say so instead.
+        self.save_folder.setEnabled(prompt.folder_book)
+        self.folder_note = widgets.label(
+            "" if prompt.folder_book else t("gui.password.folder_is_global"),
+            "small",
+            wrap=True,
+        )
+        self.folder_note.setVisible(not prompt.folder_book)
+        self.column.addWidget(self.folder_note)
 
         buttons = self.add_buttons()
         self.skip_all_button = widgets.button(

@@ -1821,6 +1821,14 @@ CATALOG: dict[str, dict[str, str]] = {
         "ja": "全体のパスワード帳にもあります",
         "ko": "전역 목록에도 있음",
     },
+    "gui.password.folder_is_global": {
+        "en": "This folder is the data folder: its passwords are the global "
+        "ones, so a password that works is saved to the global book.",
+        "zh": "此文件夹就是数据文件夹：它的密码就是全局密码，因此可用的密码会保存到全局密码本。",
+        "zh-TW": "此資料夾就是設定檔資料夾：它的密碼就是全域密碼，因此可用的密碼會儲存到全域密碼本。",
+        "ja": "このフォルダーはデータフォルダーです。そのパスワードは全体のパスワードなので、" "使えたパスワードは全体のパスワード帳に保存されます。",
+        "ko": "이 폴더는 데이터 폴더입니다. 이 폴더의 비밀번호는 전체 비밀번호이므로 " "작동한 비밀번호는 전체 비밀번호 목록에 저장됩니다.",
+    },
     "gui.books.show_more": {
         "en": "Show {count} more ({hidden} not shown)",
         "zh": "再显示 {count} 个（还有 {hidden} 个未显示）",

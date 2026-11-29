@@ -102,6 +102,29 @@ def test_typed_password_opens_the_archive_and_goes_to_the_global_book(
     assert lines[-1] == "pack.7z  opened → 1 file · entered password"
 
 
+def test_prompt_says_when_the_root_has_no_folder_book_of_its_own(
+    locked, program_dir, tmp_path
+):
+    mods = _locked_root(locked, tmp_path, "mods", {"a.7z": "pa"})
+    (program_dir / "b.7z").write_bytes(b"encrypted fixture")
+    locked["needs"]["b.7z"] = "pb"
+    controller = Controller()
+    controller.add_paths([str(mods), str(program_dir)])
+    asked = _on_prompt(
+        controller,
+        lambda: controller.answer_password("pa"),
+        lambda: controller.answer_password("pb"),
+    )
+
+    controller.start()
+
+    # The data folder's book is the global book: no folder-only choice.
+    assert [(prompt.root, prompt.folder_book) for prompt, _state in asked] == [
+        (str(mods), True),
+        (str(program_dir), False),
+    ]
+
+
 def test_entry_runs_again_once_the_prompt_is_answered(locked, tmp_path):
     mods = _locked_root(locked, tmp_path, "mods", {"pack.7z": "typed"})
     controller = Controller()

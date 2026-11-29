@@ -345,6 +345,18 @@ def test_failed_entry_says_why(opened, fake_7z, tmp_path):
 # ------------------------------
 
 
+def test_password_dialog_offers_no_folder_book_where_there_is_none(opened):
+    ui = opened()
+    prompt = vm.PasswordPrompt(1, "/data", "x.7z", "?", folder_book=False)
+    dialog = PasswordDialog(prompt, ui.window)
+
+    assert dialog.save_global.isChecked()
+    assert not dialog.save_folder.isEnabled()
+    assert dialog.folder_note.text() == i18n.t("gui.password.folder_is_global")
+    assert dialog.destination() == vm.SAVE_GLOBAL
+    dialog.close()
+
+
 def test_password_dialog_answers_and_does_not_block_the_window(
     opened, locked, program_dir, tmp_path
 ):
