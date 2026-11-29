@@ -364,8 +364,19 @@ def test_save_into_a_read_only_folder_is_an_error_and_keeps_the_active_rules(
             raise PermissionError(13, "Permission denied", str(file))
         return real_os_open(file, flags, *args, **kwargs)
 
+    from deepunzip.modules import utils
+
+    real_create = utils._create_staging
+
+    def deny_staging(directory, source):
+        # On Windows the staging file is made with CreateFileW, not os.open.
+        if Path(directory) == program_dir:
+            raise PermissionError(13, "Permission denied", directory)
+        return real_create(directory, source)
+
     monkeypatch.setattr(builtins, "open", deny_writes)
     monkeypatch.setattr(os, "open", deny_creates)
+    monkeypatch.setattr(utils, "_create_staging", deny_staging)
     result = store.save([_rule(name="second")])
 
     assert not result.saved and not result.problems

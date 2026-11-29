@@ -729,6 +729,18 @@ def test_a_replace_is_tried_once_off_windows(monkeypatch, tmp_path):
     assert attempts == [1]
 
 
+def _access(sddl: str) -> tuple[bool, str]:
+    """A DACL string as (protected, entries), without bookkeeping flags."""
+    control, _, rest = sddl[2:].partition("(")
+    return ("P" in control.replace("AI", "").replace("AR", ""), "(" + rest)
+
+
+def test_the_access_comparison_ignores_only_the_auto_inherited_flag():
+    assert _access("D:PAI(A;;FA;;;SY)") == _access("D:P(A;;FA;;;SY)")
+    assert _access("D:AI(A;;FA;;;SY)") != _access("D:P(A;;FA;;;SY)")
+    assert _access("D:P(A;;FA;;;SY)") != _access("D:P(A;;FA;;;BA)")
+
+
 @pytest.mark.skipif(os.name != "nt", reason="Windows access lists")
 def test_a_save_keeps_the_windows_access_list_of_the_book(tmp_path):
     from deepunzip.modules import utils
@@ -746,7 +758,9 @@ def test_a_save_keeps_the_windows_access_list_of_the_book(tmp_path):
     book.add("beta")
     book.save()
 
-    assert utils._dacl_string(str(path)) == before
+    # Same entries, still protected. The "AI" (auto-inherited) flag is only
+    # bookkeeping for propagation and has no effect on a protected list.
+    assert _access(utils._dacl_string(str(path))) == _access(before)
     assert path.read_text(encoding="utf-8") == "alpha\nbeta\n"
 
 
