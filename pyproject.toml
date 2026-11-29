@@ -20,9 +20,18 @@ flake8 = "^6.0.0"
 mypy = "^1.5.0"
 pyinstaller = "^6.15.0"
 
+# The graphical program (`deepunzip-gui`). Optional: the console program
+# never imports it. Install with `poetry install --with gui`.
+[tool.poetry.group.gui]
+optional = true
+
+[tool.poetry.group.gui.dependencies]
+pyside6-essentials = "^6.12.0"
+
 [tool.poetry.scripts]
 deepunzip = "deepunzip.main:app"
 dz = "deepunzip.main:app"
+deepunzip-gui = "deepunzip.gui.app:main"
 # Deprecated developer aliases, removed in 3.0.0.
 main = "deepunzip.main:main_alias"
 cuz = "deepunzip.main:cuz_alias"
@@ -49,3 +58,9 @@ python_version = "3.11"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = true
+
+# The graphical toolkit is optional, so the type check must pass with and
+# without it. Nothing else may be missing.
+[[tool.mypy.overrides]]
+module = ["PySide6", "PySide6.*"]
+ignore_missing_imports = true
