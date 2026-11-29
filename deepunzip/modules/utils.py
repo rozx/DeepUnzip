@@ -173,11 +173,14 @@ def write_text_atomic(path: str, text: str, follow_link: bool = True) -> None:
     beside `path` (one reserved name, whatever the target is called, so one
     ignore rule covers every leftover), created exclusively: another save
     in progress, or a link at any name, is never touched. The staging file
-    is owner-only from its creation: on POSIX its mode is no more than the
-    owner had on the file it replaces (0600 for a new file); on Windows it
-    is created with the replaced file's access list (protected or
-    inheriting, as that file's was), or an owner-only one for a new file,
-    and a save whose access list cannot be read is refused. When `path` is
+    is never broader than the file it replaces, from its creation: on POSIX
+    its mode is owner-only, no more than the owner had (0600 for a new
+    file); on Windows a new file is owner-only, while a replacement is
+    created with the replaced file's access list (protected or inheriting,
+    as that file's was), which may grant other users what that file did,
+    and made no broader if it inherits more from its current folder. A
+    save whose access lists cannot be read, compared or set is refused.
+    When `path` is
     a link, the file it points to is replaced and the link is kept; with
     `follow_link=False` the entry at `path` itself is replaced, so a link
     put there after the caller chose `path` is never followed. On Windows a
