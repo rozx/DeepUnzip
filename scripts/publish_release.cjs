@@ -21,8 +21,9 @@ module.exports = async function publish({github, context, core, tag, sha, assetD
     if (digest(data) !== `sha256:${hash}`) throw new Error(`Checksum mismatch: ${name}`);
     return {name, data, digest: digest(data)};
   });
-  if (assets.length !== 5 || new Set(assets.map(a => a.name)).size !== 5) {
-    throw new Error('Expected five distinct platform archives');
+  // Five console archives and five graphical ones: a release is never partial.
+  if (assets.length !== 10 || new Set(assets.map(a => a.name)).size !== 10) {
+    throw new Error('Expected ten distinct archives (five console, five graphical)');
   }
   assets.push({name: 'SHA256SUMS', data: checksums, digest: digest(checksums)});
   const repo = context.repo;

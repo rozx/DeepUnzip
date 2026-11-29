@@ -45,11 +45,25 @@ DeepUnzip は、入れ子になった、パスワード付きの、分割され�
 - 入れ子のアーカイブを、新しく展開するものがなくなるまで 1 段ずつ開きます。
 - 元ファイルは、そこから展開したものがすべて成功した場合にだけ削除し、既定ではごみ箱に移します。展開できなかったものは残し、最後に理由と場所を表示します。
 - スクリプト向けに `--json` 出力と明確な終了コードを用意しています。
+- 2 つの形で提供しています。ターミナルやスクリプトで使うコマンドライン版と、キュー、パスワード帳、ルール編集のページを備えたグラフィカル版（`deepunzip-gui`）です。
 - リリースパッケージには Python と 7-Zip 26.03 が含まれているので、ほかに何もインストールする必要はありません。
 
 ## クイックスタート
 
-1. [Releases](https://github.com/rozx/DeepUnzip/releases) から、お使いのシステム用のパッケージをダウンロードします（下の「リリースパッケージ」を参照）。
+各リリースには、システムごとに 2 つのパッケージがあります（下の「リリースパッケージ」を参照）。ウィンドウで操作するグラフィカル版と、ターミナルやスクリプトで使うコマンドライン版です。展開のしかたはどちらも同じです。
+
+### グラフィカル版
+
+1. [Releases](https://github.com/rozx/DeepUnzip/releases) から、お使いのシステム用の `deepunzip-gui-…` をダウンロードして展開します。展開したファイルはまとめて置いてください。一緒に入っているフォルダーがないとプログラムは動きません。
+2. 起動します。
+   - Windows：`deepunzip-gui` フォルダーの `deepunzip-gui.exe` をダブルクリックします。
+   - macOS：先に検疫属性を外してから（「よくある質問」を参照）、`DeepUnzip.app` を開きます。
+   - Linux：`deepunzip-gui/deepunzip-gui` を実行します。
+3. フォルダーやアーカイブをウィンドウにドロップするか、「フォルダーを追加…」「ファイルを追加…」で追加し、「開始」を押します。
+
+### コマンドライン版
+
+1. [Releases](https://github.com/rozx/DeepUnzip/releases) から、お使いのシステム用の `deepunzip-…` をダウンロードします。
 2. Windows：`.zip` を展開し、処理したいフォルダーやアーカイブを `deepunzip.exe` にドラッグします。
 3. macOS / Linux：`.tar.gz` を展開し、ターミナルで実行します。
 
@@ -58,7 +72,7 @@ DeepUnzip は、入れ子になった、パスワード付きの、分割され�
    ./deepunzip ~/Downloads/archives
    ```
 
-展開されたファイルは、入力フォルダーの中の `unzipped/` に入ります。
+どちらを使っても、展開されたファイルは入力フォルダーの中の `unzipped/` に入ります。
 
 ## 使い方
 
@@ -89,7 +103,7 @@ deepunzip [オプション] <ファイルまたはフォルダー>...
 
 `passwords.txt` に 1 行に 1 つずつパスワードを書きます。パスワード帳は 2 種類あります。
 
-- 全体のパスワード帳: プログラムと同じ場所にある `passwords.txt`（ソースから実行する場合はプロジェクトのルート）。すべての入力フォルダーで使います。
+- 全体のパスワード帳: プログラムと同じ場所にある `passwords.txt`（macOS のグラフィカル版では `DeepUnzip.app` と同じ場所、ソースから実行する場合はプロジェクトのルート）。すべての入力フォルダーで使います。
 - フォルダーのパスワード帳: 入力フォルダー（または入力ファイルのあるフォルダー）にある `passwords.txt`。そのフォルダーだけで使います。
 
 複数のフォルダーを一度に処理する場合、各フォルダーには全体のパスワード帳とそのフォルダー自身のパスワード帳だけを使い、ほかのフォルダーのパスワード帳は使いません。全体のパスワードを先に、フォルダーのパスワードをその後に試します。
@@ -137,15 +151,15 @@ deepunzip [オプション] <ファイルまたはフォルダー>...
 
 ## リリースパッケージ
 
-| プラットフォーム | ファイル |
-| --- | --- |
-| Windows x64 | `deepunzip-v2.1.0-windows-x64.zip` |
-| macOS Intel | `deepunzip-v2.1.0-macos-x64.tar.gz` |
-| macOS Apple Silicon | `deepunzip-v2.1.0-macos-arm64.tar.gz` |
-| Linux x64 | `deepunzip-v2.1.0-linux-x64.tar.gz` |
-| Linux ARM64 | `deepunzip-v2.1.0-linux-arm64.tar.gz` |
+| プラットフォーム | コマンドライン版 | グラフィカル版 |
+| --- | --- | --- |
+| Windows x64 | `deepunzip-v2.1.0-windows-x64.zip` | `deepunzip-gui-v2.1.0-windows-x64.zip` |
+| macOS Intel | `deepunzip-v2.1.0-macos-x64.tar.gz` | `deepunzip-gui-v2.1.0-macos-x64.tar.gz` |
+| macOS Apple Silicon | `deepunzip-v2.1.0-macos-arm64.tar.gz` | `deepunzip-gui-v2.1.0-macos-arm64.tar.gz` |
+| Linux x64 | `deepunzip-v2.1.0-linux-x64.tar.gz` | `deepunzip-gui-v2.1.0-linux-x64.tar.gz` |
+| Linux ARM64 | `deepunzip-v2.1.0-linux-arm64.tar.gz` | `deepunzip-gui-v2.1.0-linux-arm64.tar.gz` |
 
-各パッケージにはプログラム、同梱の 7-Zip、ライセンスファイルが含まれ、リリースページには `SHA256SUMS` もあります。Linux 版は Ubuntu 24.04 でビルドしています。プログラムにはコード署名がなく、macOS 版は公証も受けていません。7-Zip の入手元とチェックサムは [7z/README.md](7z/README.md) を参照してください。
+各パッケージにはプログラム、同梱の 7-Zip、ライセンスファイルが含まれ、リリースページには 10 個すべてのアーカイブを載せた `SHA256SUMS` もあります。グラフィカル版のパッケージは展開すると `deepunzip-gui` フォルダー（macOS では `DeepUnzip.app`）になり、使用している GUI ツールキット Qt for Python のライセンス全文も `licenses/pyside6/` に入っています。Linux 版は Ubuntu 24.04 でビルドしています。プログラムにはコード署名がなく、macOS 版は公証も受けていません。7-Zip の入手元とチェックサムは [7z/README.md](7z/README.md) を参照してください。
 
 このバージョンの変更点は[リリースノート](docs/releaseNotes/v2.1.0.md)を参照してください。
 
@@ -161,11 +175,28 @@ deepunzip [オプション] <ファイルまたはフォルダー>...
 
 ### macOS で開発元を検証できないと表示される
 
-プログラムが公証を受けていないためです。ターミナルで `xattr -d com.apple.quarantine ./deepunzip` を実行してから、もう一度起動してください。
+プログラムが公証を受けていないためです。ターミナルで、コマンドライン版なら `xattr -d com.apple.quarantine ./deepunzip` を、グラフィカル版なら `xattr -dr com.apple.quarantine DeepUnzip.app` を実行してから、もう一度起動してください。
+
+グラフィカル版では、最初に開く前にこのコマンドを実行してください。検疫属性が付いたままだと、macOS がアプリを一時的な読み取り専用のコピーから実行することがあり、その場合は `DeepUnzip.app` と同じ場所にある `passwords.txt` などのファイルを読むことも保存することもできません。
+
+### グラフィカル版の動作環境は？
+
+デスクトップ環境と、下の表のいずれかのシステムが必要です。この条件はグラフィカル版のパッケージだけのもので、コマンドライン版のパッケージに GUI ツールキットは入っていません。グラフィカル版は Qt for Python（PySide6 6.12.0）で作られています。下の表は、ツールキット自身がそのバージョンについて公表している最低要件であり、DeepUnzip のパッケージで実測した値ではありません。
+
+| システム | ツールキットが公表している最低要件 |
+| --- | --- |
+| Windows | x64 |
+| macOS | macOS 14 以降（Intel、Apple Silicon） |
+| Linux x64 | glibc 2.34 以降 |
+| Linux ARM64 | glibc 2.39 以降 |
+
+Linux 版は Ubuntu 24.04 でビルドしているため、それより古いシステムでは、上の最低要件を満たしていても必要なものが足りないことがあります。
+
+macOS では、最初に起動する前に検疫属性を外してください（上の「macOS で開発元を検証できないと表示される」を参照）。Windows では、初回の起動時にコマンドライン版と同じ「Windows によって PC が保護されました」の表示が出ることがあります。
 
 ### ルールにない形でファイル名が崩されている
 
-いちばん簡単なのは、グラフィカル版（`deepunzip-gui`。今のところソースから実行します: `poetry install --with gui` のあと `poetry run deepunzip-gui`）の「名前変更ルール」ページです。ルールを新しく作り、実際のファイルで試して、結果を確かめてから保存します。保存したルールは、その後に開始するフォルダーに適用されます。グラフィカル版を使わない場合は、次の方法でファイルを直接編集できます。
+いちばん簡単なのは、グラフィカル版（`deepunzip-gui`）の「名前変更ルール」ページです。ルールを新しく作り、実際のファイルで試して、結果を確かめてから保存します。保存したルールは、その後に開始するフォルダーに適用されます。グラフィカル版を使わない場合は、次の方法でファイルを直接編集できます。
 
 内蔵のルール [`deepunzip/config/cloaked_file_rules.json`](deepunzip/config/cloaked_file_rules.json) をプログラムと同じ場所（ソースから実行する場合はプロジェクトのルート）に `cloaked_file_rules.json` という名前のままコピーし、そこにルールを追加してください。書式は [AGENTS.md](AGENTS.md) の「Renaming/Uncloaking rules」の節にあります。このファイルは内蔵のルール全体の代わりに使われ、プログラムを更新しても残ります。内容に誤りがあると、警告を表示して内蔵のルールを使います。名前に `.7z`、`.rar`、`.zip` を含まないファイルは、中身が本当にアーカイブである場合にだけ名前を変更します。新しいルールのコントリビュートも歓迎します。
 
@@ -184,7 +215,11 @@ poetry install
 
 poetry run deepunzip <ファイルまたはフォルダー>   # ソースから実行（dz でも可）
 poetry run pytest -q                               # テストを実行
-poetry run build                                   # このプラットフォーム用の単体プログラムを dist/ にビルド
+poetry run build                                   # このプラットフォーム用の単体のコマンドライン版を dist/ にビルド
+
+poetry install --with gui                          # グラフィカル版にはオプションの gui グループが必要
+poetry run deepunzip-gui                           # グラフィカル版をソースから実行
+poetry run build --gui                             # このプラットフォーム用のグラフィカル版を dist/ にビルド
 ```
 
 ビルドは対象のシステムとアーキテクチャ上で行ってください。アーキテクチャ、開発の約束事、リリース手順は [AGENTS.md](AGENTS.md) と [CLAUDE.md](CLAUDE.md) にまとめています。
@@ -193,6 +228,6 @@ poetry run build                                   # このプラットフォー
 
 ## ライセンスと謝辞
 
-DeepUnzip は MIT ライセンスで公開しています。[LICENSE](LICENSE) を参照してください。展開エンジンは [7-Zip](https://www.7-zip.org/) で、各パッケージに同梱され、7-Zip 自身のライセンス（GNU LGPL と unRAR の制限）に従います。
+DeepUnzip は MIT ライセンスで公開しています。[LICENSE](LICENSE) を参照してください。展開エンジンは [7-Zip](https://www.7-zip.org/) で、各パッケージに同梱され、7-Zip 自身のライセンス（GNU LGPL と unRAR の制限）に従います。グラフィカル版は [Qt for Python](https://doc.qt.io/qtforpython-6/)（PySide6）を GNU LGPL v3 のもとで使用しており、そのライセンス全文をグラフィカル版の各パッケージに同梱しています。
 
 作者：[Rozx](https://github.com/rozx)

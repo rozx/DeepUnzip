@@ -45,11 +45,25 @@
 - 逐層解開巢狀的壓縮檔，直到沒有新東西可解。
 - 原始檔只有在解出的內容全部處理成功後才會刪除，預設移到資源回收筒。解不開的東西會保留，並在最後寫明原因和位置。
 - 提供 `--json` 輸出和明確的結束代碼，方便寫進腳本。
+- 有兩種形式：命令列程式，用在終端機和腳本裡；圖形介面程式（`deepunzip-gui`），有任務佇列、密碼本和改名規則的編輯頁面。
 - 發布套件內附 Python 和 7-Zip 26.03，下載後直接執行。
 
 ## 快速開始
 
-1. 在 [Releases](https://github.com/rozx/DeepUnzip/releases) 下載對應系統的發布套件（見下方「發布套件」）。
+每個版本都為每種系統提供兩個發布套件（見下方「發布套件」）：圖形介面程式，開啟後是一個視窗；命令列程式，用在終端機和腳本裡。兩者解壓縮的方式完全相同。
+
+### 圖形介面程式
+
+1. 在 [Releases](https://github.com/rozx/DeepUnzip/releases) 下載對應系統的 `deepunzip-gui-…` 並解開。解出的檔案要放在一起：程式少不了跟它一起的那些資料夾。
+2. 啟動：
+   - Windows：按兩下 `deepunzip-gui` 資料夾裡的 `deepunzip-gui.exe`。
+   - macOS：先移除隔離屬性（見「常見問題」），再開啟 `DeepUnzip.app`。
+   - Linux：執行 `deepunzip-gui/deepunzip-gui`。
+3. 把資料夾或壓縮檔拖進視窗，或按「加入資料夾…」「加入檔案…」，然後按「開始」。
+
+### 命令列程式
+
+1. 在 [Releases](https://github.com/rozx/DeepUnzip/releases) 下載對應系統的 `deepunzip-…`。
 2. Windows：解開 `.zip`，把要處理的資料夾或壓縮檔拖到 `deepunzip.exe` 上。
 3. macOS / Linux：解開 `.tar.gz`，在終端機執行：
 
@@ -58,7 +72,7 @@
    ./deepunzip ~/Downloads/archives
    ```
 
-解出的檔案在輸入資料夾裡的 `unzipped/` 下。
+不論用哪個程式，解出的檔案都在輸入資料夾裡的 `unzipped/` 下。
 
 ## 用法
 
@@ -89,7 +103,7 @@ deepunzip [選項] <檔案或資料夾>...
 
 在 `passwords.txt` 裡每行寫一個密碼。密碼本有兩種：
 
-- 全域密碼本：程式旁邊的 `passwords.txt`（從原始碼執行時是專案根目錄），對所有輸入資料夾都有效；
+- 全域密碼本：程式旁邊的 `passwords.txt`（macOS 的圖形介面程式是 `DeepUnzip.app` 旁邊；從原始碼執行時是專案根目錄），對所有輸入資料夾都有效；
 - 資料夾密碼本：輸入資料夾（或輸入檔案所在資料夾）裡的 `passwords.txt`，只對這個資料夾有效。
 
 一次處理多個資料夾時，每個資料夾只使用全域密碼本和它自己的密碼本，不會拿別的資料夾的密碼本來試。先試全域密碼，再試資料夾密碼。
@@ -137,15 +151,15 @@ deepunzip [選項] <檔案或資料夾>...
 
 ## 發布套件
 
-| 平台 | 檔案 |
-| --- | --- |
-| Windows x64 | `deepunzip-v2.1.0-windows-x64.zip` |
-| macOS Intel | `deepunzip-v2.1.0-macos-x64.tar.gz` |
-| macOS Apple Silicon | `deepunzip-v2.1.0-macos-arm64.tar.gz` |
-| Linux x64 | `deepunzip-v2.1.0-linux-x64.tar.gz` |
-| Linux ARM64 | `deepunzip-v2.1.0-linux-arm64.tar.gz` |
+| 平台 | 命令列程式 | 圖形介面程式 |
+| --- | --- | --- |
+| Windows x64 | `deepunzip-v2.1.0-windows-x64.zip` | `deepunzip-gui-v2.1.0-windows-x64.zip` |
+| macOS Intel | `deepunzip-v2.1.0-macos-x64.tar.gz` | `deepunzip-gui-v2.1.0-macos-x64.tar.gz` |
+| macOS Apple Silicon | `deepunzip-v2.1.0-macos-arm64.tar.gz` | `deepunzip-gui-v2.1.0-macos-arm64.tar.gz` |
+| Linux x64 | `deepunzip-v2.1.0-linux-x64.tar.gz` | `deepunzip-gui-v2.1.0-linux-x64.tar.gz` |
+| Linux ARM64 | `deepunzip-v2.1.0-linux-arm64.tar.gz` | `deepunzip-gui-v2.1.0-linux-arm64.tar.gz` |
 
-每個套件包含程式、內附的 7-Zip 和授權檔案，Release 頁面另有 `SHA256SUMS`。Linux 版在 Ubuntu 24.04 上建置。程式沒有程式碼簽章，macOS 版也沒有經過公證。7-Zip 的來源和校驗值見 [7z/README.md](7z/README.md)。
+每個套件包含程式、內附的 7-Zip 和授權檔案，Release 頁面另有 `SHA256SUMS`，列出全部十個套件的校驗值。圖形介面套件解開後是一個 `deepunzip-gui` 資料夾（macOS 上是 `DeepUnzip.app`），另外附有圖形介面函式庫 Qt for Python 的授權條款全文，放在 `licenses/pyside6/` 裡。Linux 版在 Ubuntu 24.04 上建置。程式沒有程式碼簽章，macOS 版也沒有經過公證。7-Zip 的來源和校驗值見 [7z/README.md](7z/README.md)。
 
 這一版的變更見[發布說明](docs/releaseNotes/v2.1.0.md)。
 
@@ -161,11 +175,28 @@ deepunzip [選項] <檔案或資料夾>...
 
 ### macOS 顯示無法驗證開發者
 
-程式沒有經過公證。在終端機執行 `xattr -d com.apple.quarantine ./deepunzip` 後再執行。
+程式沒有經過公證。在終端機執行下面的指令後再啟動：命令列程式用 `xattr -d com.apple.quarantine ./deepunzip`，圖形介面程式用 `xattr -dr com.apple.quarantine DeepUnzip.app`。
+
+圖形介面程式請在第一次開啟之前就執行這道指令。隔離屬性還在的時候，macOS 可能會從一個暫時的唯讀副本執行它，這時 `DeepUnzip.app` 旁邊的 `passwords.txt` 等檔案既讀不到，也存不了。
+
+### 圖形介面程式對系統有什麼要求？
+
+需要桌面環境，以及下表中的系統。這些要求只針對圖形介面套件，命令列套件裡沒有圖形介面函式庫。圖形介面程式以 Qt for Python（PySide6 6.12.0）建置，下面是這個函式庫為該版本公布的最低需求，不是對深度解壓發布套件實測的結果：
+
+| 系統 | 圖形介面函式庫公布的最低需求 |
+| --- | --- |
+| Windows | x64 |
+| macOS | macOS 14 或更新版本，Intel 和 Apple Silicon 皆可 |
+| Linux x64 | glibc 2.34 或更新版本 |
+| Linux ARM64 | glibc 2.39 或更新版本 |
+
+Linux 版在 Ubuntu 24.04 上建置，比它舊的系統即使達到上面的最低需求，也可能缺少程式需要的東西。
+
+macOS 上第一次開啟前要先移除隔離屬性（見上面的「macOS 顯示無法驗證開發者」）。Windows 上第一次執行時，可能出現和命令列程式一樣的「Windows 已保護您的電腦」提示。
 
 ### 檔名被改成了規則沒涵蓋的樣子
 
-最方便的辦法是用圖形介面程式（`deepunzip-gui`，目前需要從原始碼執行：`poetry install --with gui` 後執行 `poetry run deepunzip-gui`）的「改名規則」頁：新增一條規則，用一個真實的檔案試一試，確認結果後儲存。儲存的規則對之後開始的資料夾生效。不用圖形介面時，也可以依下面的方法直接改檔案。
+最方便的辦法是用圖形介面程式（`deepunzip-gui`）的「改名規則」頁：新增一條規則，用一個真實的檔案試一試，確認結果後儲存。儲存的規則對之後開始的資料夾生效。不用圖形介面時，也可以依下面的方法直接改檔案。
 
 把內建規則 [`deepunzip/config/cloaked_file_rules.json`](deepunzip/config/cloaked_file_rules.json) 複製到程式旁邊（從原始碼執行時是專案根目錄），檔名仍叫 `cloaked_file_rules.json`，再在裡面加一條規則，格式見 [AGENTS.md](AGENTS.md) 的「Renaming/Uncloaking rules」一節。這個檔案會整個取代內建規則，升級程式也不會遺失；如果寫錯了，程式會提出警告並改用內建規則。檔名裡沒有 `.7z`、`.rar` 或 `.zip` 的檔案，只有內容確實是壓縮檔時才會被改名。歡迎把新規則提交回來。
 
@@ -184,7 +215,11 @@ poetry install
 
 poetry run deepunzip <檔案或資料夾>   # 從原始碼執行，也可以用 dz
 poetry run pytest -q                   # 執行測試
-poetry run build                       # 建置目前平台的獨立程式到 dist/
+poetry run build                       # 建置目前平台的獨立命令列程式到 dist/
+
+poetry install --with gui              # 圖形介面程式需要選用的 gui 相依群組
+poetry run deepunzip-gui               # 從原始碼執行圖形介面程式
+poetry run build --gui                 # 建置目前平台的圖形介面程式到 dist/
 ```
 
 要在目標系統和架構上建置。架構、開發慣例和發布流程見 [AGENTS.md](AGENTS.md) 和 [CLAUDE.md](CLAUDE.md)。
@@ -193,6 +228,6 @@ poetry run build                       # 建置目前平台的獨立程式到 di
 
 ## 授權與致謝
 
-深度解壓以 MIT 授權條款發布，見 [LICENSE](LICENSE)。解壓縮引擎是 [7-Zip](https://www.7-zip.org/)，隨每個發布套件附上，適用它自己的授權條款（GNU LGPL 和 unRAR 限制）。
+深度解壓以 MIT 授權條款發布，見 [LICENSE](LICENSE)。解壓縮引擎是 [7-Zip](https://www.7-zip.org/)，隨每個發布套件附上，適用它自己的授權條款（GNU LGPL 和 unRAR 限制）。圖形介面程式使用 [Qt for Python](https://doc.qt.io/qtforpython-6/)（PySide6），適用 GNU LGPL v3，它的授權條款全文隨每個圖形介面套件附上。
 
 作者：[Rozx](https://github.com/rozx)

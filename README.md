@@ -46,11 +46,25 @@
 - 逐层解开嵌套的压缩包，直到没有新东西可解。
 - 原文件只有在解出的内容全部处理成功后才会删除，默认移到回收站。解不开的东西会保留，并在结尾写明原因和位置。
 - 提供 `--json` 输出和明确的退出码，方便写进脚本。
+- 有两种形式：命令行程序，用在终端和脚本里；图形界面程序（`deepunzip-gui`），带任务队列、密码本和改名规则编辑页。
 - 发布包自带 Python 和 7-Zip 26.03，下载后直接运行。
 
 ## 快速开始
 
-1. 在 [Releases](https://github.com/rozx/DeepUnzip/releases) 下载对应系统的发布包（见下方「发布包」）。
+每个版本为每种系统提供两个发布包（见下方「发布包」）：图形界面程序，打开就是一个窗口；命令行程序，用在终端和脚本里。两者解压的方式完全一样。
+
+### 图形界面程序
+
+1. 在 [Releases](https://github.com/rozx/DeepUnzip/releases) 下载对应系统的 `deepunzip-gui-…` 并解开。解出的文件要放在一起：程序离不开随它一起的那些文件夹。
+2. 启动：
+   - Windows：双击 `deepunzip-gui` 文件夹里的 `deepunzip-gui.exe`。
+   - macOS：先去掉隔离属性（见「常见问题」），再打开 `DeepUnzip.app`。
+   - Linux：运行 `deepunzip-gui/deepunzip-gui`。
+3. 把文件夹或压缩包拖进窗口，或者点「添加文件夹…」「添加文件…」，然后点「开始」。
+
+### 命令行程序
+
+1. 在 [Releases](https://github.com/rozx/DeepUnzip/releases) 下载对应系统的 `deepunzip-…`。
 2. Windows：解开 `.zip`，把要处理的文件夹或压缩包拖到 `deepunzip.exe` 上。
 3. macOS / Linux：解开 `.tar.gz`，在终端运行：
 
@@ -59,7 +73,7 @@
    ./deepunzip ~/Downloads/资源
    ```
 
-解出的文件在输入文件夹里的 `unzipped/` 下。
+不论用哪个程序，解出的文件都在输入文件夹里的 `unzipped/` 下。
 
 ## 用法
 
@@ -90,7 +104,7 @@ deepunzip [选项] <文件或文件夹>...
 
 在 `passwords.txt` 里每行写一个密码。密码本有两种：
 
-- 全局密码本：程序旁边的 `passwords.txt`（从源码运行时是项目根目录），对所有输入文件夹都生效；
+- 全局密码本：程序旁边的 `passwords.txt`（macOS 的图形界面程序是 `DeepUnzip.app` 旁边；从源码运行时是项目根目录），对所有输入文件夹都生效；
 - 文件夹密码本：输入文件夹（或输入文件所在文件夹）里的 `passwords.txt`，只对这个文件夹生效。
 
 一次处理多个文件夹时，每个文件夹只用全局密码本和它自己的密码本，别的文件夹的密码本不会拿来试。先试全局密码，再试文件夹密码。
@@ -138,15 +152,15 @@ deepunzip [选项] <文件或文件夹>...
 
 ## 发布包
 
-| 平台 | 文件 |
-| --- | --- |
-| Windows x64 | `deepunzip-v2.1.0-windows-x64.zip` |
-| macOS Intel | `deepunzip-v2.1.0-macos-x64.tar.gz` |
-| macOS Apple Silicon | `deepunzip-v2.1.0-macos-arm64.tar.gz` |
-| Linux x64 | `deepunzip-v2.1.0-linux-x64.tar.gz` |
-| Linux ARM64 | `deepunzip-v2.1.0-linux-arm64.tar.gz` |
+| 平台 | 命令行程序 | 图形界面程序 |
+| --- | --- | --- |
+| Windows x64 | `deepunzip-v2.1.0-windows-x64.zip` | `deepunzip-gui-v2.1.0-windows-x64.zip` |
+| macOS Intel | `deepunzip-v2.1.0-macos-x64.tar.gz` | `deepunzip-gui-v2.1.0-macos-x64.tar.gz` |
+| macOS Apple Silicon | `deepunzip-v2.1.0-macos-arm64.tar.gz` | `deepunzip-gui-v2.1.0-macos-arm64.tar.gz` |
+| Linux x64 | `deepunzip-v2.1.0-linux-x64.tar.gz` | `deepunzip-gui-v2.1.0-linux-x64.tar.gz` |
+| Linux ARM64 | `deepunzip-v2.1.0-linux-arm64.tar.gz` | `deepunzip-gui-v2.1.0-linux-arm64.tar.gz` |
 
-每个包含有程序、自带的 7-Zip 和许可证文件，Release 页面另有 `SHA256SUMS`。Linux 版在 Ubuntu 24.04 上构建。程序没有做代码签名，macOS 也没有公证。7-Zip 的来源和校验值见 [7z/README.md](7z/README.md)。
+每个包含有程序、自带的 7-Zip 和许可证文件，Release 页面另有 `SHA256SUMS`，列出全部十个包的校验值。图形界面包解开后是一个 `deepunzip-gui` 文件夹（macOS 上是 `DeepUnzip.app`），另外带有图形界面库 Qt for Python 的许可证文本，放在 `licenses/pyside6/` 里。Linux 版在 Ubuntu 24.04 上构建。程序没有做代码签名，macOS 版也没有公证。7-Zip 的来源和校验值见 [7z/README.md](7z/README.md)。
 
 这一版的变化见[发布说明](docs/releaseNotes/v2.1.0.md)。
 
@@ -162,11 +176,28 @@ deepunzip [选项] <文件或文件夹>...
 
 ### macOS 提示无法验证开发者
 
-程序没有经过公证。在终端执行 `xattr -d com.apple.quarantine ./deepunzip` 后再运行。
+程序没有经过公证。在终端执行下面的命令后再运行：命令行程序用 `xattr -d com.apple.quarantine ./deepunzip`，图形界面程序用 `xattr -dr com.apple.quarantine DeepUnzip.app`。
+
+图形界面程序请在第一次打开之前就执行这条命令。隔离属性还在的时候，macOS 可能会从一个临时的只读副本运行它，这时 `DeepUnzip.app` 旁边的 `passwords.txt` 等文件既读不到，也保存不了。
+
+### 图形界面程序对系统有什么要求？
+
+需要桌面环境，以及下表中的系统。这些要求只针对图形界面包，命令行包里没有图形界面库。图形界面程序用 Qt for Python（PySide6 6.12.0）构建，下面是这个库为该版本公布的最低要求，不是对深度解压发布包实测的结果：
+
+| 系统 | 图形界面库公布的最低要求 |
+| --- | --- |
+| Windows | x64 |
+| macOS | macOS 14 或更高版本，Intel 和 Apple Silicon 均可 |
+| Linux x64 | glibc 2.34 或更高版本 |
+| Linux ARM64 | glibc 2.39 或更高版本 |
+
+Linux 版在 Ubuntu 24.04 上构建，比它旧的系统即使达到上面的最低要求，也可能缺少程序需要的东西。
+
+macOS 上第一次打开前要先去掉隔离属性（见上面的「macOS 提示无法验证开发者」）。Windows 上第一次运行时，可能出现和命令行程序一样的「Windows 已保护你的电脑」提示。
 
 ### 文件名被改成了规则里没有的样子
 
-最方便的办法是用图形界面程序（`deepunzip-gui`，目前需要从源码运行：`poetry install --with gui` 后执行 `poetry run deepunzip-gui`）的「改名规则」页：新建一条规则，用一个真实的文件试一试，确认结果后保存。保存的规则对之后开始的文件夹生效。不用图形界面时，也可以按下面的方法直接改文件。
+最方便的办法是用图形界面程序（`deepunzip-gui`）的「改名规则」页：新建一条规则，用一个真实的文件试一试，确认结果后保存。保存的规则对之后开始的文件夹生效。不用图形界面时，也可以按下面的方法直接改文件。
 
 把内置规则 [`deepunzip/config/cloaked_file_rules.json`](deepunzip/config/cloaked_file_rules.json) 复制到程序旁边（从源码运行时是项目根目录），文件名仍叫 `cloaked_file_rules.json`，再在里面加一条规则，格式见 [AGENTS.md](AGENTS.md) 的「Renaming/Uncloaking rules」一节。这个文件会整个替换内置规则，升级程序也不会丢；如果写错了，程序会给出警告并改用内置规则。文件名里没有 `.7z`、`.rar` 或 `.zip` 的文件，只有内容确实是压缩包时才会被改名。欢迎把新规则提交回来。
 
@@ -185,7 +216,11 @@ poetry install
 
 poetry run deepunzip <文件或文件夹>   # 从源码运行，也可以用 dz
 poetry run pytest -q                   # 运行测试
-poetry run build                       # 构建当前平台的独立程序到 dist/
+poetry run build                       # 构建当前平台的独立命令行程序到 dist/
+
+poetry install --with gui              # 图形界面程序需要可选的 gui 依赖组
+poetry run deepunzip-gui               # 从源码运行图形界面程序
+poetry run build --gui                 # 构建当前平台的图形界面程序到 dist/
 ```
 
 构建要在目标系统和架构上进行。架构、开发约定和发布流程见 [AGENTS.md](AGENTS.md) 和 [CLAUDE.md](CLAUDE.md)。
@@ -194,6 +229,6 @@ poetry run build                       # 构建当前平台的独立程序到 di
 
 ## 许可证与致谢
 
-深度解压以 MIT 许可证发布，见 [LICENSE](LICENSE)。解压引擎是 [7-Zip](https://www.7-zip.org/)，随每个发布包附带，遵循它自己的许可证（GNU LGPL 和 unRAR 限制）。
+深度解压以 MIT 许可证发布，见 [LICENSE](LICENSE)。解压引擎是 [7-Zip](https://www.7-zip.org/)，随每个发布包附带，遵循它自己的许可证（GNU LGPL 和 unRAR 限制）。图形界面程序使用 [Qt for Python](https://doc.qt.io/qtforpython-6/)（PySide6），遵循 GNU LGPL v3，它的许可证文本随每个图形界面包附带。
 
 作者：[Rozx](https://github.com/rozx)

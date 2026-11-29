@@ -45,11 +45,25 @@ DeepUnzip은 중첩되고, 암호가 걸리고, 분할되고, 이름이 위장�
 - 더 풀 것이 없을 때까지 중첩된 압축 파일을 한 단계씩 엽니다.
 - 원본 파일은 거기서 풀어낸 내용이 모두 성공했을 때만 지우며, 기본적으로 휴지통으로 옮깁니다. 풀지 못한 것은 남겨 두고, 마지막에 이유와 위치를 알려 줍니다.
 - 스크립트용으로 `--json` 출력과 명확한 종료 코드를 제공합니다.
+- 두 가지 형태로 제공합니다. 터미널과 스크립트에서 쓰는 명령줄 프로그램, 그리고 대기열과 비밀번호 목록, 규칙 편집 페이지를 갖춘 그래픽 프로그램(`deepunzip-gui`)입니다.
 - 릴리스 패키지에 Python과 7-Zip 26.03이 들어 있어 따로 설치할 것이 없습니다.
 
 ## 빠른 시작
 
-1. [Releases](https://github.com/rozx/DeepUnzip/releases)에서 사용 중인 시스템용 패키지를 내려받습니다(아래 "릴리스 패키지" 참고).
+릴리스마다 시스템별로 패키지가 두 개씩 있습니다(아래 "릴리스 패키지" 참고). 창을 띄워 쓰는 그래픽 프로그램과, 터미널과 스크립트에서 쓰는 명령줄 프로그램입니다. 압축을 푸는 방식은 둘 다 같습니다.
+
+### 그래픽 프로그램
+
+1. [Releases](https://github.com/rozx/DeepUnzip/releases)에서 사용 중인 시스템용 `deepunzip-gui-…`를 내려받아 풉니다. 풀린 파일은 한곳에 그대로 두세요. 함께 들어 있는 폴더가 없으면 프로그램이 실행되지 않습니다.
+2. 실행합니다.
+   - Windows: `deepunzip-gui` 폴더의 `deepunzip-gui.exe`를 두 번 클릭합니다.
+   - macOS: 먼저 격리 속성을 지운 다음("자주 묻는 질문" 참고) `DeepUnzip.app`을 엽니다.
+   - Linux: `deepunzip-gui/deepunzip-gui`를 실행합니다.
+3. 폴더나 압축 파일을 창에 끌어다 놓거나 "폴더 추가…", "파일 추가…"로 넣은 다음 "시작"을 누릅니다.
+
+### 명령줄 프로그램
+
+1. [Releases](https://github.com/rozx/DeepUnzip/releases)에서 사용 중인 시스템용 `deepunzip-…`를 내려받습니다.
 2. Windows: `.zip`을 풀고, 처리할 폴더나 압축 파일을 `deepunzip.exe` 위로 끌어다 놓습니다.
 3. macOS / Linux: `.tar.gz`를 풀고 터미널에서 실행합니다.
 
@@ -58,7 +72,7 @@ DeepUnzip은 중첩되고, 암호가 걸리고, 분할되고, 이름이 위장�
    ./deepunzip ~/Downloads/archives
    ```
 
-풀린 파일은 입력한 폴더 안의 `unzipped/`에 들어갑니다.
+어느 프로그램을 쓰든 풀린 파일은 입력한 폴더 안의 `unzipped/`에 들어갑니다.
 
 ## 사용법
 
@@ -89,7 +103,7 @@ deepunzip [옵션] <파일 또는 폴더>...
 
 `passwords.txt`에 한 줄에 하나씩 비밀번호를 적습니다. 비밀번호 목록은 두 종류입니다.
 
-- 전역 목록: 프로그램과 같은 위치의 `passwords.txt`(소스에서 실행할 때는 프로젝트 루트). 모든 입력 폴더에 사용합니다.
+- 전역 목록: 프로그램과 같은 위치의 `passwords.txt`(macOS의 그래픽 프로그램은 `DeepUnzip.app`과 같은 위치, 소스에서 실행할 때는 프로젝트 루트). 모든 입력 폴더에 사용합니다.
 - 폴더 목록: 입력 폴더(또는 입력 파일이 있는 폴더)의 `passwords.txt`. 그 폴더에만 사용합니다.
 
 여러 폴더를 한 번에 처리할 때 각 폴더에는 전역 목록과 그 폴더 자신의 목록만 사용하며, 다른 폴더의 목록은 사용하지 않습니다. 전역 비밀번호를 먼저, 폴더 비밀번호를 그다음에 시도합니다.
@@ -137,15 +151,15 @@ deepunzip [옵션] <파일 또는 폴더>...
 
 ## 릴리스 패키지
 
-| 플랫폼 | 파일 |
-| --- | --- |
-| Windows x64 | `deepunzip-v2.1.0-windows-x64.zip` |
-| macOS Intel | `deepunzip-v2.1.0-macos-x64.tar.gz` |
-| macOS Apple Silicon | `deepunzip-v2.1.0-macos-arm64.tar.gz` |
-| Linux x64 | `deepunzip-v2.1.0-linux-x64.tar.gz` |
-| Linux ARM64 | `deepunzip-v2.1.0-linux-arm64.tar.gz` |
+| 플랫폼 | 명령줄 프로그램 | 그래픽 프로그램 |
+| --- | --- | --- |
+| Windows x64 | `deepunzip-v2.1.0-windows-x64.zip` | `deepunzip-gui-v2.1.0-windows-x64.zip` |
+| macOS Intel | `deepunzip-v2.1.0-macos-x64.tar.gz` | `deepunzip-gui-v2.1.0-macos-x64.tar.gz` |
+| macOS Apple Silicon | `deepunzip-v2.1.0-macos-arm64.tar.gz` | `deepunzip-gui-v2.1.0-macos-arm64.tar.gz` |
+| Linux x64 | `deepunzip-v2.1.0-linux-x64.tar.gz` | `deepunzip-gui-v2.1.0-linux-x64.tar.gz` |
+| Linux ARM64 | `deepunzip-v2.1.0-linux-arm64.tar.gz` | `deepunzip-gui-v2.1.0-linux-arm64.tar.gz` |
 
-각 패키지에는 프로그램, 함께 들어 있는 7-Zip, 라이선스 파일이 있으며, 릴리스 페이지에는 `SHA256SUMS`도 있습니다. Linux 버전은 Ubuntu 24.04에서 빌드합니다. 프로그램에는 코드 서명이 없고, macOS 버전은 공증도 받지 않았습니다. 7-Zip의 출처와 체크섬은 [7z/README.md](7z/README.md)를 참고하세요.
+각 패키지에는 프로그램, 함께 들어 있는 7-Zip, 라이선스 파일이 있으며, 릴리스 페이지에는 압축 파일 열 개를 모두 적은 `SHA256SUMS`도 있습니다. 그래픽 프로그램 패키지는 풀면 `deepunzip-gui` 폴더(macOS에서는 `DeepUnzip.app`)가 되며, 사용한 GUI 툴킷인 Qt for Python의 라이선스 전문도 `licenses/pyside6/`에 들어 있습니다. Linux 버전은 Ubuntu 24.04에서 빌드합니다. 프로그램에는 코드 서명이 없고, macOS 버전은 공증도 받지 않았습니다. 7-Zip의 출처와 체크섬은 [7z/README.md](7z/README.md)를 참고하세요.
 
 이번 버전의 변경 사항은 [릴리스 노트](docs/releaseNotes/v2.1.0.md)를 참고하세요.
 
@@ -161,11 +175,28 @@ deepunzip [옵션] <파일 또는 폴더>...
 
 ### macOS에서 개발자를 확인할 수 없다고 나옵니다
 
-프로그램이 공증을 받지 않았기 때문입니다. 터미널에서 `xattr -d com.apple.quarantine ./deepunzip`을 실행한 뒤 다시 실행하세요.
+프로그램이 공증을 받지 않았기 때문입니다. 터미널에서 명령줄 프로그램은 `xattr -d com.apple.quarantine ./deepunzip`을, 그래픽 프로그램은 `xattr -dr com.apple.quarantine DeepUnzip.app`을 실행한 뒤 다시 실행하세요.
+
+그래픽 프로그램은 처음 열기 전에 이 명령을 실행하세요. 격리 속성이 남아 있으면 macOS가 앱을 임시 읽기 전용 사본에서 실행할 수 있고, 그러면 `DeepUnzip.app`과 같은 위치에 있는 `passwords.txt` 같은 파일을 읽지도 저장하지도 못합니다.
+
+### 그래픽 프로그램을 쓰려면 무엇이 필요한가요?
+
+데스크톱 환경과 아래 표의 시스템 중 하나가 필요합니다. 이 조건은 그래픽 프로그램 패키지에만 해당하며, 명령줄 프로그램 패키지에는 GUI 툴킷이 들어 있지 않습니다. 그래픽 프로그램은 Qt for Python(PySide6 6.12.0)으로 만들었습니다. 아래는 툴킷이 그 버전에 대해 직접 공개한 최소 요구 사항이며, DeepUnzip 패키지로 실제 측정한 값이 아닙니다.
+
+| 시스템 | 툴킷이 공개한 최소 요구 사항 |
+| --- | --- |
+| Windows | x64 |
+| macOS | macOS 14 이상(Intel, Apple Silicon) |
+| Linux x64 | glibc 2.34 이상 |
+| Linux ARM64 | glibc 2.39 이상 |
+
+Linux 버전은 Ubuntu 24.04에서 빌드하므로, 그보다 오래된 시스템에서는 위의 최소 요구 사항을 충족해도 필요한 것이 빠져 있을 수 있습니다.
+
+macOS에서는 처음 실행하기 전에 격리 속성을 지우세요(위의 "macOS에서 개발자를 확인할 수 없다고 나옵니다" 참고). Windows에서는 처음 실행할 때 명령줄 프로그램과 같은 "Windows의 PC 보호" 창이 뜰 수 있습니다.
 
 ### 규칙에 없는 방식으로 파일 이름이 망가져 있습니다
 
-가장 쉬운 방법은 그래픽 프로그램(`deepunzip-gui`. 지금은 소스에서 실행합니다: `poetry install --with gui` 다음에 `poetry run deepunzip-gui`)의 "이름 변경 규칙" 페이지입니다. 규칙을 새로 만들고 실제 파일로 시험해 본 뒤, 결과를 확인하고 저장하세요. 저장한 규칙은 그 뒤에 시작하는 폴더에 적용됩니다. 그래픽 프로그램을 쓰지 않을 때는 아래 방법으로 파일을 직접 고칠 수 있습니다.
+가장 쉬운 방법은 그래픽 프로그램(`deepunzip-gui`)의 "이름 변경 규칙" 페이지입니다. 규칙을 새로 만들고 실제 파일로 시험해 본 뒤, 결과를 확인하고 저장하세요. 저장한 규칙은 그 뒤에 시작하는 폴더에 적용됩니다. 그래픽 프로그램을 쓰지 않을 때는 아래 방법으로 파일을 직접 고칠 수 있습니다.
 
 기본 규칙 [`deepunzip/config/cloaked_file_rules.json`](deepunzip/config/cloaked_file_rules.json)을 프로그램과 같은 위치(소스에서 실행할 때는 프로젝트 루트)에 `cloaked_file_rules.json`이라는 이름 그대로 복사하고 거기에 규칙을 추가하세요. 형식은 [AGENTS.md](AGENTS.md)의 "Renaming/Uncloaking rules" 절에 있습니다. 이 파일은 기본 규칙 전체를 대신하며 프로그램을 업그레이드해도 남습니다. 내용에 오류가 있으면 경고를 표시하고 기본 규칙을 사용합니다. 이름에 `.7z`, `.rar`, `.zip`이 없는 파일은 내용이 실제로 압축 파일일 때만 이름을 바꿉니다. 새 규칙 기여도 환영합니다.
 
@@ -184,7 +215,11 @@ poetry install
 
 poetry run deepunzip <파일 또는 폴더>   # 소스에서 실행(dz도 가능)
 poetry run pytest -q                     # 테스트 실행
-poetry run build                         # 현재 플랫폼용 단독 실행 프로그램을 dist/에 빌드
+poetry run build                         # 현재 플랫폼용 단독 실행 명령줄 프로그램을 dist/에 빌드
+
+poetry install --with gui                # 그래픽 프로그램에는 선택 그룹 gui가 필요
+poetry run deepunzip-gui                 # 그래픽 프로그램을 소스에서 실행
+poetry run build --gui                   # 현재 플랫폼용 그래픽 프로그램을 dist/에 빌드
 ```
 
 빌드는 대상 시스템과 아키텍처에서 해야 합니다. 구조, 개발 규칙, 릴리스 절차는 [AGENTS.md](AGENTS.md)와 [CLAUDE.md](CLAUDE.md)에 정리되어 있습니다.
@@ -193,6 +228,6 @@ poetry run build                         # 현재 플랫폼용 단독 실행 프
 
 ## 라이선스와 감사의 말
 
-DeepUnzip은 MIT 라이선스로 공개합니다. [LICENSE](LICENSE)를 참고하세요. 압축 해제 엔진은 [7-Zip](https://www.7-zip.org/)으로, 모든 패키지에 함께 들어 있으며 7-Zip 자체의 라이선스(GNU LGPL과 unRAR 제한)를 따릅니다.
+DeepUnzip은 MIT 라이선스로 공개합니다. [LICENSE](LICENSE)를 참고하세요. 압축 해제 엔진은 [7-Zip](https://www.7-zip.org/)으로, 모든 패키지에 함께 들어 있으며 7-Zip 자체의 라이선스(GNU LGPL과 unRAR 제한)를 따릅니다. 그래픽 프로그램은 [Qt for Python](https://doc.qt.io/qtforpython-6/)(PySide6)을 GNU LGPL v3에 따라 사용하며, 그 라이선스 전문은 모든 그래픽 프로그램 패키지에 함께 들어 있습니다.
 
 만든 사람: [Rozx](https://github.com/rozx)

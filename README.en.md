@@ -45,11 +45,25 @@ Doing this by hand means opening archives one by one, trying passwords, moving v
 - Opens nested archives level by level until there is nothing new to extract.
 - Deletes an original only when everything extracted from it succeeded, and moves it to the recycle bin by default. Anything it cannot extract is kept, and the final summary says why and where.
 - Offers `--json` output and clear exit codes for scripts.
+- Comes in two forms: a command-line program for the terminal and for scripts, and a graphical program (`deepunzip-gui`) with a queue, password lists and a rule editor.
 - Release packages bundle Python and 7-Zip 26.03, so there is nothing else to install.
 
 ## Quick start
 
-1. Download the package for your system from [Releases](https://github.com/rozx/DeepUnzip/releases) (see "Release packages" below).
+Every release has two packages for each system (see "Release packages" below): the graphical program, which opens a window, and the command-line program, for the terminal and for scripts. Both extract in the same way.
+
+### Graphical program
+
+1. Download `deepunzip-gui-…` for your system from [Releases](https://github.com/rozx/DeepUnzip/releases) and unpack it. Keep the unpacked files together: the program cannot run without the folders that come with it.
+2. Start it:
+   - Windows: double-click `deepunzip-gui.exe` in the `deepunzip-gui` folder.
+   - macOS: remove the quarantine attribute first (see the FAQ), then open `DeepUnzip.app`.
+   - Linux: run `deepunzip-gui/deepunzip-gui`.
+3. Drop folders or archives on the window, or use **Add folder…** and **Add files…**, then press **Start**.
+
+### Command-line program
+
+1. Download `deepunzip-…` for your system from [Releases](https://github.com/rozx/DeepUnzip/releases).
 2. Windows: unpack the `.zip`, then drag the folder or archives onto `deepunzip.exe`.
 3. macOS / Linux: unpack the `.tar.gz` and run it in a terminal:
 
@@ -58,7 +72,7 @@ Doing this by hand means opening archives one by one, trying passwords, moving v
    ./deepunzip ~/Downloads/archives
    ```
 
-Extracted files end up in `unzipped/` inside the folder you passed in.
+With either program, extracted files end up in `unzipped/` inside the folder you gave it.
 
 ## Usage
 
@@ -89,7 +103,7 @@ By default the extracted files go to `unzipped/` in the input folder. `--output 
 
 Write one password per line in `passwords.txt`. There are two kinds of password book:
 
-- the global book: `passwords.txt` next to the program (the project root when running from source), used for every input folder;
+- the global book: `passwords.txt` next to the program (next to `DeepUnzip.app` for the macOS app; the project root when running from source), used for every input folder;
 - a folder book: `passwords.txt` in the input folder (or the folder that holds the input file), used for that folder only.
 
 When several folders are processed in one run, each folder is tried with the global book and its own book; another folder's book is not used. Global passwords are tried first, then the folder's passwords.
@@ -137,15 +151,15 @@ If a run is interrupted, the next run puts moved volumes back where they were, a
 
 ## Release packages
 
-| Platform | File |
-| --- | --- |
-| Windows x64 | `deepunzip-v2.1.0-windows-x64.zip` |
-| macOS Intel | `deepunzip-v2.1.0-macos-x64.tar.gz` |
-| macOS Apple Silicon | `deepunzip-v2.1.0-macos-arm64.tar.gz` |
-| Linux x64 | `deepunzip-v2.1.0-linux-x64.tar.gz` |
-| Linux ARM64 | `deepunzip-v2.1.0-linux-arm64.tar.gz` |
+| Platform | Command-line program | Graphical program |
+| --- | --- | --- |
+| Windows x64 | `deepunzip-v2.1.0-windows-x64.zip` | `deepunzip-gui-v2.1.0-windows-x64.zip` |
+| macOS Intel | `deepunzip-v2.1.0-macos-x64.tar.gz` | `deepunzip-gui-v2.1.0-macos-x64.tar.gz` |
+| macOS Apple Silicon | `deepunzip-v2.1.0-macos-arm64.tar.gz` | `deepunzip-gui-v2.1.0-macos-arm64.tar.gz` |
+| Linux x64 | `deepunzip-v2.1.0-linux-x64.tar.gz` | `deepunzip-gui-v2.1.0-linux-x64.tar.gz` |
+| Linux ARM64 | `deepunzip-v2.1.0-linux-arm64.tar.gz` | `deepunzip-gui-v2.1.0-linux-arm64.tar.gz` |
 
-Each package contains the program, the bundled 7-Zip and the license files; the release page also has `SHA256SUMS`. The Linux builds are made on Ubuntu 24.04. The program is not code-signed, and the macOS builds are not notarized. See [7z/README.md](7z/README.md) for where 7-Zip comes from and its checksums.
+Each package contains the program, the bundled 7-Zip and the license files; the release page also has `SHA256SUMS`, which lists all ten archives. A graphical package unpacks to a `deepunzip-gui` folder (to `DeepUnzip.app` on macOS) and also carries the license texts of its graphical toolkit, Qt for Python, in `licenses/pyside6/`. The Linux builds are made on Ubuntu 24.04. The programs are not code-signed, and the macOS builds are not notarized. See [7z/README.md](7z/README.md) for where 7-Zip comes from and its checksums.
 
 See the [release notes](docs/releaseNotes/v2.1.0.md) for what changed in this version.
 
@@ -161,11 +175,28 @@ The program is not code-signed, so this may appear the first time you run it. Cl
 
 ### macOS says the developer cannot be verified
 
-The program is not notarized. Run `xattr -d com.apple.quarantine ./deepunzip` in a terminal, then start it again.
+The programs are not notarized. In a terminal, run `xattr -d com.apple.quarantine ./deepunzip` for the command-line program, or `xattr -dr com.apple.quarantine DeepUnzip.app` for the graphical program, then start it again.
+
+For the graphical program, do this before you open it for the first time. While the quarantine attribute is still there, macOS may run the app from a temporary read-only copy, and then the files next to `DeepUnzip.app`, such as `passwords.txt`, are neither read nor saved.
+
+### What does the graphical program need?
+
+A desktop session and one of the systems below. This applies to the graphical package only; the command-line package does not contain the graphical toolkit. The graphical program is built with Qt for Python (PySide6 6.12.0), and these are the minimums the toolkit itself publishes for that version, not something measured on the DeepUnzip package:
+
+| System | Minimum published by the toolkit |
+| --- | --- |
+| Windows | x64 |
+| macOS | macOS 14 or later, Intel or Apple Silicon |
+| Linux x64 | glibc 2.34 or later |
+| Linux ARM64 | glibc 2.39 or later |
+
+The Linux packages are built on Ubuntu 24.04, so an older system can lack something they need even when it meets the toolkit's minimum.
+
+On macOS, remove the quarantine attribute before the first start (see "macOS says the developer cannot be verified" above). On Windows, the first start may show the same "Windows protected your PC" notice as the command-line program.
 
 ### File names are mangled in a way the rules don't cover
 
-The easiest way is the **Rename rules** page of the graphical program (`deepunzip-gui`; for now it runs from source: `poetry install --with gui`, then `poetry run deepunzip-gui`): create a rule, try it on a real file, and save it once the result is right. Saved rules apply to folders started afterwards. Without the graphical program, edit the file yourself as follows.
+The easiest way is the **Rename rules** page of the graphical program (`deepunzip-gui`): create a rule, try it on a real file, and save it once the result is right. Saved rules apply to folders started afterwards. Without the graphical program, edit the file yourself as follows.
 
 Copy the built-in rules, [`deepunzip/config/cloaked_file_rules.json`](deepunzip/config/cloaked_file_rules.json), next to the program (the project root when running from source), keep the name `cloaked_file_rules.json`, and add a rule to the copy; the format is described in the "Renaming/Uncloaking rules" section of [AGENTS.md](AGENTS.md). That file replaces the built-in rules as a whole and survives an upgrade; if it has a mistake, DeepUnzip warns and uses the built-in rules. A file without `.7z`, `.rar` or `.zip` in its name is renamed only when its content really is an archive. New rules are welcome as contributions.
 
@@ -184,7 +215,11 @@ poetry install
 
 poetry run deepunzip <file or folder>   # run from source; dz works too
 poetry run pytest -q                     # run the tests
-poetry run build                         # build a standalone program for this platform into dist/
+poetry run build                         # build the standalone command-line program for this platform into dist/
+
+poetry install --with gui                # the graphical program needs the optional gui group
+poetry run deepunzip-gui                 # run the graphical program from source
+poetry run build --gui                   # build the graphical program for this platform into dist/
 ```
 
 Build on the target system and architecture. Architecture, conventions and the release process are described in [AGENTS.md](AGENTS.md) and [CLAUDE.md](CLAUDE.md).
@@ -193,6 +228,6 @@ After changing the terminal output, regenerate the screenshot above with `poetry
 
 ## License and credits
 
-DeepUnzip is released under the MIT license; see [LICENSE](LICENSE). Its extraction engine is [7-Zip](https://www.7-zip.org/), which ships with every package under its own license (GNU LGPL with the unRAR restriction).
+DeepUnzip is released under the MIT license; see [LICENSE](LICENSE). Its extraction engine is [7-Zip](https://www.7-zip.org/), which ships with every package under its own license (GNU LGPL with the unRAR restriction). The graphical program is built with [Qt for Python](https://doc.qt.io/qtforpython-6/) (PySide6), used under the GNU LGPL v3; its license texts ship with every graphical package.
 
 Author: [Rozx](https://github.com/rozx)
