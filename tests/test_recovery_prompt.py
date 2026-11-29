@@ -545,3 +545,37 @@ def test_a_volume_that_cannot_be_found_keeps_its_folder_through_a_whole_run(
     left = RenameHistory.load_pending(str(root))
     assert left is not None
     assert [entry["renamed"] for entry in left.entries] == [str(stranded)]
+
+
+def test_a_relocated_volume_this_run_deleted_lets_its_record_go(
+    fake_7z, monkeypatch, tmp_path
+):
+    """The record of a stranded volume is kept while the volume may still
+    exist somewhere. Once this run used it and deleted it, nothing is left
+    to protect: the record goes, and so does the history file."""
+    from deepunzip.modules import rename_history
+
+    root = tmp_path / "root"
+    home = root / "src" / "Y.7z"
+    moved = root / "moved" / "Y.7z"
+    home.parent.mkdir(parents=True)
+    moved.parent.mkdir()
+    moved.write_bytes(b"archive")
+    RenameHistory(str(root)).record(str(home), str(moved), kind="relocation")
+    fake_7z["contents"]["Y.7z"] = {"inside.txt": "x"}
+    real_replace = rename_history.os.replace
+
+    def cannot_go_home(src, dst):
+        if os.path.abspath(src) == str(moved):
+            raise PermissionError(13, "Permission denied")
+        return real_replace(src, dst)
+
+    # The volume cannot be moved home at startup, so its record stays; the
+    # run then finds it where it is, uses it and deletes it.
+    monkeypatch.setattr(rename_history.os, "replace", cannot_go_home)
+
+    results = main.extract_files([str(root)], use_recycle_bin=False, interactive=False)
+
+    assert str(moved) in results[0].deleted_sources and not moved.exists()
+    left = RenameHistory.load_pending(str(root))
+    assert left is None or all(entry["renamed"] != str(moved) for entry in left.entries)

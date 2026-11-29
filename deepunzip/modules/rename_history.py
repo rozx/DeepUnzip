@@ -122,13 +122,22 @@ class RenameHistory:
         return [e for e in self.entries if e.get("kind") == KIND_UNCLOAK]
 
     def clear_for(self, renamed_path: str) -> int:
-        """Drop the uncloak entries of a deleted source. Returns count."""
+        """Drop the entries of a source this run deleted. Returns count.
+
+        That is its uncloak entries, and the relocation record of a volume
+        found where an interrupted run had moved it: this run used it and
+        deleted it, so no work directory needs to be kept for it. A volume
+        that merely disappeared is not passed here and keeps its record.
+        """
         target = os.path.abspath(renamed_path)
         before = len(self.entries)
         self.entries = [
             e
             for e in self.entries
-            if not (e.get("kind") == KIND_UNCLOAK and e["renamed"] == target)
+            if not (
+                e.get("kind", KIND_UNCLOAK) in (KIND_UNCLOAK, KIND_RELOCATION)
+                and e["renamed"] == target
+            )
         ]
         cleared = before - len(self.entries)
         if cleared:
