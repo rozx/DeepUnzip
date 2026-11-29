@@ -424,12 +424,11 @@ class Controller:
         control = job.batch.control
         if control.cancelled:
             return up.EntryFinished(job.entry_id, EntryState.WAITING)
-        try:
-            # Without this check a missing engine would be reported as "not
-            # a valid archive" for every file, after names were restored.
-            archive_utils.resolve_seven_zip_path()
-        except archive_utils.SevenZipNotFoundError as exc:
-            return _failed(job, t("error.engine", detail=exc))
+        # Without this check a missing engine would be reported as "not a
+        # valid archive" for every file, after names were restored.
+        problem = engine_problem()
+        if problem is not None:
+            return _failed(job, problem)
         output_dirs = (
             {path: job.chosen_output for path in job.paths}
             if job.chosen_output is not None
@@ -664,6 +663,19 @@ class Controller:
                 entry.result = update.result
                 self._changed("entry", entry.id)
         self._advance()
+
+
+def engine_problem() -> Optional[str]:
+    """Why the bundled 7-Zip cannot be used, or None when it is there.
+
+    The one engine check of the graphical program: before each entry, before
+    the window opens and in the self-check (`app.py`).
+    """
+    try:
+        archive_utils.resolve_seven_zip_path()
+    except archive_utils.SevenZipNotFoundError as exc:
+        return t("error.engine", detail=exc)
+    return None
 
 
 def _drop_lines(live: vm.LiveView, item_ids: Sequence[int]) -> None:

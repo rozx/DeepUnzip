@@ -2316,6 +2316,43 @@ CATALOG: dict[str, dict[str, str]] = {
         "ja": "編集を続ける",
         "ko": "계속 편집",
     },
+    # ---------- gui: self-check and start-up errors ----------
+    "gui.start.toolkit_failed": {
+        "en": "The graphical toolkit (PySide6) could not be loaded: {detail}",
+        "zh": "无法加载图形界面库（PySide6）：{detail}",
+        "zh-TW": "無法載入圖形介面程式庫（PySide6）：{detail}",
+        "ja": "グラフィカルツールキット（PySide6）を読み込めませんでした: {detail}",
+        "ko": "그래픽 툴킷(PySide6)을 불러올 수 없습니다: {detail}",
+    },
+    "gui.start.window_failed": {
+        "en": "The window could not be opened: {detail}",
+        "zh": "无法打开窗口：{detail}",
+        "zh-TW": "無法開啟視窗：{detail}",
+        "ja": "ウィンドウを開けませんでした: {detail}",
+        "ko": "창을 열 수 없습니다: {detail}",
+    },
+    "gui.self_check.unfinished": {
+        "en": "The self-check did not finish: the program ended while it "
+        "loaded the graphical toolkit or built its window.",
+        "zh": "自检没有完成：程序在加载图形界面库或创建窗口时结束了。",
+        "zh-TW": "自我檢查沒有完成：程式在載入圖形介面程式庫或建立視窗時結束了。",
+        "ja": "セルフチェックは完了しませんでした。グラフィカルツールキットの読み込み中、" "またはウィンドウの作成中にプログラムが終了しました。",
+        "ko": "자체 점검이 끝나지 않았습니다. 그래픽 툴킷을 불러오거나 창을 만드는 동안 " "프로그램이 종료되었습니다.",
+    },
+    "gui.self_check.report_missing": {
+        "en": "--self-check-report needs the name of a file.",
+        "zh": "--self-check-report 需要一个文件名。",
+        "zh-TW": "--self-check-report 需要一個檔案名稱。",
+        "ja": "--self-check-report にはファイル名が必要です。",
+        "ko": "--self-check-report에는 파일 이름이 필요합니다.",
+    },
+    "gui.self_check.report_failed": {
+        "en": "The self-check report could not be written to {path}: {detail}",
+        "zh": "无法把自检报告写入 {path}：{detail}",
+        "zh-TW": "無法把自我檢查報告寫入 {path}：{detail}",
+        "ja": "セルフチェックのレポートを {path} に書き込めませんでした: {detail}",
+        "ko": "자체 점검 보고서를 {path}에 쓸 수 없습니다: {detail}",
+    },
 }
 
 # Chinese regions and scripts written in Traditional characters.
