@@ -35,15 +35,17 @@ def _titles(window):
 def test_window_starts_on_the_tasks_page(window):
     assert window.pages.currentWidget() is window.tasks
     assert window.rail.tasks.isChecked()
-    assert len(_titles(window)) == 1
+    assert _titles(window)[0] == "Tasks"
 
 
 def test_pages_are_shown_in_their_order_whatever_the_order_of_adding(window):
-    window.add_page("Settings", QLabel("s"), rail_module.ORDER_SETTINGS)
-    window.add_page("Passwords", QLabel("p"), rail_module.ORDER_PASSWORDS)
-    window.add_page("Rules", QLabel("r"), rail_module.ORDER_RULES)
+    window.add_page("Test settings", QLabel("s"), rail_module.ORDER_SETTINGS)
+    window.add_page("Test passwords", QLabel("p"), rail_module.ORDER_PASSWORDS)
+    window.add_page("Test rules", QLabel("r"), rail_module.ORDER_RULES)
 
-    assert _titles(window)[1:] == ["Passwords", "Rules", "Settings"]
+    # Whatever pages the window has of its own, these three stand in order.
+    added = [title for title in _titles(window) if title.startswith("Test ")]
+    assert added == ["Test passwords", "Test rules", "Test settings"]
     assert window.rail.tasks is window.rail.page_buttons()[0]
 
 

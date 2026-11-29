@@ -20,7 +20,7 @@ from deepunzip.gui import theme
 from deepunzip.gui import view_model as vm
 from deepunzip.gui.controller import Controller
 from deepunzip.gui.views import widgets
-from deepunzip.gui.views.detail import DetailPane
+from deepunzip.gui.views.detail import EntryTabs
 from deepunzip.gui.views.queue_list import QueueList
 from deepunzip.gui.views.services import Services, app_icon_path
 from deepunzip.modules.i18n import t
@@ -214,8 +214,10 @@ class TasksPage(QFrame):
         self.queue = QueueList()
         queue_layout.addWidget(self.queue, 1)
         row.addWidget(queue_column)
-        self.detail = DetailPane()
-        row.addWidget(self.detail, 1)
+        # The state page and, on a second tab, the folder passwords.
+        self.entry_tabs = EntryTabs()
+        self.detail = self.entry_tabs.state
+        row.addWidget(self.entry_tabs, 1)
         self.body.addWidget(split)
         self._split = split
 
@@ -333,4 +335,4 @@ class TasksPage(QFrame):
         def about(note: tuple[Optional[int], str]) -> str:
             return note[1] if entry is not None and entry.id == note[0] else ""
 
-        self.detail.refresh(entry, about(self._refusal), about(self._open_failed))
+        self.entry_tabs.refresh(entry, about(self._refusal), about(self._open_failed))

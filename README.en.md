@@ -98,6 +98,8 @@ The empty password is always tried first. Lines starting with `#` are comments; 
 
 When no password works, DeepUnzip asks whether to enter a password, skip this archive, or skip all further password questions. A password you enter that opens a file is appended to the `passwords.txt` next to the program. The output never shows a password, only its position, such as "password #2".
 
+In the graphical program (`deepunzip-gui`) both books can be edited in place. Select a folder on the Tasks page: its Folder passwords tab shows that folder's book, where you can add a password, remove one, or move one to the global book. The Global passwords page shows the global book, where you can add and remove passwords; removing asks first. Passwords are shown as plain text, and every change is saved at once. A password added while a folder is being extracted is tried on the archives that are opened or retried after that. The number in front of a password is its current position; after the list has changed, the numbers in the result of a finished folder may no longer match it.
+
 ### Language
 
 The output is available in English, Simplified Chinese, Traditional Chinese, Japanese and Korean. It follows the system UI language, and systems in any other language get English. Set the `DEEPUNZIP_LANG` environment variable to `en`, `zh`, `zh-TW`, `ja` or `ko` to choose.

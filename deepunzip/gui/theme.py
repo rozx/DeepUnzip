@@ -42,6 +42,9 @@ SPACING = 12
 SPACING_LARGE = 20
 MARGIN = 24
 ICON_SIZE = 96
+# Password books: the tabs of the detail pane, the number of a password.
+TAB_HEIGHT = 44
+NUMBER_WIDTH = 44
 
 # ---------- fonts ----------
 # The interface uses the system's own font. Paths and file names use the
@@ -373,5 +376,47 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{
 }}
 QScrollBar:horizontal {{
     height: 0;
+}}
+
+/* ---------- password books ---------- */
+#tabBar {{
+    background: {WINDOW};
+    border: none;
+    border-bottom: 1px solid {BORDER_SOFT};
+}}
+QPushButton[role="tab"] {{
+    min-height: {TAB_HEIGHT - 2}px;
+    padding: 0;
+    border: none;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    background: transparent;
+}}
+QPushButton[role="tab"]:hover {{
+    background: transparent;
+    border-bottom-color: {CONTROL_BORDER};
+}}
+QPushButton[role="tab"]:checked {{
+    border-bottom-color: {ACCENT};
+}}
+QLabel[role="tabTitle"] {{
+    color: {TEXT_SECONDARY};
+}}
+QLabel[role="tabTitle"][selected="true"] {{
+    color: {TEXT};
+    font-weight: 600;
+}}
+QLabel[role="badge"] {{
+    min-height: 18px;
+    padding: 0 7px;
+    border-radius: 9px;
+    background: {BORDER};
+    color: {TEXT};
+    font-size: {FONT_SIZE_SMALL}px;
+}}
+QLabel[role="number"] {{
+    color: {TEXT_SECONDARY};
+    font-family: {mono};
+    font-size: {FONT_SIZE_MONO}px;
 }}
 """

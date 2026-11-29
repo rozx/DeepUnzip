@@ -1459,6 +1459,196 @@ CATALOG: dict[str, dict[str, str]] = {
         "ja": "実行を続ける",
         "ko": "계속 실행",
     },
+    # ---------- gui: password books ----------
+    "gui.nav.passwords": {
+        "en": "Global passwords",
+        "zh": "全局密码",
+        "zh-TW": "全域密碼",
+        "ja": "全体のパスワード",
+        "ko": "전역 비밀번호",
+    },
+    "gui.books.tab.state": {
+        "en": "Overview",
+        "zh": "概览",
+        "zh-TW": "概覽",
+        "ja": "概要",
+        "ko": "개요",
+    },
+    "gui.books.tab.folder": {
+        "en": "Folder passwords",
+        "zh": "文件夹密码",
+        "zh-TW": "資料夾密碼",
+        "ja": "フォルダーのパスワード",
+        "ko": "폴더 비밀번호",
+    },
+    "gui.books.folder.file": {
+        "en": "This folder's password book",
+        "zh": "此文件夹的密码本",
+        "zh-TW": "此資料夾的密碼本",
+        "ja": "このフォルダーのパスワード帳",
+        "ko": "이 폴더의 비밀번호 목록",
+    },
+    "gui.books.global.file": {
+        "en": "Global password book",
+        "zh": "全局密码本",
+        "zh-TW": "全域密碼本",
+        "ja": "全体のパスワード帳",
+        "ko": "전역 비밀번호 목록",
+    },
+    "gui.books.folder.global_count": {
+        "en": "{count} global passwords are also tried on this folder, before these.",
+        "en_one": "{count} global password is also tried on this folder, "
+        "before these.",
+        "zh": "另有 {count} 个全局密码也会用于此文件夹，并且先于这里的密码尝试。",
+        "zh-TW": "另有 {count} 個全域密碼也會用於此資料夾，並且先於這裡的密碼嘗試。",
+        "ja": "全体のパスワード {count} 件もこのフォルダーに使い、ここのパスワードより先に試します。",
+        "ko": "전역 비밀번호 {count}개도 이 폴더에 사용하며, 여기의 비밀번호보다 먼저 시도합니다.",
+    },
+    "gui.books.folder.global_none": {
+        "en": "The global book is empty: only this folder's passwords are tried.",
+        "zh": "全局密码本是空的：只会尝试此文件夹的密码。",
+        "zh-TW": "全域密碼本是空的：只會嘗試此資料夾的密碼。",
+        "ja": "全体のパスワード帳は空です。このフォルダーのパスワードだけを試します。",
+        "ko": "전역 비밀번호 목록이 비어 있습니다. 이 폴더의 비밀번호만 시도합니다.",
+    },
+    "gui.books.open_global": {
+        "en": "Open global passwords",
+        "zh": "打开全局密码",
+        "zh-TW": "開啟全域密碼",
+        "ja": "全体のパスワードを開く",
+        "ko": "전역 비밀번호 열기",
+    },
+    "gui.books.folder.is_global": {
+        "en": "This folder is the program folder: its passwords.txt is the "
+        "global book, which is edited on the Global passwords page.",
+        "zh": "此文件夹就是程序文件夹：它的 passwords.txt 就是全局密码本，请在「全局密码」页面编辑。",
+        "zh-TW": "此資料夾就是程式資料夾：它的 passwords.txt 就是全域密碼本，請在「全域密碼」頁面編輯。",
+        "ja": "このフォルダーはプログラムのフォルダーです。その passwords.txt が"
+        "全体のパスワード帳で、「全体のパスワード」ページで編集します。",
+        "ko": "이 폴더는 프로그램 폴더입니다. 이 폴더의 passwords.txt가 전역 비밀번호 "
+        "목록이며, '전역 비밀번호' 페이지에서 편집합니다.",
+    },
+    "gui.books.folder.no_file": {
+        "en": "This folder has no passwords.txt yet. It is created when you "
+        "add the first password.",
+        "zh": "此文件夹还没有 passwords.txt。添加第一个密码时会创建它。",
+        "zh-TW": "此資料夾還沒有 passwords.txt。新增第一個密碼時會建立它。",
+        "ja": "このフォルダーにはまだ passwords.txt がありません。最初のパスワードを" "追加したときに作成します。",
+        "ko": "이 폴더에는 아직 passwords.txt가 없습니다. 첫 비밀번호를 추가할 때 만듭니다.",
+    },
+    "gui.books.folder.empty": {
+        "en": "This folder's book holds no password.",
+        "zh": "此文件夹的密码本里没有密码。",
+        "zh-TW": "此資料夾的密碼本裡沒有密碼。",
+        "ja": "このフォルダーのパスワード帳にパスワードはありません。",
+        "ko": "이 폴더의 비밀번호 목록에 비밀번호가 없습니다.",
+    },
+    "gui.books.global.empty": {
+        "en": "The global book holds no password.",
+        "zh": "全局密码本里没有密码。",
+        "zh-TW": "全域密碼本裡沒有密碼。",
+        "ja": "全体のパスワード帳にパスワードはありません。",
+        "ko": "전역 비밀번호 목록에 비밀번호가 없습니다.",
+    },
+    "gui.books.global.intro": {
+        "en": "These passwords are tried on every folder, before the folder's "
+        "own passwords. A folder's own passwords are edited on the Folder "
+        "passwords tab of its entry on the Tasks page.",
+        "zh": "这些密码会用于每个文件夹，并且先于文件夹自己的密码尝试。" "文件夹自己的密码，在「任务」页面选中该条目后，在「文件夹密码」标签页里编辑。",
+        "zh-TW": "這些密碼會用於每個資料夾，並且先於資料夾自己的密碼嘗試。" "資料夾自己的密碼，在「任務」頁面選取該項目後，在「資料夾密碼」分頁裡編輯。",
+        "ja": "これらのパスワードはすべてのフォルダーに使い、フォルダー自身の"
+        "パスワードより先に試します。フォルダー自身のパスワードは、「タスク」ページで"
+        "その項目を選び、「フォルダーのパスワード」タブで編集します。",
+        "ko": "이 비밀번호는 모든 폴더에 사용하며, 폴더 자신의 비밀번호보다 먼저 "
+        "시도합니다. 폴더 자신의 비밀번호는 '작업' 페이지에서 해당 항목을 선택한 뒤 "
+        "'폴더 비밀번호' 탭에서 편집합니다.",
+    },
+    "gui.books.stale": {
+        "en": "The password list has changed since this entry finished: the "
+        "numbers in its result may no longer match the numbers here.",
+        "zh": "此条目完成后密码列表有改动：结果里的密码序号可能与这里的序号对不上。",
+        "zh-TW": "此項目完成後密碼清單有變動：結果裡的密碼序號可能與這裡的序號對不上。",
+        "ja": "この項目の完了後にパスワードの一覧が変わりました。結果に表示された" "番号は、ここの番号と一致しないことがあります。",
+        "ko": "이 항목이 끝난 뒤 비밀번호 목록이 바뀌었습니다. 결과에 표시된 번호가 " "여기의 번호와 맞지 않을 수 있습니다.",
+    },
+    "gui.books.section": {
+        "en": "Passwords",
+        "zh": "密码",
+        "zh-TW": "密碼",
+        "ja": "パスワード",
+        "ko": "비밀번호",
+    },
+    "gui.books.add.placeholder": {
+        "en": "New password",
+        "zh": "新密码",
+        "zh-TW": "新密碼",
+        "ja": "新しいパスワード",
+        "ko": "새 비밀번호",
+    },
+    "gui.books.add": {
+        "en": "Add",
+        "zh": "添加",
+        "zh-TW": "新增",
+        "ja": "追加",
+        "ko": "추가",
+    },
+    "gui.books.note": {
+        "en": "Passwords are shown as text. Every change is saved at once.",
+        "zh": "密码以明文显示。每次修改都会立即保存。",
+        "zh-TW": "密碼以明文顯示。每次修改都會立即儲存。",
+        "ja": "パスワードはそのまま表示されます。変更はすぐに保存します。",
+        "ko": "비밀번호는 그대로 표시됩니다. 변경할 때마다 바로 저장합니다.",
+    },
+    "gui.books.remove": {
+        "en": "Remove",
+        "zh": "移除",
+        "zh-TW": "移除",
+        "ja": "削除",
+        "ko": "삭제",
+    },
+    "gui.books.move": {
+        "en": "Move to global",
+        "zh": "移到全局",
+        "zh-TW": "移到全域",
+        "ja": "全体へ移動",
+        "ko": "전역으로 이동",
+    },
+    "gui.books.move.tip": {
+        "en": "Take it out of this folder's book and add it to the global book",
+        "zh": "从此文件夹的密码本移除，并加入全局密码本",
+        "zh-TW": "從此資料夾的密碼本移除，並加入全域密碼本",
+        "ja": "このフォルダーのパスワード帳から外し、全体のパスワード帳に追加します",
+        "ko": "이 폴더의 목록에서 빼고 전역 비밀번호 목록에 추가합니다",
+    },
+    "gui.books.also_global": {
+        "en": "also in the global book",
+        "zh": "全局密码本里也有",
+        "zh-TW": "全域密碼本裡也有",
+        "ja": "全体のパスワード帳にもあります",
+        "ko": "전역 목록에도 있음",
+    },
+    "gui.books.duplicate": {
+        "en": "This password is already in the book.",
+        "zh": "密码本里已经有这个密码。",
+        "zh-TW": "密碼本裡已經有這個密碼。",
+        "ja": "このパスワードはすでにパスワード帳にあります。",
+        "ko": "이 비밀번호는 이미 목록에 있습니다.",
+    },
+    "gui.books.confirm.text": {
+        "en": "Remove this password from the global book? "
+        "Other folders may rely on it.",
+        "zh": "要从全局密码本移除这个密码吗？其他文件夹可能也要用它。",
+        "zh-TW": "要從全域密碼本移除這個密碼嗎？其他資料夾可能也要用它。",
+        "ja": "このパスワードを全体のパスワード帳から削除しますか？" "ほかのフォルダーで必要な場合があります。",
+        "ko": "이 비밀번호를 전역 비밀번호 목록에서 삭제할까요? 다른 폴더에서 필요할 수 " "있습니다.",
+    },
+    "gui.books.confirm.keep": {
+        "en": "Keep",
+        "zh": "保留",
+        "zh-TW": "保留",
+        "ja": "残す",
+        "ko": "유지",
+    },
 }
 
 # Chinese regions and scripts written in Traditional characters.

@@ -24,12 +24,15 @@ from PySide6.QtWidgets import (
 from deepunzip.gui import theme
 from deepunzip.gui import view_model as vm
 from deepunzip.gui.controller import Controller
+from deepunzip.gui.password_books import BookEditors
 from deepunzip.gui.views.dialogs import (
     CloseDialog,
     PasswordDialog,
     Question,
     RecoveryDialog,
 )
+from deepunzip.gui.views.password_views import GlobalPasswordsPage
+from deepunzip.gui.views.rail import ORDER_PASSWORDS
 from deepunzip.gui.views.rail import Rail
 from deepunzip.gui.views.services import Services, system_services
 from deepunzip.gui.views.tasks_page import TasksPage
@@ -72,6 +75,13 @@ class MainWindow(QMainWindow):
         self._page_buttons: dict[QWidget, QPushButton] = {}
         self.tasks = TasksPage(controller, self._services)
         self._register_page(self.rail.tasks, self.tasks)
+        # Password books: the global page, and the folder tab of an entry.
+        self.book_editors = BookEditors(controller)
+        self.passwords = GlobalPasswordsPage(self.book_editors)
+        self.add_page(t("gui.nav.passwords"), self.passwords, ORDER_PASSWORDS)
+        self.tasks.entry_tabs.passwords.bind(
+            self.book_editors, lambda: self.show_page(self.passwords)
+        )
         row.addWidget(self.pages, 1)
         self.setCentralWidget(central)
 

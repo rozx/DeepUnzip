@@ -1,16 +1,26 @@
 """
-The detail pane: the selected entry while it waits, runs, or has finished.
-详情面板：所选条目在等待、运行或完成时的内容。
+The detail pane: the selected entry while it waits, runs, or has finished,
+and next to it, on a tab of its own, the folder passwords of its root.
+详情面板：所选条目在等待、运行或完成时的内容；另一个标签页是其文件夹的密码。
 """
 
 from typing import Iterator, Optional, Sequence
 
-from PySide6.QtCore import Signal, SignalInstance
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtCore import QSize, Qt, Signal, SignalInstance
+from PySide6.QtWidgets import (
+    QButtonGroup,
+    QFrame,
+    QHBoxLayout,
+    QPushButton,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from deepunzip.gui import theme
 from deepunzip.gui import view_model as vm
 from deepunzip.gui.views import widgets
+from deepunzip.gui.views.password_views import FolderPasswordsTab
 from deepunzip.gui.views.queue_list import STATE_TONES, listed_paths
 from deepunzip.modules.i18n import t
 
@@ -340,3 +350,100 @@ class DetailPane(QStackedWidget):
         else:
             self.running.refresh(entry)
             self.setCurrentWidget(self.running)
+
+
+class TabButton(QPushButton):
+    """A tab of the detail pane: its title, and a count when it has one."""
+
+    def __init__(self, title: str) -> None:
+        super().__init__()
+        self.setProperty("role", "tab")
+        self.setCheckable(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setAccessibleName(title)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(14, 0, 14, 0)
+        row.setSpacing(8)
+        self.title = widgets.label(title, "tabTitle")
+        self.badge = widgets.label(role="badge")
+        for part in (self.title, self.badge):
+            # A click on the text is a click on the tab.
+            part.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            row.addWidget(part, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.badge.hide()
+        self.toggled.connect(
+            lambda checked: widgets.restyle(self.title, selected=bool(checked))
+        )
+
+    def set_badge(self, text: str) -> None:
+        self.badge.setText(text)
+        self.badge.setVisible(bool(text))
+        self.updateGeometry()
+
+    def sizeHint(self) -> QSize:
+        # The button has no text of its own: it is as wide as its parts.
+        layout = self.layout()
+        assert layout is not None
+        return layout.sizeHint().expandedTo(QSize(0, theme.TAB_HEIGHT))
+
+    def minimumSizeHint(self) -> QSize:
+        return self.sizeHint()
+
+
+class EntryTabs(QFrame):
+    """The detail of the selected entry on two tabs: its state (the page
+    that `DetailPane` is), and the folder passwords of its root."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setProperty("role", "plain")
+        column = QVBoxLayout(self)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(0)
+
+        self.bar = widgets.frame("", "tabBar")
+        bar = QHBoxLayout(self.bar)
+        bar.setContentsMargins(theme.MARGIN - 14, 0, theme.MARGIN, 0)
+        bar.setSpacing(0)
+        self.state_tab = TabButton(t("gui.books.tab.state"))
+        self.passwords_tab = TabButton(t("gui.books.tab.folder"))
+        self._tabs = QButtonGroup(self)
+        for tab in (self.state_tab, self.passwords_tab):
+            self._tabs.addButton(tab)
+            bar.addWidget(tab)
+        bar.addStretch(1)
+        column.addWidget(self.bar)
+
+        self.pages = QStackedWidget()
+        self.state = DetailPane()
+        self.passwords = FolderPasswordsTab()
+        self.pages.addWidget(self.state)
+        self.pages.addWidget(self.passwords)
+        column.addWidget(self.pages, 1)
+
+        self.state_tab.clicked.connect(lambda: self._show(self.state_tab))
+        self.passwords_tab.clicked.connect(lambda: self._show(self.passwords_tab))
+        self.passwords.badge_changed.connect(self.passwords_tab.set_badge)
+        self._show(self.state_tab)
+        self.bar.hide()
+
+    def _show(self, tab: TabButton) -> None:
+        tab.setChecked(True)
+        on_passwords = tab is self.passwords_tab
+        self.pages.setCurrentWidget(self.passwords if on_passwords else self.state)
+
+    def refresh(
+        self,
+        entry: Optional[vm.QueueEntry],
+        refusal: str = "",
+        open_failed: str = "",
+    ) -> None:
+        """Show `entry` on both tabs (see `DetailPane.refresh`). The tab
+        that is open stays open from one entry to the next; without an
+        entry there are no tabs."""
+        self.state.refresh(entry, refusal, open_failed)
+        self.passwords.show_entry(entry.id if entry is not None else None)
+        tabbed = entry is not None and self.passwords.is_bound()
+        self.bar.setVisible(tabbed)
+        if not tabbed:
+            self._show(self.state_tab)
