@@ -1990,11 +1990,11 @@ CATALOG: dict[str, dict[str, str]] = {
         "ko": "내장 7-Zip {version}",
     },
     "gui.settings.about.folder": {
-        "en": "Folder of your files",
-        "zh": "你的文件所在的文件夹",
-        "zh-TW": "你的檔案所在的資料夾",
-        "ja": "あなたのファイルの保存先",
-        "ko": "내 파일이 있는 폴더",
+        "en": "Data folder",
+        "zh": "数据文件夹",
+        "zh-TW": "設定檔資料夾",
+        "ja": "データフォルダー",
+        "ko": "데이터 폴더",
     },
     "gui.settings.about.folder_note": {
         "en": "{passwords}, {rules} and {settings} are kept in this folder.",
