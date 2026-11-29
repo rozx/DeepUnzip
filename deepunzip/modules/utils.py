@@ -288,12 +288,41 @@ _ERROR_ALREADY_EXISTS = 183
 
 
 def _create_staging_windows(directory: str, source: Optional[str]) -> tuple[int, str]:
-    """Create the staging file with CreateFileW and a security descriptor:
-    `source`'s (its access list, protected or inheriting as it is), or an
-    owner-only one for a new file. Raises OSError on any failure, leaving
-    nothing behind."""
+    """Create the staging file under a free random name (`_create_windows`)."""
+    for _ in range(100):
+        name = os.path.join(
+            directory, STAGING_PREFIX + os.urandom(6).hex() + STAGING_SUFFIX
+        )
+        try:
+            return _create_windows(name, source), name
+        except FileExistsError:
+            continue
+    raise FileExistsError("no free staging name in " + directory)
+
+
+def create_private(path: str, source: Optional[str]) -> int:
+    """Create `path` exclusively, open for writing, with access no broader
+    than `source`'s (or owner-only when `source` is None): an fd.
+
+    It is never created through a link or over an existing file
+    (FileExistsError). On POSIX it is owner-only (0600); on Windows it gets
+    `source`'s access list at creation (`_create_windows`), so nothing is
+    ever written under the folder's inherited one.
+    """
+    if sys.platform == "win32":
+        return _create_windows(path, source)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    return os.open(path, flags, 0o600)
+
+
+def _create_windows(name: str, source: Optional[str]) -> int:
+    """Create the file `name` exclusively with CreateFileW and a security
+    descriptor: `source`'s (its access list, protected or inheriting as it
+    is, and made no broader than it), or an owner-only one. Raises
+    FileExistsError if the name is taken, OSError on any other failure,
+    leaving nothing behind."""
     if sys.platform != "win32":
-        raise OSError("staging files are created this way on Windows only")
+        raise OSError("files are created this way on Windows only")
     import ctypes
     import msvcrt
     from ctypes import wintypes
@@ -327,38 +356,32 @@ def _create_staging_windows(directory: str, source: Optional[str]) -> tuple[int,
         attributes = _SecurityAttributes(
             ctypes.sizeof(_SecurityAttributes), descriptor, False
         )
-        for _ in range(100):
-            name = os.path.join(
-                directory, STAGING_PREFIX + os.urandom(6).hex() + STAGING_SUFFIX
-            )
-            handle = kernel32.CreateFileW(
-                name,
-                _GENERIC_WRITE | _READ_CONTROL | _WRITE_DAC,
-                0,
-                ctypes.byref(attributes),
-                _CREATE_NEW,
-                _FILE_ATTRIBUTE_NORMAL,
-                None,
-            )
-            if handle is None or handle == invalid:
-                error = ctypes.get_last_error()
-                if error in (_ERROR_FILE_EXISTS, _ERROR_ALREADY_EXISTS):
-                    continue
-                raise ctypes.WinError(error)
-            try:
-                if source is not None:
-                    # An inheriting book takes the entries of the folder it
-                    # is in now, which may grant more than it had (a book
-                    # moved here): then it gets its own entries, protected.
-                    _keep_access_no_broader(handle, source)
-                fd = msvcrt.open_osfhandle(handle, os.O_WRONLY | os.O_BINARY)
-            except OSError:
-                kernel32.CloseHandle(handle)
-                with contextlib.suppress(OSError):
-                    os.remove(name)
-                raise
-            return fd, name
-        raise FileExistsError("no free staging name in " + directory)
+        handle = kernel32.CreateFileW(
+            name,
+            _GENERIC_WRITE | _READ_CONTROL | _WRITE_DAC,
+            0,
+            ctypes.byref(attributes),
+            _CREATE_NEW,
+            _FILE_ATTRIBUTE_NORMAL,
+            None,
+        )
+        if handle is None or handle == invalid:
+            error = ctypes.get_last_error()
+            if error in (_ERROR_FILE_EXISTS, _ERROR_ALREADY_EXISTS):
+                raise FileExistsError(error, "the file exists", name)
+            raise ctypes.WinError(error)
+        try:
+            if source is not None:
+                # An inheriting file takes the entries of the folder it is
+                # in now, which may grant more than `source` had (a book
+                # moved here): then it gets `source`'s entries, protected.
+                _keep_access_no_broader(handle, source)
+            return int(msvcrt.open_osfhandle(handle, os.O_WRONLY | os.O_BINARY))
+        except OSError:
+            kernel32.CloseHandle(handle)
+            with contextlib.suppress(OSError):
+                os.remove(name)
+            raise
     finally:
         kernel32.LocalFree(descriptor)
 

@@ -185,6 +185,50 @@ def test_legacy_code_page_is_backed_up_before_the_first_rewrite(tmp_path):
     assert backup.read_bytes() == b"keep me"
 
 
+def test_the_backup_is_created_as_privately_as_the_book(monkeypatch, tmp_path):
+    """On Windows a plain os.open would give the backup the folder's
+    inherited access; it goes through the creator that gives it the book's."""
+    from deepunzip.modules import utils
+
+    path = tmp_path / "passwords.txt"
+    path.write_bytes("密码\n".encode("gbk"))
+    book = BookFile(str(path))
+    calls = []
+    real = utils.create_private
+
+    def recording(target, source):
+        calls.append((target, source))
+        return real(target, source)
+
+    monkeypatch.setattr(utils, "create_private", recording)
+    book.add("new")
+    book.save()
+
+    assert calls[0] == (str(path) + ".bak", str(path))
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows access lists")
+def test_a_windows_backup_has_the_books_access_list(tmp_path):
+    import subprocess
+
+    from deepunzip.modules import utils
+
+    path = tmp_path / "passwords.txt"
+    path.write_bytes("密码\n".encode("gbk"))
+    subprocess.run(
+        ["icacls", str(path), "/inheritance:r", "/grant:r", "*S-1-3-4:(F)"],
+        check=True,
+        capture_output=True,
+    )
+    before = utils._path_sddl(str(path))
+    book = BookFile(str(path))
+    book.add("new")
+    book.save()
+
+    backup = str(path) + ".bak"
+    assert _access(utils._path_sddl(backup)) == _access(before)
+
+
 def test_an_existing_backup_is_never_overwritten(tmp_path):
     path = tmp_path / "passwords.txt"
     path.write_bytes("密码\n".encode("gbk"))

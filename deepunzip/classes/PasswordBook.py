@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional, Union
 
-from deepunzip.modules import program_folder
+from deepunzip.modules import program_folder, utils
 from deepunzip.modules.const import LOCK_PREFIX
 from deepunzip.modules.utils import write_text_atomic
 
@@ -265,20 +265,28 @@ class BookFile:
     def _back_up(self, path: str, encoding: str) -> Optional[str]:
         """Keep the original bytes of a book that was decoded by guessing.
 
-        The backup is created exclusively and readable by its owner only: an
-        earlier backup, or a link at its name, is never written.
+        The backup is created exclusively, with access no broader than the
+        book's (owner-only on POSIX; on Windows the book's access list from
+        its creation, or owner-only if that list cannot be read): an earlier
+        backup, or a link at its name, is never written.
         """
         if encoding not in _LEGACY_ENCODINGS and encoding != _LOSSY:
             return None
         backup = path + BACKUP_SUFFIX
         with open(path, "rb") as source:
             data = source.read()
-        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
-        flags |= getattr(os, "O_NOFOLLOW", 0)
         try:
-            fd = os.open(backup, flags, 0o600)
+            fd = utils.create_private(backup, path)
         except FileExistsError:
             return None  # never overwrite an earlier backup
+        except OSError:
+            if sys.platform != "win32":
+                raise
+            # The book's access list could not be read: owner-only instead.
+            try:
+                fd = utils.create_private(backup, None)
+            except FileExistsError:
+                return None
         try:
             with os.fdopen(fd, "wb") as handle:
                 handle.write(data)
