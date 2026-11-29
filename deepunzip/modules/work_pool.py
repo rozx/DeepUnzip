@@ -14,7 +14,8 @@ callables so the whole loop can be tested without real archives.
 
 With a `RunControl` a caller can pause the pool between two archives and
 cancel it at any time; a cancelled root is still finalized in an orderly
-state (see `WorkPool.run` and openspec/changes/add-run-control/design.md).
+state (see `WorkPool.run` and
+openspec/changes/archive/2026-11-29-add-run-control/design.md).
 """
 
 import contextlib

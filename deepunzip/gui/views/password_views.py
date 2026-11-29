@@ -5,7 +5,8 @@ the Global passwords page.
 
 Both render what `password_books.BookEditors` gives them and pass on what
 is typed and pressed. Passwords are shown and typed as plain text, on
-purpose (openspec/changes/add-gui-password-books/design.md, D2). What these
+purpose (openspec/changes/archive/2026-11-29-add-gui-password-books/design.md,
+D2). What these
 views keep for themselves is what was typed and not yet added: the text
 stays in the field when the editors did not take it, to try again, and the
 folder tab drops it when another entry is shown.

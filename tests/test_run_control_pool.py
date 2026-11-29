@@ -1,7 +1,8 @@
 """Run control in the work pool: where a cancel or pause takes effect, and
 the state a cancelled input root is left in.
 
-Design: openspec/changes/add-run-control/design.md (D2, D4, D5, D8). The fake
+Design: openspec/changes/archive/2026-11-29-add-run-control/design.md
+(D2, D4, D5, D8). The fake
 engine from fake_archives.py stands in for 7-Zip.
 """
 

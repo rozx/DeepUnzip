@@ -2,7 +2,9 @@
 
 ## Purpose
 Give scripts a stable, language-independent JSON event stream, non-interactive runs and meaningful exit codes.
+
 ## Requirements
+
 ### Requirement: JSON lines event stream
 With `--json`, the system SHALL write newline-delimited JSON to stdout, one object per line, and nothing else. Each object SHALL carry `event` and `schema_version`. The first line SHALL be a `start` event and the last line SHALL be a `summary` event, including after a fatal error. The event types are `start`, `root`, `round`, `item`, `set`, `progress`, `unresolved`, `error` and `summary`. `progress` events SHALL be throttled to at most one per 200 ms or 1% change per item.
 
@@ -63,10 +65,9 @@ In every output mode, the process SHALL exit with:
 - **THEN** the exit code SHALL be 2
 
 ### Requirement: Never include passwords in JSON
-JSON events SHALL identify a password only as `password_index` (its 1-based position in the password book; `0` for the empty password), as `"entered"` for a user-entered password, or as `null` when no password was needed.
+JSON events SHALL identify a password only as `password_index` (its 1-based position in the input root's password list, which is the global book followed by that root's folder book, see `password-books`; `0` for the empty password), as `"entered"` for a user-entered password, or as `null` when no password was needed.
 
 #### Scenario: Item opened with a password
 - **WHEN** an archive opens with the fourth password
 - **THEN** its `item` event SHALL contain `"password_index": 4`
 - **AND** the password text SHALL NOT appear in any event
-

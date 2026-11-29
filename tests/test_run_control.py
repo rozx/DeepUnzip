@@ -1,6 +1,7 @@
 """Run control: cancel, pause and resume of an extraction.
 
-Design: openspec/changes/add-run-control/design.md. The pool tests use the
+Design: openspec/changes/archive/2026-11-29-add-run-control/design.md.
+The pool tests use the
 fake engine from fake_archives.py; the 7-Zip helpers are mocked. The runner
 that really stops a child process is tested in test_seven_zip_progress.py.
 """

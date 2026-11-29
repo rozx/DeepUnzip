@@ -8,7 +8,8 @@ skips the output folder, work directories and the program's own files) and
 asks the uncloaking detector what it would do (`explain`, which renames
 nothing). Nothing on disk is changed. It runs away from the interface thread
 (`Background`); `Overviews` keeps one result per entry and its paths, and
-builds what the page shows. See openspec/changes/gui-waiting-overview.
+builds what the page shows. See
+openspec/changes/archive/2026-11-29-gui-waiting-overview.
 """
 
 import os

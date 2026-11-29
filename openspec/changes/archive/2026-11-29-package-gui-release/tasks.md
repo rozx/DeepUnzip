@@ -1,7 +1,7 @@
 ## 0. Preconditions
 
-- [ ] 0.1 `scope-password-books` (program folder helper) and `add-gui-app` are implemented and archived; revalidate this change against the canonical specs if they changed.
-- [ ] 0.2 The release is version 3.0.0 on branch `release/v3.0.0`; `remove-deprecated-aliases` is part of the same release.
+- [x] 0.1 `scope-password-books` (program folder helper) and `add-gui-app` are implemented and archived; revalidate this change against the canonical specs if they changed.
+- [x] 0.2 The release is version 3.0.0 on branch `release/v3.0.0`; `remove-deprecated-aliases` is part of the same release.
 
 ## 1. Tests first
 
@@ -26,7 +26,7 @@
 ## 3. CI and release
 
 - [x] 3.1 `ci.yml` full build: install the `gui` group on all five targets; after the console steps, build the graphical program, run the packaged self-check and read its report, upload the graphical artifact; matrix entries name both executables; raise the job time limit if the measured time needs it. (Not measured yet: the limit stays at 30 minutes until the first full build, task 5.2.)
-- [ ] 3.2 Linux x64: start the graphical package under a virtual display in a clean container and require the main window.
+- [x] 3.2 Linux x64: start the graphical package under a virtual display in a clean container and require the main window.
 - [x] 3.3 `scripts/smoke_test.py`: accept the graphical program for the self-check step.
 - [x] 3.4 `scripts/release.py` (tree packaging), `scripts/publish_release.cjs`, `release.yml`: ten assets, checksum index, block on a missing asset.
 - [ ] 3.5 Record each package's download size in the release notes.

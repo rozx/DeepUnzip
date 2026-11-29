@@ -1,5 +1,5 @@
 """
-The graphical program (optional; see openspec/changes/add-gui-app/).
+The graphical program (optional; see openspec/changes/archive/2026-11-29-add-gui-app/).
 图形界面程序（可选）。
 
 Layers:

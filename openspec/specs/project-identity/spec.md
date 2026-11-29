@@ -2,7 +2,9 @@
 
 ## Purpose
 Define the DeepUnzip names for the product, package, commands, executables and assets, and keep older names and files working.
+
 ## Requirements
+
 ### Requirement: DeepUnzip names
 The project SHALL use these names:
 
@@ -14,6 +16,8 @@ The project SHALL use these names:
 | Python package | `deepunzip` |
 | CLI commands | `deepunzip`, plus the short alias `dz` |
 | Standalone executable | `deepunzip` (`deepunzip.exe` on Windows) |
+| Graphical command | `deepunzip-gui` |
+| Graphical executable | `deepunzip-gui` (`deepunzip-gui.exe` on Windows, `DeepUnzip.app` on macOS) |
 | Environment variable prefix | `DEEPUNZIP_` |
 
 User-facing output, help text and documentation SHALL NOT use the old name, except in historical release notes, archived OpenSpec changes, and the rename notice of the v2.0.0 release notes.
@@ -26,13 +30,9 @@ User-facing output, help text and documentation SHALL NOT use the old name, exce
 - **WHEN** the user runs `dz <path>` in a Poetry environment
 - **THEN** it SHALL behave exactly like `deepunzip <path>`
 
-### Requirement: Deprecated developer aliases
-The Poetry scripts `main` and `cuz` SHALL remain available throughout 2.x and behave like `deepunzip`. Each SHALL print a one-line deprecation notice to stderr naming `deepunzip`, unless `--json` is set.
-
-#### Scenario: Old alias
-- **WHEN** a developer runs `poetry run cuz <path>`
-- **THEN** extraction SHALL run as with `deepunzip`
-- **AND** stderr SHALL contain a deprecation notice that names `deepunzip`
+#### Scenario: Window title
+- **WHEN** the graphical program is open
+- **THEN** its window title SHALL name the product DeepUnzip (or 深度解压 in Chinese)
 
 ### Requirement: Rename-history continuity
 The rename-history file SHALL keep the name `.unzip-rename-history.tmp.json`, so that leftover history from a 1.3.x run is detected and recovered by DeepUnzip.
@@ -47,4 +47,3 @@ The rename-history file SHALL keep the name `.unzip-rename-history.tmp.json`, so
 #### Scenario: Package metadata
 - **WHEN** the package metadata is built
 - **THEN** its name SHALL be `deepunzip` and its summary SHALL be the sentence above
-

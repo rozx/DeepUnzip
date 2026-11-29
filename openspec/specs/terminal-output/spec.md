@@ -2,7 +2,9 @@
 
 ## Purpose
 Show what a run did in a terminal: one line per finished item, live progress, and a lineage tree with a summary at the end.
+
 ## Requirements
+
 ### Requirement: One line per finished item
 The human output SHALL print one line per finished item:
 
@@ -63,10 +65,9 @@ When stdout is not a TTY, the system SHALL print the same item lines, tree and s
 - **AND** each finished item SHALL appear exactly once
 
 ### Requirement: Never print passwords
-No output mode SHALL contain a password from the password book or a password entered by the user. A working password SHALL be identified by its 1-based position in the password book, as "empty password", or as "entered".
+No output mode SHALL contain a password from the password book or a password entered by the user. A working password SHALL be identified by its 1-based position in the input root's password list (the global book followed by that root's folder book, see `password-books`), as "empty password", or as "entered".
 
 #### Scenario: Archive opened with the fourth password
 - **WHEN** an archive opens with the fourth password in the password book
 - **THEN** the item line SHALL show `password #4`
 - **AND** the password text SHALL NOT appear anywhere in the output
-

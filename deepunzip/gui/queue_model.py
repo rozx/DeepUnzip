@@ -8,7 +8,8 @@ belongs to, exactly as it does for the command line. A path merges into an
 entry only while that entry waits; nothing here reads a folder's contents,
 renames or moves anything.
 
-Used on the interface thread only. See openspec/changes/add-gui-app/design.md
+Used on the interface thread only. See
+openspec/changes/archive/2026-11-29-add-gui-app/design.md
 (D3, D4).
 """
 

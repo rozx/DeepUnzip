@@ -11,7 +11,8 @@ what is on disk, and the view model carries the error.
 
 Because the engine holds the same book objects, a password added here while
 an entry runs is tried on what that run opens or retries afterwards.
-Interface thread only. See openspec/changes/add-gui-password-books/design.md.
+Interface thread only. See
+openspec/changes/archive/2026-11-29-add-gui-password-books/design.md.
 """
 
 import os

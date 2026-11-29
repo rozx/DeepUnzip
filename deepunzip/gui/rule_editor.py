@@ -17,7 +17,7 @@ know stay in it and are written back.
 
 "Try a file" runs through `Background`, so the toolkit layer can run it off
 the interface thread; `InlineBackground` runs it on the calling thread (the
-tests). See openspec/changes/add-gui-rule-editor/design.md.
+tests). See openspec/changes/archive/2026-11-29-add-gui-rule-editor/design.md.
 """
 
 import copy

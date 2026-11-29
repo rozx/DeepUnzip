@@ -4,7 +4,8 @@ rule's fields, saving and restoring, and "Try a file".
 “改名规则”页：按尝试顺序排列的规则、所选规则的字段、保存与恢复，以及“用文件试一试”。
 
 The page renders `RuleEditor.view()` and calls the editor's methods for
-what the user does; it decides nothing (openspec/changes/add-gui-rule-editor).
+what the user does; it decides nothing
+(openspec/changes/archive/2026-11-29-add-gui-rule-editor).
 `add_rules_page` builds it for a window.
 """
 

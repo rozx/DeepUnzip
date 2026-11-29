@@ -1,5 +1,6 @@
 """The graphical program keeps the user's files in a folder of the user
-(openspec/changes/gui-user-folder): never beside the app, which is often not
+(openspec/changes/archive/2026-11-29-gui-user-folder): never beside the
+app, which is often not
 the user's to write (/Applications, Program Files, a quarantined app). The
 console program keeps its folder. Starting creates nothing; the first save
 creates the folder."""

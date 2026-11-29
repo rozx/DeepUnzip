@@ -17,11 +17,11 @@ It SHALL NOT use the current working directory, the temporary folder a packaged 
 - **WHEN** the program in `D:\tools` is started with `E:\work` as the current folder
 - **THEN** the global book SHALL still be `D:\tools\passwords.txt`
 
-#### Scenario: Graphical program in the Applications folder
+#### Scenario: macOS app bundle
 - **GIVEN** `DeepUnzip.app` is in `/Applications` and is run by a user whose home folder is `/Users/ann`
 - **WHEN** a typed password is saved to the global book
 - **THEN** `/Users/ann/Library/Application Support/DeepUnzip/passwords.txt` SHALL hold it
-- **AND** nothing SHALL be written into `/Applications`
+- **AND** nothing SHALL be written inside the app bundle or into `/Applications`
 
 #### Scenario: Graphical program on Windows
 - **GIVEN** `APPDATA` is `C:\Users\ann\AppData\Roaming`

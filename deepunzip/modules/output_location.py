@@ -8,7 +8,7 @@ folder can be used: the command line and every other caller of
 `main.extract_files` go through it. It compares folders by where they are on
 disk, never by spelling, and it creates nothing; the work pool creates the
 folder when the first file arrives.
-See openspec/changes/add-output-location/design.md.
+See openspec/changes/archive/2026-11-29-add-output-location/design.md.
 """
 
 import os

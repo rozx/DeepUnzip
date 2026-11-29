@@ -8,7 +8,7 @@ to `main.extract_files` and calls `request_cancel()`, `request_pause()` or
 reads it. Without a control nothing in the engine changes.
 
 A control belongs to one call of `extract_files`; a cancelled control is
-never reused. See openspec/changes/add-run-control/design.md.
+never reused. See openspec/changes/archive/2026-11-29-add-run-control/design.md.
 """
 
 import threading

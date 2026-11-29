@@ -12,7 +12,7 @@ that is not a JSON object, or an unknown value for a key gives the default
 for what is affected; reading never raises and never writes. A save keeps
 the keys this version does not know. Only the graphical program reads this
 file: the console program never imports this module.
-See openspec/changes/add-gui-settings/design.md (D1).
+See openspec/changes/archive/2026-11-29-add-gui-settings/design.md (D1).
 """
 
 import json

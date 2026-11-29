@@ -2,9 +2,11 @@
 
 ## Purpose
 Restore disguised file names at every depth, while recording only the renames of source files.
+
 ## Requirements
+
 ### Requirement: Uncloak files surfaced by extraction
-The system SHALL apply cloaked-name normalization to every file produced by extraction at any depth, using the same rules (`config/cloaked_file_rules.json`), priority order and collision handling as for input files. It SHALL do so before the file is classified and grouped.
+The system SHALL apply cloaked-name normalization to every file produced by extraction at any depth, using the same active rule set (the user rules file when it is valid, otherwise the built-in rules, see `cloak-rule-store`), priority order and collision handling as for input files. It SHALL do so before the file is classified and grouped.
 
 #### Scenario: Cloaked primary inside a container
 - **WHEN** container `B.rar` yields `X.7z.001删掉`
@@ -30,4 +32,3 @@ The system SHALL NOT record renames of tool-extracted (derived) files in `Rename
 #### Scenario: Derived rename leaves history unchanged
 - **WHEN** an extracted `X.7z.001删掉` is renamed to `X.7z.001`
 - **THEN** `RenameHistory` SHALL contain no entry for that rename
-

@@ -19,7 +19,7 @@ user does.
 
 The controller is created before the language of the run is set, so nothing
 asks for a text before `view()`.
-See openspec/changes/add-gui-settings/design.md.
+See openspec/changes/archive/2026-11-29-add-gui-settings/design.md.
 """
 
 import json

@@ -12,7 +12,7 @@ Threads (see `threads.py`). The interface thread calls every public method
 and `apply`, and is the only one that changes the view model. The worker
 runs one engine call per job: it copies each engine event into an update
 (`updates.snapshot`), posts it, and waits for the answer to a prompt.
-See openspec/changes/add-gui-app/design.md.
+See openspec/changes/archive/2026-11-29-add-gui-app/design.md.
 """
 
 import dataclasses

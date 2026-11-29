@@ -1,6 +1,6 @@
 ## 0. Preconditions
 
-- [ ] 0.1 `scope-password-books` and `add-gui-app` are implemented and archived; revalidate this change against the canonical specs if they changed.
+- [x] 0.1 `scope-password-books` and `add-gui-app` are implemented and archived; revalidate this change against the canonical specs if they changed.
 
 ## 1. Tests first (no Qt import)
 

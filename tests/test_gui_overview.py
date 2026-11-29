@@ -1,6 +1,6 @@
 """The overview of a waiting entry (no toolkit): what is in its folder, read
 without changing anything, and what will happen when it runs
-(openspec/changes/gui-waiting-overview)."""
+(openspec/changes/archive/2026-11-29-gui-waiting-overview)."""
 
 import os
 

@@ -1,6 +1,6 @@
 ## 0. Preconditions
 
-- [ ] 0.1 `add-gui-app` is implemented and archived; revalidate this change against the canonical specs if they changed.
+- [x] 0.1 `add-gui-app` is implemented and archived; revalidate this change against the canonical specs if they changed.
 
 ## 1. Tests first (no Qt import)
 

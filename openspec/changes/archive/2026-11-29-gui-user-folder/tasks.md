@@ -19,6 +19,6 @@
 
 ## 4. Validation
 
-- [ ] 4.1 Tests with and without the `gui` group, `mypy`, `black`, `flake8`.
+- [x] 4.1 Tests with and without the `gui` group, `mypy`, `black`, `flake8`.
 - [ ] 4.2 A packaged app: its self-check passes and writes nothing into the per-user folder; a saved password lands there.
-- [ ] 4.3 `openspec validate gui-user-folder --strict`.
+- [x] 4.3 `openspec validate gui-user-folder --strict`.
