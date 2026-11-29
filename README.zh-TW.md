@@ -21,6 +21,10 @@
 
 ## 執行效果
 
+![深度解壓的圖形介面](docs/images/window-zh-TW.png)
+
+圖形介面：按下「開始」之前，就能看到每個資料夾裡有多少壓縮檔、幾組分卷、哪些檔名像是被偽裝過，以及會依序嘗試幾個密碼。
+
 ![深度解壓的執行結果](docs/images/terminal-zh-TW.svg)
 
 上圖是一次實際執行的結果：資料夾裡有一個被改名的分卷，另外兩個分卷分別裝在兩個壓縮檔裡，其中一個還設了密碼。深度解壓先打開外層的壓縮檔，湊齊三個分卷，用密碼本裡的第二個密碼解開，最後列出每個分卷的來源。
@@ -226,7 +230,7 @@ poetry run build --gui                 # 建置目前平台的圖形介面程式
 
 要在目標系統和架構上建置。架構、開發慣例和發布流程見 [AGENTS.md](AGENTS.md) 和 [CLAUDE.md](CLAUDE.md)。
 
-修改終端機輸出後，用 `poetry run python -m scripts.generate_screenshots` 重新產生上面的截圖。
+修改終端機輸出後，用 `poetry run python -m scripts.generate_screenshots` 重新產生上面的終端機截圖；修改視窗後，用 `poetry run python -m scripts.generate_screenshots window` 重新產生視窗截圖（需要 gui 相依群組）。
 
 ## 授權與致謝
 

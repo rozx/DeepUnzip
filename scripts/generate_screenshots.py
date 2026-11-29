@@ -1,4 +1,4 @@
-"""Generate the README terminal screenshots from a recorded demo run.
+"""Generate the README screenshots: the terminal and the window.
 
 `record` runs the real work pool and 7-Zip on a copy of the demo set (see
 scripts/make_demo_archives.py) and stores its events in
@@ -8,9 +8,15 @@ output language. Rendering needs neither 7-Zip nor archives, so it is
 deterministic; it shows the screen a terminal run leaves behind (the live
 progress lines are transient).
 
+`window` (needs the `gui` group) builds the real window on Qt's offscreen
+platform in each language, with folders of placeholder files queued, and
+writes docs/images/window-<lang>.png. The folders are made in a temporary
+folder whose paths are shown under `~`, so no real name or path appears.
+
 Usage:
     poetry run python -m scripts.generate_screenshots record <demo-folder>
     poetry run python -m scripts.generate_screenshots
+    poetry run python -m scripts.generate_screenshots window
 """
 
 import argparse
@@ -44,6 +50,32 @@ IMAGES = ROOT / "docs" / "images"
 # Shown instead of the temporary folder the demo was recorded in.
 DISPLAY_ROOT = "D:\\Downloads\\demo"
 WIDTH = 100
+# The window screenshots: their size, and the folders queued in them (path
+# relative to the shown home folder -> file name -> size in bytes). Files are
+# empty placeholders; the disguised one starts like a 7z archive.
+WINDOW_SIZE = (1080, 700)
+SEVEN_Z_MAGIC = b"7z\xbc\xaf\x27\x1c"
+_MB = 1024 * 1024
+WINDOW_DEMO = {
+    "Downloads/Game Mods": {
+        "mods.part1.rar": 420 * _MB,
+        "mods.part2.rar": 420 * _MB,
+        "mods.part3.rar": 420 * _MB,
+        "mods.part4.rar": 133 * _MB,
+        "soundtrack.7z.001": 200 * _MB,
+        "soundtrack.7z.002": 152 * _MB,
+        "artwork.7z": 341 * _MB,
+        "setup.7z删除": 80 * _MB,
+        "patch-notes.zip": 2 * _MB,
+        "readme.txt": 4096,
+    },
+    "Downloads/Wallpapers": {"wallpapers.zip": 61 * _MB},
+    "Downloads/Comics": {"volume-1.7z": 95 * _MB, "volume-2.7z": 102 * _MB},
+}
+# Placeholder passwords of the global book and of the first folder: the
+# overview shows only how many.
+WINDOW_PASSWORDS = ("placeholder-1", "placeholder-2", "placeholder-3")
+WINDOW_FOLDER_PASSWORDS = ("placeholder-4",)
 _SKIPPED = (ev.Progress, ev.PromptNeeded)
 _SVG_TEXT = re.compile(r'textLength="([\d.]+)"([^>]*)>([^<]*)</text>')
 
@@ -309,16 +341,123 @@ def render(images: Path = IMAGES, fixture: Path = FIXTURE) -> list[Path]:
     return written
 
 
+# ------------------------------
+# The window
+# ------------------------------
+
+
+def make_window_demo(home: Path) -> list[Path]:
+    """Make the queued folders of `WINDOW_DEMO` under `home`; returns them."""
+    roots = []
+    for folder, files in WINDOW_DEMO.items():
+        root = home.joinpath(*folder.split("/"))
+        root.mkdir(parents=True, exist_ok=True)
+        for name, size in files.items():
+            with open(root / name, "wb") as handle:
+                if name.endswith("删除"):
+                    handle.write(SEVEN_Z_MAGIC)
+                handle.truncate(size)
+        if not roots:
+            (root / "passwords.txt").write_text(
+                "".join(f"{password}\n" for password in WINDOW_FOLDER_PASSWORDS),
+                encoding="utf-8",
+            )
+        roots.append(root)
+    return roots
+
+
+def display_path(text: str, home: Path) -> str:
+    """`text` with the shown home folder written as `~`."""
+    prefix = str(home)
+    if text == prefix or text.startswith(prefix + os.sep):
+        return "~" + text[len(prefix) :].replace(os.sep, "/")
+    return text
+
+
+def render_windows(images: Path = IMAGES) -> list[Path]:
+    """Write docs/images/window-<lang>.png for every output language."""
+    os.environ["QT_QPA_PLATFORM"] = "offscreen"
+    from PySide6.QtCore import QCoreApplication, QEvent
+
+    from deepunzip.gui.controller import Controller
+    from deepunzip.gui.settings import SettingsController
+    from deepunzip.gui.views import widgets
+    from deepunzip.gui.views.application import Application, apply_look
+    from deepunzip.gui.views.main_window import MainWindow
+    from deepunzip.gui.views.rules_page import add_rules_page
+    from deepunzip.gui.views.services import system_services
+    from deepunzip.gui.views.settings_page import add_settings_page
+    from deepunzip.modules import program_folder
+
+    images.mkdir(parents=True, exist_ok=True)
+    previous_language = i18n.get_language()
+    previous_folder = program_folder.program_folder
+    show_path = widgets.ElidedLabel.set_full_text
+    written = []
+    with tempfile.TemporaryDirectory(prefix="deepunzip-window-") as temporary:
+        base = Path(temporary).resolve()
+        home = base / "home"
+        program = base / "program"
+        program.mkdir()
+        (program / "passwords.txt").write_text(
+            "".join(f"{password}\n" for password in WINDOW_PASSWORDS),
+            encoding="utf-8",
+        )
+        roots = make_window_demo(home)
+
+        def shown_under_home(label: Any, text: str) -> None:
+            show_path(label, display_path(text, home))
+
+        program_folder.program_folder = lambda: program
+        setattr(widgets.ElidedLabel, "set_full_text", shown_under_home)
+        app = QCoreApplication.instance() or Application(["deepunzip-screenshots"])
+        apply_look(app)  # type: ignore[arg-type]
+        try:
+            for language in i18n.LANGUAGES:
+                i18n.set_language(language)
+                services = system_services()
+                window = MainWindow(Controller(), services)
+                add_rules_page(window, services)
+                add_settings_page(window, SettingsController(env={}), services)
+                window.add_paths([str(root) for root in roots])
+                window.resize(*WINDOW_SIZE)
+                window.show()
+                waiting = window.tasks.detail.waiting
+                deadline = time.monotonic() + 30
+                while waiting.looking.isVisible() and time.monotonic() < deadline:
+                    QCoreApplication.processEvents()
+                    time.sleep(0.01)
+                for _ in range(5):
+                    QCoreApplication.processEvents()
+                    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+                path = images / f"window-{language}.png"
+                window.grab().save(str(path))
+                written.append(path)
+                window.close()
+                window.deleteLater()
+                QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        finally:
+            setattr(widgets.ElidedLabel, "set_full_text", show_path)
+            program_folder.program_folder = previous_folder
+            i18n.set_language(previous_language)
+    return written
+
+
 def main(argv: Optional[list[str]] = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command")
     recorder = commands.add_parser("record", help="record the demo run's events")
     recorder.add_argument("demo", type=Path, help="folder made by make_demo_archives")
     commands.add_parser("render", help="write the SVG screenshots (default)")
+    commands.add_parser("window", help="write the window screenshots (gui group)")
     arguments = parser.parse_args(argv)
     if arguments.command == "record":
         count = record(arguments.demo)
         print(f"{count} events → {FIXTURE.relative_to(ROOT)}")
+        return
+    if arguments.command == "window":
+        for path in render_windows():
+            print(path.relative_to(ROOT))
         return
     for path in render():
         print(path.relative_to(ROOT))

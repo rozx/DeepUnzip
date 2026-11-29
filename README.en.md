@@ -21,6 +21,10 @@ DeepUnzip extracts nested, password-protected, multipart and disguised archives 
 
 ## Demo
 
+![The DeepUnzip window](docs/images/window-en.png)
+
+The graphical program: before you press Start, it shows how many archives each folder holds, how many multipart sets, which file names look disguised, and how many passwords it will try.
+
 ![DeepUnzip output](docs/images/terminal-en.svg)
 
 This is the output of a real run. The folder holds one renamed volume; the other two volumes sit inside two other archives, one of them password-protected. DeepUnzip opens the outer archives, collects the three volumes, extracts them with the second password from the password book, and shows where each volume came from.
@@ -226,7 +230,7 @@ poetry run build --gui                   # build the graphical program for this 
 
 Build on the target system and architecture. Architecture, conventions and the release process are described in [AGENTS.md](AGENTS.md) and [CLAUDE.md](CLAUDE.md).
 
-After changing the terminal output, regenerate the screenshot above with `poetry run python -m scripts.generate_screenshots`.
+After changing the terminal output, regenerate the terminal screenshot above with `poetry run python -m scripts.generate_screenshots`; after changing the window, regenerate the window screenshot with `poetry run python -m scripts.generate_screenshots window` (needs the gui group).
 
 ## License and credits
 

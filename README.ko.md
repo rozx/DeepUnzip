@@ -21,6 +21,10 @@ DeepUnzip은 중첩되고, 암호가 걸리고, 분할되고, 이름이 위장�
 
 ## 실행 화면
 
+![DeepUnzip 창](docs/images/window-ko.png)
+
+그래픽 프로그램: "시작"을 누르기 전에 폴더마다 압축 파일이 몇 개인지, 분할 압축이 몇 묶음인지, 위장된 것 같은 파일 이름, 시도할 비밀번호 수를 보여 줍니다.
+
 ![DeepUnzip 실행 결과](docs/images/terminal-ko.svg)
 
 위 그림은 실제 실행 결과입니다. 폴더에는 이름이 바뀐 분할 볼륨 하나가 있고, 나머지 두 볼륨은 각각 다른 압축 파일 안에 들어 있으며 그중 하나에는 비밀번호가 걸려 있습니다. DeepUnzip은 바깥 압축 파일을 열어 세 볼륨을 모으고, 비밀번호 목록의 두 번째 비밀번호로 푼 다음, 각 볼륨이 어디에서 왔는지 보여 줍니다.
@@ -226,7 +230,7 @@ poetry run build --gui                   # 현재 플랫폼용 그래픽 프로�
 
 빌드는 대상 시스템과 아키텍처에서 해야 합니다. 구조, 개발 규칙, 릴리스 절차는 [AGENTS.md](AGENTS.md)와 [CLAUDE.md](CLAUDE.md)에 정리되어 있습니다.
 
-터미널 출력을 바꿨다면 `poetry run python -m scripts.generate_screenshots`로 위의 스크린샷을 다시 만드세요.
+터미널 출력을 바꿨다면 `poetry run python -m scripts.generate_screenshots`로 위의 터미널 스크린샷을, 창을 바꿨다면 `poetry run python -m scripts.generate_screenshots window`로 창 스크린샷을 다시 만드세요(창 스크린샷에는 gui 그룹이 필요합니다).
 
 ## 라이선스와 감사의 말
 

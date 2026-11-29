@@ -21,6 +21,10 @@ DeepUnzip は、入れ子になった、パスワード付きの、分割され�
 
 ## 実行例
 
+![DeepUnzip のウィンドウ](docs/images/window-ja.png)
+
+グラフィカル版：「開始」を押す前に、各フォルダーにアーカイブがいくつあるか、分割アーカイブが何組あるか、偽装されていそうなファイル名、試すパスワードの数がわかります。
+
 ![DeepUnzip の実行結果](docs/images/terminal-ja.svg)
 
 上の画像は実際の実行結果です。フォルダーには名前を変えられた分割ボリュームが 1 つあり、残りの 2 つは別々のアーカイブに入っていて、そのうち 1 つにはパスワードがかかっています。DeepUnzip は外側のアーカイブを開いて 3 つのボリュームをそろえ、パスワード帳の 2 番目のパスワードで展開し、最後に各ボリュームがどこから来たかを表示します。
@@ -226,7 +230,7 @@ poetry run build --gui                             # このプラットフォー
 
 ビルドは対象のシステムとアーキテクチャ上で行ってください。アーキテクチャ、開発の約束事、リリース手順は [AGENTS.md](AGENTS.md) と [CLAUDE.md](CLAUDE.md) にまとめています。
 
-ターミナル出力を変更したら、`poetry run python -m scripts.generate_screenshots` で上のスクリーンショットを作り直してください。
+ターミナル出力を変更したら、`poetry run python -m scripts.generate_screenshots` で上のターミナルのスクリーンショットを、ウィンドウを変更したら `poetry run python -m scripts.generate_screenshots window` でウィンドウのスクリーンショットを作り直してください（後者には gui グループが必要です）。
 
 ## ライセンスと謝辞
 
