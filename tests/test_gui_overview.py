@@ -150,7 +150,7 @@ def test_a_waiting_entry_is_looked_into_once_in_the_background(program_dir, down
     assert view.disguised == (
         "1 file name looks disguised; it is restored when the run starts."
     )
-    assert view.others == "Other files: 1 (not touched)"
+    assert view.others == "Other files: 1 (not archives by name; checked at Start)"
     assert [row.name for row in view.contents][:2] == [
         "movie.part1.rar",
         "photos.7z",

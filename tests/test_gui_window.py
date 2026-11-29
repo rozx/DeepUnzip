@@ -782,7 +782,7 @@ def test_a_waiting_entry_shows_what_is_in_its_folder_and_what_will_happen(
     process_until(lambda: not waiting.looking.isVisible())
 
     assert waiting.summary.text() == ("Archives: 2 (multipart sets: 1), 2.2 KB in all")
-    assert waiting.others.text() == "Other files: 1 (not touched)"
+    assert waiting.others.text() == "Other files: 1 (not archives by name; checked at Start)"
     assert waiting.row_names() == ["movie.part1.rar", "photos.7z"]
     assert waiting.passwords.text() == (
         "Passwords: none yet; a locked archive asks for one."

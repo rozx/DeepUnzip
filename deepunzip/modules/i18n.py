@@ -1097,11 +1097,11 @@ CATALOG: dict[str, dict[str, str]] = {
         "ko": "파일 이름 {count}개가 위장된 것 같습니다. 시작하면 되돌립니다.",
     },
     "gui.overview.others": {
-        "en": "Other files: {count} (not touched)",
-        "zh": "其他文件 {count} 个（不会改动）",
-        "zh-TW": "其他檔案 {count} 個（不會更動）",
-        "ja": "その他のファイル {count} 個（変更しません）",
-        "ko": "기타 파일 {count}개(바꾸지 않음)",
+        "en": "Other files: {count} (not archives by name; checked at Start)",
+        "zh": "其他文件 {count} 个（按名字不是压缩包，开始后会再检查）",
+        "zh-TW": "其他檔案 {count} 個（依檔名不是壓縮檔，開始後會再檢查）",
+        "ja": "その他のファイル {count} 個（名前ではアーカイブではありません。開始後に確認します）",
+        "ko": "기타 파일 {count}개(이름으로는 압축 파일이 아님, 시작한 뒤에 확인)",
     },
     "gui.overview.volumes": {
         "en": "{count} volumes",
