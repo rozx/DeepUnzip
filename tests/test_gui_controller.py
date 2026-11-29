@@ -218,6 +218,32 @@ def test_output_folders_of_the_batch_are_checked_together(fake_7z, tmp_path):
     assert os.listdir(out) == ["a.txt"]
 
 
+def test_an_entry_that_cannot_run_still_protects_its_input(
+    fake_7z, tmp_path, monkeypatch
+):
+    """B is busy in another program, so it does not run; its folder is still
+    an input, and A's chosen output inside it is refused."""
+    import deepunzip.gui.controller as controller_module
+
+    a, b = (make_root(fake_7z, tmp_path, name) for name in "ab")
+    controller = Controller()
+    controller.add_paths([str(a)])
+    (first,) = controller.entries
+    first.chosen_output = str(b / "results")  # chosen before B was queued
+    controller.add_paths([str(b)])
+    busy = str(b)
+    monkeypatch.setattr(
+        controller_module, "root_in_use", lambda root: os.path.samefile(root, busy)
+    )
+
+    controller.start()
+
+    assert states(controller) == [("a", "failed"), ("b", "failed")]
+    assert "is, or is inside, another input folder" in first.failure
+    assert fake_7z["extracted"] == []
+    assert not (b / "results").exists()
+
+
 def test_choosing_an_output_folder_that_is_not_allowed_says_why(fake_7z, tmp_path):
     a, b = (make_root(fake_7z, tmp_path, name) for name in "ab")
     controller = Controller()

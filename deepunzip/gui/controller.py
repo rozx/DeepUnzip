@@ -289,11 +289,31 @@ class Controller:
                 passed.append(entry)
             else:
                 self._fail(entry, problem)
-        refused = refused_outputs(passed)
+        # An entry that does not run (busy in another program, say) still
+        # names input folders: an output placed inside one would be scanned
+        # or cleaned up by its next run, so they stay in the check.
+        refused = refused_outputs([*passed, *self._protected_inputs(passed)])
         for entry in passed:
             if entry.id in refused:
                 self._fail(entry, _refusal_text(refused[entry.id]))
         return [entry for entry in passed if entry.id not in refused]
+
+    def _protected_inputs(
+        self, running: Sequence[vm.QueueEntry]
+    ) -> list[vm.QueueEntry]:
+        """The other entries of the queue whose input paths still exist, as
+        inputs only: an output of `running` must not be placed inside any of
+        them. Their own chosen folders are left out (they are not running;
+        their folders are checked when they do), so a refusal of theirs
+        cannot fail an entry that is."""
+        ids = {entry.id for entry in running}
+        return [
+            dataclasses.replace(entry, chosen_output=None, default_output=None)
+            for entry in self._queue.entries
+            if entry.id not in ids
+            and entry.paths
+            and all(os.path.lexists(path) for path in entry.paths)
+        ]
 
     def _fail(self, entry: vm.QueueEntry, reason: str) -> None:
         entry.state = EntryState.FAILED
@@ -335,13 +355,10 @@ class Controller:
             problem = _problem(entry)
             if problem is None:
                 # Its folder may have changed since Start (the Settings
-                # page): checked again with the entries still to come.
-                later = [
-                    other
-                    for other in map(self._queue.get, batch.pending)
-                    if other is not None and other.is_waiting
-                ]
-                refused = refused_outputs([*later, entry]).get(entry.id)
+                # page): checked again with every other entry's inputs,
+                # those still to come and those that will not run alike.
+                others = self._protected_inputs([entry])
+                refused = refused_outputs([*others, entry]).get(entry.id)
                 if refused is not None:
                     problem = _refusal_text(refused)
             if problem is not None:
