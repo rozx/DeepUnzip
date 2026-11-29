@@ -758,3 +758,34 @@ def test_clear_empties_the_queue_and_is_off_when_nothing_can_go(
 
     assert ui.controller.entries == []
     assert not clear.isEnabled()
+
+
+# ------------------------------
+# The overview of a waiting entry
+# ------------------------------
+
+
+def test_a_waiting_entry_shows_what_is_in_its_folder_and_what_will_happen(
+    opened, tmp_path
+):
+    root = tmp_path / "Downloads"
+    root.mkdir()
+    (root / "photos.7z").write_bytes(b"x" * 300)
+    for number in (1, 2):
+        (root / f"movie.part{number}.rar").write_bytes(b"x" * 1000)
+    (root / "readme.txt").write_bytes(b"x")
+    before = sorted(os.listdir(root))
+    ui = opened()
+
+    ui.add([str(root)])
+    waiting = ui.tasks.detail.waiting
+    process_until(lambda: not waiting.looking.isVisible())
+
+    assert waiting.summary.text() == ("Archives: 2 (multipart sets: 1), 2.2 KB in all")
+    assert waiting.others.text() == "Other files: 1 (not touched)"
+    assert waiting.row_names() == ["movie.part1.rar", "photos.7z"]
+    assert waiting.passwords.text() == (
+        "Passwords: none yet; a locked archive asks for one."
+    )
+    assert waiting.originals.text().startswith("Originals: moved to the recycle bin")
+    assert sorted(os.listdir(root)) == before  # looking changed nothing

@@ -10,6 +10,7 @@ from PySide6.QtCore import QSize, Qt, Signal, SignalInstance
 from PySide6.QtWidgets import (
     QButtonGroup,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QPushButton,
     QStackedWidget,
@@ -19,6 +20,7 @@ from PySide6.QtWidgets import (
 
 from deepunzip.gui import theme
 from deepunzip.gui import view_model as vm
+from deepunzip.gui.overview import OverviewView
 from deepunzip.gui.views import widgets
 from deepunzip.gui.views.password_views import FolderPasswordsTab
 from deepunzip.gui.views.queue_list import STATE_TONES, listed_paths
@@ -91,7 +93,8 @@ class _EntryView(QFrame):
 
 
 class WaitingView(_EntryView):
-    """Before Start: the output folder, and removing the entry."""
+    """Before Start: what is in the folder, what will happen when it runs,
+    the output folder, and removing the entry."""
 
     change_output = Signal()
     reset_output = Signal()
@@ -99,6 +102,42 @@ class WaitingView(_EntryView):
 
     def __init__(self) -> None:
         super().__init__()
+        # ---------- in this folder (read in the background) ----------
+        contents_card, contents = widgets.card()
+        contents.addWidget(widgets.section(t("gui.overview.contents")))
+        self.looking = widgets.label(t("gui.overview.looking"), "secondary")
+        self.summary = widgets.label(wrap=True)
+        self.disguised = widgets.label(tone="warning", wrap=True)
+        self.others = widgets.label(role="secondary", wrap=True)
+        self.overview_error = widgets.label(tone="warning", wrap=True)
+        for label in (
+            self.looking,
+            self.summary,
+            self.disguised,
+            self.others,
+            self.overview_error,
+        ):
+            contents.addWidget(label)
+        self.rows = QWidget()
+        self._rows = QGridLayout(self.rows)
+        self._rows.setContentsMargins(0, 4, 0, 0)
+        self._rows.setHorizontalSpacing(theme.SPACING)
+        self._rows.setVerticalSpacing(4)
+        self._rows.setColumnStretch(0, 1)
+        contents.addWidget(self.rows)
+        self.more = widgets.label(role="small", wrap=True)
+        contents.addWidget(self.more)
+        self.column.addWidget(contents_card)
+
+        # ---------- when it runs ----------
+        plan_card, plan = widgets.card()
+        plan.addWidget(widgets.section(t("gui.overview.plan")))
+        self.passwords = widgets.label(wrap=True)
+        self.originals = widgets.label(wrap=True)
+        plan.addWidget(self.passwords)
+        plan.addWidget(self.originals)
+        self.column.addWidget(plan_card)
+
         output_card, output = widgets.card()
         output.addWidget(widgets.section(t("gui.entry.output")))
         row = QHBoxLayout()
@@ -134,8 +173,57 @@ class WaitingView(_EntryView):
         self.column.addLayout(actions)
         self.column.addStretch(1)
 
-    def refresh(self, entry: vm.QueueEntry, refusal: str) -> None:
+    def row_names(self) -> list[str]:
+        """The names listed under "In this folder", top to bottom."""
+        names = []
+        for index in range(self._rows.rowCount()):
+            item = self._rows.itemAtPosition(index, 0)
+            widget = item.widget() if item is not None else None
+            if isinstance(widget, widgets.ElidedLabel):
+                names.append(widget.full_text())
+        return names
+
+    def render_overview(self, view: Optional[OverviewView]) -> None:
+        looking = view is None or view.looking
+        self.looking.setVisible(looking)
+        for label, text in (
+            (self.summary, "" if view is None else view.summary),
+            (self.disguised, "" if view is None else view.disguised),
+            (self.others, "" if view is None else view.others),
+            (self.overview_error, "" if view is None else view.error),
+            (self.more, "" if view is None else view.more),
+            (self.passwords, "" if view is None else view.passwords),
+            (self.originals, "" if view is None else view.originals),
+        ):
+            label.setText(widgets.breakable(text))
+            label.setVisible(bool(text))
+        while self._rows.count():
+            item = self._rows.takeAt(0)
+            widget = item.widget() if item is not None else None
+            if widget is not None:
+                widget.deleteLater()
+        rows = () if view is None else view.contents
+        for index, row in enumerate(rows):
+            name = widgets.ElidedLabel(role="path")
+            name.set_full_text(row.name)
+            note = widgets.label(
+                row.note, "small", tone="warning" if row.disguised else ""
+            )
+            size = widgets.label(row.size, "secondary")
+            size.setAlignment(Qt.AlignmentFlag.AlignRight)
+            self._rows.addWidget(name, index, 0)
+            self._rows.addWidget(note, index, 1)
+            self._rows.addWidget(size, index, 2)
+        self.rows.setVisible(bool(rows))
+
+    def refresh(
+        self,
+        entry: vm.QueueEntry,
+        refusal: str,
+        overview: Optional[OverviewView] = None,
+    ) -> None:
         self.render_header(entry)
+        self.render_overview(overview)
         self.output.set_full_text(entry.output_dir)
         self.reset.setVisible(entry.chosen_output is not None)
         self.refusal.setText(widgets.breakable(refusal))
@@ -340,15 +428,17 @@ class DetailPane(QStackedWidget):
         entry: Optional[vm.QueueEntry],
         refusal: str = "",
         open_failed: str = "",
+        overview: Optional[OverviewView] = None,
     ) -> None:
         """Show `entry`. `refusal` says why the output folder that was
         chosen last cannot be used; `open_failed` that the output folder
-        could not be opened."""
+        could not be opened; `overview` is what a waiting entry shows of its
+        folder and its run."""
         self._entry_id = entry.id if entry is not None else None
         if entry is None:
             self.setCurrentWidget(self.nothing)
         elif entry.is_waiting:
-            self.waiting.refresh(entry, refusal)
+            self.waiting.refresh(entry, refusal, overview)
             self.setCurrentWidget(self.waiting)
         elif entry.is_finished:
             self.finished.refresh(entry, open_failed)
@@ -443,11 +533,12 @@ class EntryTabs(QFrame):
         entry: Optional[vm.QueueEntry],
         refusal: str = "",
         open_failed: str = "",
+        overview: Optional[OverviewView] = None,
     ) -> None:
         """Show `entry` on both tabs (see `DetailPane.refresh`). The tab
         that is open stays open from one entry to the next; without an
         entry there are no tabs."""
-        self.state.refresh(entry, refusal, open_failed)
+        self.state.refresh(entry, refusal, open_failed, overview)
         self.passwords.show_entry(entry.id if entry is not None else None)
         tabbed = entry is not None and self.passwords.is_bound()
         self.bar.setVisible(tabbed)

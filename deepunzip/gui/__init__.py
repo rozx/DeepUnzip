@@ -6,9 +6,10 @@ Layers:
 
 - `view_model.py`, `queue_model.py`, `updates.py`, `result_view.py`,
   `threads.py` and `controller.py` (the queue and its runs),
-  `password_books.py`, `rule_editor.py`, `settings_store.py`, `settings.py`
-  and `links.py` (the other pages) hold every decision and import nothing
-  from the graphical toolkit, so they are tested without a display.
+  `password_books.py`, `rule_editor.py`, `settings_store.py`, `settings.py`,
+  `links.py` and `overview.py` (the other pages and the waiting overview)
+  hold every decision and import nothing from the graphical toolkit, so they
+  are tested without a display.
 - The toolkit layer (the bridge, the views, the theme) only renders the view
   model and forwards what the user does.
 

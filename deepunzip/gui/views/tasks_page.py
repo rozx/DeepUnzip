@@ -18,7 +18,9 @@ from PySide6.QtWidgets import (
 
 from deepunzip.gui import theme
 from deepunzip.gui import view_model as vm
+from deepunzip.gui.bridge import QtBackground
 from deepunzip.gui.controller import Controller
+from deepunzip.gui.overview import Overviews
 from deepunzip.gui.views import widgets
 from deepunzip.gui.views.detail import EntryTabs
 from deepunzip.gui.views.queue_list import QueueList
@@ -248,6 +250,9 @@ class TasksPage(QFrame):
         self.detail.open_output.connect(self._open_output)
         self.detail.requeue.connect(self._requeue)
 
+        # What a waiting entry's folder holds, read away from this thread.
+        self.overviews = Overviews(controller, QtBackground())
+        self.overviews.subscribe(self._render_detail)
         controller.subscribe(self._on_change)
         self._render_all()
 
@@ -346,4 +351,7 @@ class TasksPage(QFrame):
         def about(note: tuple[Optional[int], str]) -> str:
             return note[1] if entry is not None and entry.id == note[0] else ""
 
-        self.entry_tabs.refresh(entry, about(self._refusal), about(self._open_failed))
+        overview = self.overviews.view(entry.id) if entry is not None else None
+        self.entry_tabs.refresh(
+            entry, about(self._refusal), about(self._open_failed), overview
+        )

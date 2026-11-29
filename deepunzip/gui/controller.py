@@ -193,6 +193,11 @@ class Controller:
             self._changed("queue")
         return removed
 
+    def recycle_bin_for_next_start(self) -> bool:
+        """How an entry that starts now removes its sources: True for the
+        recycle bin (the overview of a waiting entry says it)."""
+        return bool(self._recycle_bin())
+
     def clear(self) -> int:
         """Remove every entry that is not running; returns how many."""
         removed = self._queue.clear()

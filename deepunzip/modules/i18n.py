@@ -1056,6 +1056,124 @@ CATALOG: dict[str, dict[str, str]] = {
         "ja": "作者：{author}",
         "ko": "만든 이: {author}",
     },
+    # The overview of a waiting entry (gui/overview.py).
+    "gui.overview.contents": {
+        "en": "In this folder",
+        "zh": "这个文件夹里",
+        "zh-TW": "這個資料夾裡",
+        "ja": "このフォルダーの中",
+        "ko": "이 폴더 안",
+    },
+    "gui.overview.looking": {
+        "en": "Looking into the folder…",
+        "zh": "正在查看文件夹…",
+        "zh-TW": "正在查看資料夾…",
+        "ja": "フォルダーを確認しています…",
+        "ko": "폴더를 살펴보는 중…",
+    },
+    "gui.overview.summary": {
+        "en": "Archives: {archives} (multipart sets: {sets}), {size} in all",
+        "zh": "压缩包 {archives} 个（其中分卷 {sets} 组），共 {size}",
+        "zh-TW": "壓縮檔 {archives} 個（其中分卷 {sets} 組），共 {size}",
+        "ja": "アーカイブ {archives} 個（うち分割 {sets} 組）、合計 {size}",
+        "ko": "압축 파일 {archives}개(그중 분할 {sets}묶음), 모두 {size}",
+    },
+    "gui.overview.no_archives": {
+        "en": "No archive found by name. Files with unusual names are checked "
+        "when the run starts.",
+        "zh": "按文件名没有找到压缩包。名字不寻常的文件会在开始后再检查。",
+        "zh-TW": "依檔名沒有找到壓縮檔。名稱不尋常的檔案會在開始後再檢查。",
+        "ja": "名前からはアーカイブが見つかりません。変わった名前のファイルは開始後に確認します。",
+        "ko": "이름으로는 압축 파일을 찾지 못했습니다. 이름이 특이한 파일은 시작한 뒤에 확인합니다.",
+    },
+    "gui.overview.disguised_count": {
+        "en": "{count} file names look disguised; they are restored when the "
+        "run starts.",
+        "en_one": "{count} file name looks disguised; it is restored when the "
+        "run starts.",
+        "zh": "{count} 个文件名疑似被伪装，开始后会尝试还原。",
+        "zh-TW": "{count} 個檔名疑似被偽裝，開始後會嘗試還原。",
+        "ja": "{count} 個のファイル名が偽装されているようです。開始後に元に戻します。",
+        "ko": "파일 이름 {count}개가 위장된 것 같습니다. 시작하면 되돌립니다.",
+    },
+    "gui.overview.others": {
+        "en": "Other files: {count} (not touched)",
+        "zh": "其他文件 {count} 个（不会改动）",
+        "zh-TW": "其他檔案 {count} 個（不會更動）",
+        "ja": "その他のファイル {count} 個（変更しません）",
+        "ko": "기타 파일 {count}개(바꾸지 않음)",
+    },
+    "gui.overview.volumes": {
+        "en": "{count} volumes",
+        "zh": "{count} 卷",
+        "zh-TW": "{count} 卷",
+        "ja": "全 {count} ボリューム",
+        "ko": "볼륨 {count}개",
+    },
+    "gui.overview.disguised": {
+        "en": "name looks disguised",
+        "zh": "名字疑似被伪装",
+        "zh-TW": "名稱疑似被偽裝",
+        "ja": "名前が偽装されているよう",
+        "ko": "이름이 위장된 듯함",
+    },
+    "gui.overview.more": {
+        "en": "…and {count} more",
+        "zh": "…还有 {count} 个",
+        "zh-TW": "…還有 {count} 個",
+        "ja": "…ほか {count} 個",
+        "ko": "…외 {count}개",
+    },
+    "gui.overview.partial": {
+        "en": "Only the first {count} files were looked at.",
+        "zh": "只查看了前 {count} 个文件。",
+        "zh-TW": "只查看了前 {count} 個檔案。",
+        "ja": "最初の {count} 個のファイルだけを確認しました。",
+        "ko": "처음 {count}개 파일만 확인했습니다.",
+    },
+    "gui.overview.unreadable": {
+        "en": "The folder could not be read: {detail}",
+        "zh": "无法读取文件夹：{detail}",
+        "zh-TW": "無法讀取資料夾：{detail}",
+        "ja": "フォルダーを読み取れませんでした: {detail}",
+        "ko": "폴더를 읽을 수 없습니다: {detail}",
+    },
+    "gui.overview.plan": {
+        "en": "When it runs",
+        "zh": "开始后",
+        "zh-TW": "開始後",
+        "ja": "開始すると",
+        "ko": "시작하면",
+    },
+    "gui.overview.passwords": {
+        "en": "Passwords: tries {count} ({shared} global, {own} of this folder)",
+        "zh": "密码：依次尝试 {count} 个（全局 {shared} 个，此文件夹 {own} 个）",
+        "zh-TW": "密碼：依序嘗試 {count} 個（全域 {shared} 個，此資料夾 {own} 個）",
+        "ja": "パスワード: {count} 個を順に試します（全体 {shared} 個、このフォルダー {own} 個）",
+        "ko": "비밀번호: {count}개를 차례로 시도(전역 {shared}개, 이 폴더 {own}개)",
+    },
+    "gui.overview.no_passwords": {
+        "en": "Passwords: none yet; a locked archive asks for one.",
+        "zh": "密码：还没有；遇到加密的压缩包时会询问。",
+        "zh-TW": "密碼：還沒有；遇到加密的壓縮檔時會詢問。",
+        "ja": "パスワード: まだありません。暗号化されたアーカイブでは入力を求めます。",
+        "ko": "비밀번호: 아직 없음. 암호가 걸린 압축 파일이면 물어봅니다.",
+    },
+    "gui.overview.recycle": {
+        "en": "Originals: moved to the recycle bin once extracted; any that fail "
+        "are kept.",
+        "zh": "原文件：解开后移到回收站；没解开的保留。",
+        "zh-TW": "原始檔：解開後移到資源回收筒；沒解開的保留。",
+        "ja": "元のファイル: 展開後にごみ箱へ移動。展開できなかったものは残します。",
+        "ko": "원본: 압축을 풀면 휴지통으로 이동, 풀지 못한 것은 남깁니다.",
+    },
+    "gui.overview.delete": {
+        "en": "Originals: deleted permanently once extracted; any that fail are kept.",
+        "zh": "原文件：解开后永久删除；没解开的保留。",
+        "zh-TW": "原始檔：解開後永久刪除；沒解開的保留。",
+        "ja": "元のファイル: 展開後に完全に削除。展開できなかったものは残します。",
+        "ko": "원본: 압축을 풀면 영구 삭제, 풀지 못한 것은 남깁니다.",
+    },
     # A path that lies in a queued folder: it is extracted with it.
     "gui.add.merged": {
         "en": "{path} is inside {root}, which is already queued: it is "

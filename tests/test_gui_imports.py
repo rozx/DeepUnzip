@@ -25,6 +25,7 @@ QT_FREE = [
     "settings_store.py",
     "settings.py",
     "links.py",
+    "overview.py",
 ]
 
 
