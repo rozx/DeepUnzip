@@ -223,7 +223,12 @@ class SevenZipEngine:
     def remember(self, password: str) -> None:
         destination = self.save_destination() if self.save_destination else "global"
         add_to_folder = getattr(self.book, "add_folder_password", None)
-        if destination == "folder" and add_to_folder is not None:
+        if destination == "run":
+            # This run only: tried from now on, saved to no book.
+            use_for_run = getattr(self.book, "use_for_run", None)
+            if use_for_run is not None:
+                use_for_run(password)
+        elif destination == "folder" and add_to_folder is not None:
             add_to_folder(password)
         else:
             self.book.add_password(password)

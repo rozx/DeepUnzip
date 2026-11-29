@@ -355,9 +355,21 @@ def test_password_dialog_offers_no_folder_book_where_there_is_none(opened):
 
     assert dialog.save_global.isChecked()
     assert not dialog.save_folder.isEnabled()
-    assert dialog.save_run.isHidden()
+    # This run only is always there, but not the default here.
+    assert not dialog.save_run.isHidden() and not dialog.save_run.isChecked()
     assert dialog.folder_note.text() == note
     assert dialog.destination() == vm.SAVE_GLOBAL
+    dialog.close()
+
+
+def test_password_dialog_offers_this_run_only_for_a_folder_with_a_book(opened):
+    ui = opened()
+    prompt = vm.PasswordPrompt(1, "/mods", "x.7z", "?")
+    dialog = PasswordDialog(prompt, ui.window)
+
+    assert not dialog.save_run.isHidden() and not dialog.save_run.isChecked()
+    dialog.save_run.setChecked(True)
+    assert dialog.destination() == vm.SAVE_RUN
     dialog.close()
 
 

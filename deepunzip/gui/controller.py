@@ -624,11 +624,9 @@ class Controller:
             batch.skip_all = True
             return SKIP_ALL
         if isinstance(answer, _Typed):
-            # "This run only" is the engine's folder destination: for a root
-            # whose folder book is unavailable it keeps the password in
-            # memory and saves it nowhere.
-            run_only = answer.destination == vm.SAVE_RUN
-            job.destination = vm.SAVE_FOLDER if run_only else answer.destination
+            # "This run only" is the engine's "run" destination: the
+            # password is tried for the rest of the run and saved nowhere.
+            job.destination = answer.destination
             return answer.password
         return None
 

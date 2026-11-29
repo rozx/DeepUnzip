@@ -126,10 +126,10 @@ class PasswordDialog(Question):
             choices.addWidget(choice)
         self.column.addLayout(choices)
         # The controller decided which choices apply and why; render that.
-        run_only = prompt.folder_reason == vm.FOLDER_LINKED_OUT
-        self.save_run.setVisible(run_only)
+        # "This run only" is always offered: a password can always be used
+        # without saving it.
         self.save_folder.setEnabled(prompt.folder_book)
-        if prompt.default_destination == vm.SAVE_RUN and run_only:
+        if prompt.default_destination == vm.SAVE_RUN:
             self.save_run.setChecked(True)
         elif prompt.default_destination == vm.SAVE_FOLDER and prompt.folder_book:
             self.save_folder.setChecked(True)

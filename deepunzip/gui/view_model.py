@@ -38,8 +38,8 @@ class BatchState(Enum):
 # Where a typed password that worked is saved (`extract_files(save_destination)`).
 SAVE_GLOBAL = "global"
 SAVE_FOLDER = "folder"
-# Use the password for this run only (a root whose folder book is
-# unavailable); the engine gets SAVE_FOLDER, which keeps it in memory there.
+# Use the password for this run only: the engine tries it for the rest of
+# the run and saves it to no book. Offered in every prompt.
 SAVE_RUN = "run"
 
 # Whether a root's prompt can save a password for that folder alone.

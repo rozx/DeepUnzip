@@ -351,6 +351,8 @@ class PasswordBook:
         # Folder-only passwords that could not be saved: tried in this run.
         self._unsaved: list[str] = []
         self._reported = 0
+        # Passwords the user chose to use for this run only: saved nowhere.
+        self._run_only: list[str] = []
 
     @property
     def password_file(self) -> Path:
@@ -360,7 +362,9 @@ class PasswordBook:
     @property
     def growth(self) -> int:
         folder = self.folder_file.growth if self.folder_file is not None else 0
-        return self.global_file.growth + folder + len(self._unsaved)
+        return (
+            self.global_file.growth + folder + len(self._unsaved) + len(self._run_only)
+        )
 
     def files(self) -> list[BookFile]:
         files = [self.global_file]
@@ -378,10 +382,14 @@ class PasswordBook:
 
     def get_passwords(self) -> list[str]:
         """Global passwords, then folder passwords that are not also global,
-        then folder-only passwords that could not be saved."""
+        then folder-only passwords that could not be saved, then those used
+        for this run only."""
         return list(
             dict.fromkeys(
-                self.global_passwords() + self.folder_passwords() + self._unsaved
+                self.global_passwords()
+                + self.folder_passwords()
+                + self._unsaved
+                + self._run_only
             )
         )
 
@@ -403,6 +411,12 @@ class PasswordBook:
 
     def remove_password(self, password: str) -> None:
         self.global_file.remove(password)
+
+    def use_for_run(self, password: str) -> None:
+        """Try `password` for the rest of this run without saving it to any
+        book: the user's choice, so nothing is reported as not saved."""
+        if password and password not in self._run_only:
+            self._run_only.append(password)
 
     # ---------- the folder book ----------
 

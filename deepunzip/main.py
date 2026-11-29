@@ -512,7 +512,8 @@ def extract_files(
     Each root is tried with the global password book and its own folder book.
     A caller may pass the `books` it holds, to share them with the run, and
     `save_destination`, which says where a typed password that worked is
-    saved: "global" (the default) or "folder" (the root's own book).
+    saved: "global" (the default), "folder" (the root's own book) or "run"
+    (tried for the rest of the run, saved to no book).
 
     `output_dirs` maps an input path, as given in `paths`, to the output
     folder chosen for the root that path belongs to; a root without one

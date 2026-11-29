@@ -603,3 +603,40 @@ def test_a_run_saving_to_a_linked_out_folder_book_warns_and_keeps_it_in_memory(
         if isinstance(event, main.events.Notice) and event.level == "warning"
     ]
     assert warnings == ["summary.folder_book_linked_out"]
+
+
+def test_a_password_used_for_this_run_only_is_saved_nowhere(
+    monkeypatch, locked, program_dir, tmp_path
+):
+    """The "run" destination: tried for the rest of the run, written to no
+    book, and no warning, for it was chosen."""
+    root = tmp_path / "root"
+    root.mkdir()
+    _archive(root, "a.7z")
+    _archive(root, "b.7z")
+    locked["needs"] = {"a.7z": "typed", "b.7z": "typed"}
+    prompts = []
+
+    def prompt(path):
+        prompts.append(Path(path).name)
+        return "typed"
+
+    monkeypatch.setattr(main, "_prompt_for_password", prompt)
+    notices = []
+    main.events.set_sink(notices.append)
+    try:
+        results = main.extract_files(
+            [str(root)], interactive=True, save_destination=lambda: "run"
+        )
+    finally:
+        main.events.set_sink(None)
+
+    assert not results[0].unresolved
+    assert len(prompts) == 1
+    assert not (program_dir / "passwords.txt").exists()
+    assert not (root / "passwords.txt").exists()
+    assert not [
+        event
+        for event in notices
+        if isinstance(event, main.events.Notice) and event.level == "warning"
+    ]

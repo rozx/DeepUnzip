@@ -229,6 +229,19 @@ def test_a_password_for_this_run_only_unlocks_without_a_global_save(
     assert outside.read_text(encoding="utf-8") == ""
 
 
+def test_this_run_only_in_the_data_folder_saves_no_global_password(locked, program_dir):
+    (program_dir / "b.7z").write_bytes(b"encrypted fixture")
+    locked["needs"]["b.7z"] = "pb"
+    controller = Controller()
+    controller.add_paths([str(program_dir)])
+    _on_prompt(controller, lambda: controller.answer_password("pb", SAVE_RUN))
+
+    controller.start()
+
+    assert [state for _name, state in states(controller)] == ["done"]
+    assert _book(program_dir) is None  # the global book is untouched
+
+
 def test_entry_runs_again_once_the_prompt_is_answered(locked, tmp_path):
     mods = _locked_root(locked, tmp_path, "mods", {"pack.7z": "typed"})
     controller = Controller()
