@@ -38,6 +38,14 @@ class BatchState(Enum):
 # Where a typed password that worked is saved (`extract_files(save_destination)`).
 SAVE_GLOBAL = "global"
 SAVE_FOLDER = "folder"
+# Use the password for this run only (a root whose folder book is
+# unavailable); the engine gets SAVE_FOLDER, which keeps it in memory there.
+SAVE_RUN = "run"
+
+# Whether a root's prompt can save a password for that folder alone.
+FOLDER_AVAILABLE = "available"
+FOLDER_DATA = "data_folder"  # the root is the data folder: its book is global
+FOLDER_LINKED_OUT = "linked_out"  # its passwords.txt links out of the folder
 
 # Result status of a finished entry.
 RESOLVED = "resolved"
@@ -289,12 +297,15 @@ class PasswordPrompt:
     archive: str
     text: str
     default_destination: str = SAVE_GLOBAL
-    # False when a password cannot be saved for this folder alone: the root
-    # is the data folder (its book is the global book), or its book links
-    # out of the folder.
-    folder_book: bool = True
-    # Why, when `folder_book` is False ("" means the data folder's reason).
+    # Whether a password can be saved for this folder alone, and if not,
+    # why (FOLDER_DATA, FOLDER_LINKED_OUT). Chosen by the controller.
+    folder_reason: str = FOLDER_AVAILABLE
+    # The text that explains `folder_reason` (empty when available).
     folder_note: str = ""
+
+    @property
+    def folder_book(self) -> bool:
+        return self.folder_reason == FOLDER_AVAILABLE
 
 
 @dataclass(frozen=True)

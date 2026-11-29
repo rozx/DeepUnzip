@@ -209,8 +209,9 @@ def test_a_folder_book_that_links_out_of_its_folder_is_shown_as_unavailable(
 
     assert view.is_global is True  # no editor, a text instead
     assert view.program_folder_text == (
-        f"{mods / 'passwords.txt'} links to a file outside this folder, so it "
-        "is not used as this folder's book and nothing is saved to it."
+        f"{mods / 'passwords.txt'} is a link to a file that is not directly in "
+        "this folder, so it is not used as this folder's book: nothing is "
+        "saved through this folder's book."
     )
     assert ui.editors.add_folder_password(entry_id, "new") is False
     assert _read(outside) == "outside\n"

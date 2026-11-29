@@ -12,6 +12,10 @@ from deepunzip.gui import updates as up
 from deepunzip.gui.controller import Controller
 from deepunzip.gui.threads import AnswerSlot
 from deepunzip.gui.view_model import (
+    FOLDER_DATA,
+    FOLDER_LINKED_OUT,
+    SAVE_GLOBAL,
+    SAVE_RUN,
     BatchState,
     EntryState,
     PasswordPrompt,
@@ -181,7 +185,48 @@ def test_prompt_names_a_folder_book_that_links_out_of_its_folder(
 
     [(prompt, _state)] = asked
     assert prompt.folder_book is False
+    assert prompt.folder_reason == FOLDER_LINKED_OUT
     assert prompt.folder_note == t("gui.password.folder_linked_out")
+    assert prompt.default_destination == SAVE_RUN
+
+
+def test_the_data_folders_prompt_gives_its_own_reason(locked, program_dir):
+    from deepunzip.modules.i18n import t
+
+    (program_dir / "b.7z").write_bytes(b"encrypted fixture")
+    locked["needs"]["b.7z"] = "pb"
+    controller = Controller()
+    controller.add_paths([str(program_dir)])
+    asked = _on_prompt(controller, lambda: controller.answer_password("pb"))
+
+    controller.start()
+
+    [(prompt, _state)] = asked
+    assert prompt.folder_reason == FOLDER_DATA
+    assert prompt.folder_note == t("gui.password.folder_is_global")
+    assert prompt.default_destination == SAVE_GLOBAL
+
+
+def test_a_password_for_this_run_only_unlocks_without_a_global_save(
+    locked, program_dir, tmp_path
+):
+    mods = _locked_root(locked, tmp_path, "mods", {"a.7z": "pa"})
+    outside = tmp_path / "elsewhere" / "list.txt"
+    outside.parent.mkdir()
+    outside.write_text("", encoding="utf-8")
+    try:
+        os.symlink(outside, mods / "passwords.txt")
+    except OSError:
+        pytest.skip("symbolic links are not allowed here")
+    controller = Controller()
+    controller.add_paths([str(mods)])
+    _on_prompt(controller, lambda: controller.answer_password("pa", SAVE_RUN))
+
+    controller.start()
+
+    assert states(controller) == [("mods", "done")]
+    assert _book(program_dir) is None  # the global book is untouched
+    assert outside.read_text(encoding="utf-8") == ""
 
 
 def test_entry_runs_again_once_the_prompt_is_answered(locked, tmp_path):

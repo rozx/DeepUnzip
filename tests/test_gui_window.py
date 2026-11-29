@@ -347,13 +347,28 @@ def test_failed_entry_says_why(opened, fake_7z, tmp_path):
 
 def test_password_dialog_offers_no_folder_book_where_there_is_none(opened):
     ui = opened()
-    prompt = vm.PasswordPrompt(1, "/data", "x.7z", "?", folder_book=False)
+    note = i18n.t("gui.password.folder_is_global")
+    prompt = vm.PasswordPrompt(
+        1, "/data", "x.7z", "?", folder_reason=vm.FOLDER_DATA, folder_note=note
+    )
     dialog = PasswordDialog(prompt, ui.window)
 
     assert dialog.save_global.isChecked()
     assert not dialog.save_folder.isEnabled()
-    assert dialog.folder_note.text() == i18n.t("gui.password.folder_is_global")
+    assert dialog.save_run.isHidden()
+    assert dialog.folder_note.text() == note
     assert dialog.destination() == vm.SAVE_GLOBAL
+    dialog.close()
+
+
+def test_password_dialog_renders_the_note_it_is_given(opened):
+    """The controller decides the reason and its text; the dialog shows it."""
+    ui = opened()
+    prompt = vm.PasswordPrompt(
+        1, "/data", "x.7z", "?", folder_reason=vm.FOLDER_DATA, folder_note="given"
+    )
+    dialog = PasswordDialog(prompt, ui.window)
+    assert dialog.folder_note.text() == "given"
     dialog.close()
 
 
@@ -361,12 +376,23 @@ def test_password_dialog_says_why_the_folder_book_is_unavailable(opened):
     ui = opened()
     note = i18n.t("gui.password.folder_linked_out")
     prompt = vm.PasswordPrompt(
-        1, "/mods", "x.7z", "?", folder_book=False, folder_note=note
+        1,
+        "/mods",
+        "x.7z",
+        "?",
+        default_destination=vm.SAVE_RUN,
+        folder_reason=vm.FOLDER_LINKED_OUT,
+        folder_note=note,
     )
     dialog = PasswordDialog(prompt, ui.window)
 
     assert not dialog.save_folder.isEnabled()
     assert dialog.folder_note.text() == note
+    # This run only: unlock without making the password global.
+    assert not dialog.save_run.isHidden() and dialog.save_run.isChecked()
+    assert dialog.destination() == vm.SAVE_RUN
+    dialog.save_global.setChecked(True)
+    assert dialog.destination() == vm.SAVE_GLOBAL
     dialog.close()
 
 

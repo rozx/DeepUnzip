@@ -552,27 +552,35 @@ class Controller:
         name = os.path.basename(path)
         if job.folder_book is None:
             _note_books(job, self.books.for_root(job.root))
-        folder_book = bool(job.folder_book)
-        if folder_book:
-            folder_note = ""
+        if job.folder_book:
+            reason, note, default = vm.FOLDER_AVAILABLE, "", vm.SAVE_GLOBAL
         elif job.folder_linked_out:
-            folder_note = t("gui.password.folder_linked_out")
+            reason = vm.FOLDER_LINKED_OUT
+            note = t("gui.password.folder_linked_out")
+            default = vm.SAVE_RUN
         else:
-            folder_note = t("gui.password.folder_is_global")
+            reason = vm.FOLDER_DATA
+            note = t("gui.password.folder_is_global")
+            default = vm.SAVE_GLOBAL
         prompt = vm.PasswordPrompt(
             job.entry_id,
             job.root,
             name,
             t("prompt.title", name=name),
-            folder_book=folder_book,
-            folder_note=folder_note,
+            default_destination=default,
+            folder_reason=reason,
+            folder_note=note,
         )
         answer = self._ask(job, prompt)
         if answer is SKIP_ALL:
             batch.skip_all = True
             return SKIP_ALL
         if isinstance(answer, _Typed):
-            job.destination = answer.destination
+            # "This run only" is the engine's folder destination: for a root
+            # whose folder book is unavailable it keeps the password in
+            # memory and saves it nowhere.
+            run_only = answer.destination == vm.SAVE_RUN
+            job.destination = vm.SAVE_FOLDER if run_only else answer.destination
             return answer.password
         return None
 

@@ -118,27 +118,24 @@ class PasswordDialog(Question):
         self._destinations = QButtonGroup(self)
         self.save_global = QRadioButton(t("gui.password.save_global"))
         self.save_folder = QRadioButton(t("gui.password.save_folder"))
+        self.save_run = QRadioButton(t("gui.password.save_run"))
         choices = QVBoxLayout()
         choices.setSpacing(0)
-        for choice in (self.save_global, self.save_folder):
+        for choice in (self.save_run, self.save_global, self.save_folder):
             self._destinations.addButton(choice)
             choices.addWidget(choice)
         self.column.addLayout(choices)
-        to_folder = prompt.folder_book and (
-            prompt.default_destination == vm.SAVE_FOLDER
-        )
-        (self.save_folder if to_folder else self.save_global).setChecked(True)
-        # The data folder's book is the global book: say so instead.
+        # The controller decided which choices apply and why; render that.
+        run_only = prompt.folder_reason == vm.FOLDER_LINKED_OUT
+        self.save_run.setVisible(run_only)
         self.save_folder.setEnabled(prompt.folder_book)
-        self.folder_note = widgets.label(
-            (
-                ""
-                if prompt.folder_book
-                else prompt.folder_note or t("gui.password.folder_is_global")
-            ),
-            "small",
-            wrap=True,
-        )
+        if prompt.default_destination == vm.SAVE_RUN and run_only:
+            self.save_run.setChecked(True)
+        elif prompt.default_destination == vm.SAVE_FOLDER and prompt.folder_book:
+            self.save_folder.setChecked(True)
+        else:
+            self.save_global.setChecked(True)
+        self.folder_note = widgets.label(prompt.folder_note, "small", wrap=True)
         self.folder_note.setVisible(not prompt.folder_book)
         self.column.addWidget(self.folder_note)
 
@@ -166,6 +163,8 @@ class PasswordDialog(Question):
         self.field.setFocus()
 
     def destination(self) -> str:
+        if self.save_run.isChecked():
+            return vm.SAVE_RUN
         return vm.SAVE_FOLDER if self.save_folder.isChecked() else vm.SAVE_GLOBAL
 
     def _use(self) -> None:
