@@ -520,3 +520,52 @@ def test_every_archive_goes_into_one_artifact_the_release_downloads():
                 ]
                 assert taken == [not gui, gui], file
     assert len(artifacts) == 10
+
+
+def _jobs_with_the_toolkit():
+    """(job name, its text) for every job of ci.yml that installs the toolkit."""
+    text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+    jobs = re.split(r"\n  (?=[a-z_-]+:\n)", text.split("\njobs:\n", 1)[1])
+    return [
+        (job.split(":", 1)[0].strip(), job)
+        for job in jobs
+        if "poetry install --with dev,gui" in job
+    ]
+
+
+def _version(text):
+    return tuple(int(part) for part in text.split("."))
+
+
+def test_every_job_with_the_toolkit_runs_a_python_it_supports():
+    """On Python 3.11 the toolkit's Linux packages lose references and the
+    interpreter dies (tests/test_gui_refcounts.py): the graphical program and
+    its tests need Python 3.12 or later, and its packages are built there."""
+    from deepunzip.gui.app import MINIMUM_PYTHON
+
+    jobs = _jobs_with_the_toolkit()
+    assert sorted(name for name, _ in jobs) == ["build", "checks"]
+    for name, job in jobs:
+        versions = re.findall(r"python(?:-version)?: '(\d+\.\d+)'", job)
+        assert versions, name
+        if name == "build":
+            assert versions == ["3.13"], versions
+        else:
+            # The checks job: the Linux runner has the toolkit and 3.13;
+            # Windows keeps the console program's oldest Python, 3.11.
+            linux = re.search(r"runner: ubuntu-24\.04\s+python: '(\S+)'", job)
+            windows = re.search(r"runner: windows-2025\s+python: '(\S+)'", job)
+            assert linux and windows, job[:400]
+            assert _version(linux.group(1)) >= MINIMUM_PYTHON
+            assert windows.group(1) == "3.11"
+
+
+def test_every_job_with_the_toolkit_fails_when_it_does_not_load():
+    """Without the toolkit the graphical tests skip themselves, and a run is
+    green that tested nothing of the graphical program: so each job that
+    installs it imports it right away."""
+    for name, job in _jobs_with_the_toolkit():
+        install = job.index("poetry install --with dev,gui")
+        proof = job.find("poetry run python -c 'import PySide6.QtWidgets'", install)
+        tests = job.index("poetry run pytest -q")
+        assert install < proof < tests, name
