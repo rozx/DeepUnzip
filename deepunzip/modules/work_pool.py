@@ -293,11 +293,17 @@ def _md5(path: str, cache: dict[str, str]) -> str:
 
 
 def _same_content(path: str, existing: str, cache: dict[str, str]) -> bool:
-    """True if `existing` is a file with the same size and MD5 as `path`."""
+    """True if `existing` is a file with the same size and MD5 as `path`.
+
+    An empty file is never the same: it may be another run's reservation of
+    the name (`_publish` where hard links are not possible), not yet filled.
+    """
     try:
+        size = os.path.getsize(path)
         return (
-            os.path.isfile(existing)
-            and os.path.getsize(existing) == os.path.getsize(path)
+            size > 0
+            and os.path.isfile(existing)
+            and os.path.getsize(existing) == size
             and _md5(existing, cache) == _md5(path, cache)
         )
     except OSError:

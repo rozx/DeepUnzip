@@ -487,6 +487,17 @@ def test_identical_files_from_two_archives_are_written_once(tmp_path):
     assert deleted(result) == ["A.7z", "B.7z"]
 
 
+def test_an_empty_file_in_the_output_is_never_taken_as_an_identical_copy(tmp_path):
+    """An empty file there may be another run's reservation of the name
+    (where hard links are not possible): it is filled in later, so it does
+    not stand for an empty extracted file, whose archive could then go."""
+    write(tmp_path / "unzipped" / "a.txt", "")
+    write(tmp_path / "A.7z", archive({"a.txt": ""}))
+    result, _ = run_pool(tmp_path, sources=_scanned(tmp_path, "A.7z"))
+    assert output_files(tmp_path) == ["a.txt", "a_1.txt"]
+    assert result.duplicates_skipped == []
+
+
 def test_different_file_with_the_same_name_is_still_renamed(tmp_path):
     write(tmp_path / "unzipped" / "a.txt", "old")
     write(tmp_path / "A.7z", archive({"a.txt": "new"}))
