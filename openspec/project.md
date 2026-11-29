@@ -15,6 +15,7 @@ Inspired by: https://github.com/TR-Supowe/Complex-Unzip-Tool
 - **Rich**: Rich terminal output and progress display (version ^14.1.0)
 - **send2trash**: Safe file deletion to recycle bin (version ^1.8.3)
 - **7-Zip**: Archive extraction engine (26.03; native assets and licenses under `7z/`, selected by `modules/seven_zip_runtime.py`)
+- **PySide6** (Qt for Python, `pyside6-essentials` ^6.12): the toolkit of the optional graphical program. It is in the optional Poetry group `gui`; the console program does not need it and never imports it
 
 ### Development Tools
 - **pytest**: Testing framework (version ^7.4.0)
@@ -24,7 +25,7 @@ Inspired by: https://github.com/TR-Supowe/Complex-Unzip-Tool
 - **PyInstaller**: Standalone executable builder (version ^6.15.0)
 
 ### Build & Packaging
-- **Poetry scripts**: `deepunzip`, `dz` (deprecated aliases: `main`, `cuz`), `build`, `bump`, `bump-patch`, `bump-minor`, `bump-major`
+- **Poetry scripts**: `deepunzip`, `dz` (deprecated aliases: `main`, `cuz`), `deepunzip-gui` (the graphical program; needs the `gui` group), `build`, `bump`, `bump-patch`, `bump-minor`, `bump-major`
 - **Custom build scripts**: `scripts/build.py`, `scripts/build.bat`, `scripts/generate_icon.py`
 - **Version management**: `bump2version` (version ^1.0.1)
 
@@ -79,9 +80,23 @@ deepunzip/
 │   ├── render.py              # Terminal, plain and JSON renderers
 │   ├── seven_zip_progress.py  # 7-Zip progress stream parser
 │   └── utils.py               # General utilities
+├── gui/                 # Optional graphical program (never imported by the CLI)
+│   ├── controller.py, queue_model.py, view_model.py, updates.py,
+│   │   result_view.py, threads.py   # every decision; no toolkit import
+│   ├── app.py                 # `deepunzip-gui`: start, language, arguments
+│   ├── bridge.py              # worker thread -> interface thread (queued Qt signal)
+│   ├── theme.py               # the one dark theme: constants and style sheet
+│   └── views/                 # PySide6 widgets: window, rail, Tasks page, dialogs
 └── config/              # Configuration files
     └── cloaked_file_rules.json  # Built-in cloaked file detection rules
 ```
+
+**Graphical program (optional)**:
+- **Two layers.** The controller layer holds every decision and imports no toolkit, so it is tested without a display. The toolkit layer (`app.py`, `bridge.py`, `theme.py`, `views/`) only renders the view model and forwards what the user does. A rule that seems to be needed in a view belongs in the controller.
+- **Thread rule.** The interface thread calls the controller and alone changes the view model. The engine runs on one worker thread, one `extract_files` call per queue entry; each engine event is copied into a frozen update on the worker and crosses to the interface thread through a queued Qt signal (`bridge.QtThreads`), where progress updates are merged. A prompt blocks the worker until the interface thread answers.
+- **Same engine, no behaviour of its own.** It extracts through `main.extract_files` like the command line and makes no network request.
+- **Text.** Every label is a `gui.` key of the message catalog; the language is set once before the first view is built, and no module of the package calls `t()` at import time.
+- Details: `AGENTS.md`, sections "Graphical program: controller and queue" and "Graphical program: toolkit layer".
 
 **Design Principles**:
 - **Separation of Concerns**: Domain logic in `classes/`, utilities in `modules/`
@@ -278,6 +293,9 @@ One view per input root (`PasswordBooks.for_root`); another root's folder book i
 - **rich** (^14.1.0): Rich terminal output and progress bars
 - **send2trash** (^1.8.3): Safe file deletion to Recycle Bin
 
+### Optional Dependencies (Poetry group `gui`)
+- **pyside6-essentials** (^6.12): Qt for Python, for the graphical program only. Install with `poetry install --with gui`. Its wheels need macOS 14 or later, glibc 2.34 on Linux x64 and glibc 2.39 on Linux ARM64; these limits apply to the graphical program, not to the console program
+
 ### Development Dependencies
 - **pytest** (^7.4.0): Testing framework
 - **black** (^23.7.0): Code formatter
@@ -307,13 +325,15 @@ One view per input root (`PasswordBooks.for_root`); another root's folder book i
 
 ### Entry Points
 - **CLI Entry**: `deepunzip/__main__.py` and `deepunzip/main.py`
-- **Poetry Scripts**: `deepunzip`, `dz` (deprecated aliases: `main`, `cuz`), `build`, `bump`, `bump-patch`, `bump-minor`, `bump-major`
+- **Graphical Entry**: `deepunzip/gui/app.py` (`main`); without PySide6 it prints one line naming the `gui` group and exits with code 2
+- **Poetry Scripts**: `deepunzip`, `dz` (deprecated aliases: `main`, `cuz`), `deepunzip-gui`, `build`, `bump`, `bump-patch`, `bump-minor`, `bump-major`
 - **Standalone Executable**: `dist/deepunzip.exe` on Windows; `dist/deepunzip` on macOS/Linux (build on the target OS/architecture)
 
 ### Testing Infrastructure
 - **Test Runner**: pytest
 - **Test Location**: `tests/` directory
 - **Test Coverage**: Archive operations, cloaked file detection, file utilities, CLI integration
+- **Graphical program**: the controller layer is tested without a toolkit (`tests/test_gui_*.py` on `InlineThreads`); the bridge and the window are tested on Qt's offscreen platform (`tests/test_gui_bridge.py`, `tests/test_gui_window.py`, `tests/qt_support.py`) and are skipped when PySide6 is not installed. CI installs the `gui` group on the Ubuntu runner only
 
 ### Documentation
 - **README.md**: User-facing documentation (bilingual: English/Chinese)
@@ -342,6 +362,10 @@ poetry run flake8 deepunzip/ tests/
 
 # Type check
 poetry run mypy deepunzip/
+
+# Graphical program (optional dependency group)
+poetry install --with gui
+poetry run deepunzip-gui
 ```
 
 ### Key File Locations
@@ -350,6 +374,7 @@ poetry run mypy deepunzip/
 - **User uncloaking rules**: `cloaked_file_rules.json` in the program folder, through `deepunzip/modules/cloak_rule_store.py`
 - **CLI Entry**: `deepunzip/__main__.py`
 - **Main Logic**: `deepunzip/main.py`
+- **Graphical program**: `deepunzip/gui/` (entry `deepunzip/gui/app.py`)
 - **Core Modules**: `deepunzip/modules/`
 - **Domain Classes**: `deepunzip/classes/`
 - **Tests**: `tests/`

@@ -29,25 +29,25 @@
 
 ## 3. Qt layer
 
-- [ ] 3.1 `pyproject.toml`: optional group `gui` with `pyside6-essentials`; script `deepunzip-gui`; mypy override that ignores missing imports for `PySide6.*` only. Run `poetry lock` and confirm the group resolves for the whole supported Python range.
-- [ ] 3.2 `app.py`: start, language set before the first view, program arguments and macOS file-open events into the queue, missing-toolkit message with exit code 2.
-- [ ] 3.3 `bridge.py`: worker thread, sink installed per batch, event snapshots taken on the worker thread and sent as queued signals with progress coalescing, blocking prompt hand-off.
-- [ ] 3.4 `theme.py` and the views: navigation rail, queue list, empty state, ready, running, messages, result, password dialog, interrupted-run dialog (both window-modal, not application-modal), close confirmation.
-- [ ] 3.5 Drag and drop of folders and files; folder and file dialogs; Qt's own translations for the chosen language.
-- [ ] 3.6 Open the output folder in the file manager; project and issue links in the system browser.
-- [ ] 3.7 Smoke test (skipped without PySide6): build the main window on the offscreen platform, add a folder, check the queue shows it.
-- [ ] 3.8 `.github/workflows/ci.yml` fast checks: install the `gui` group on the Ubuntu runner (with the system libraries Qt needs there) and run the suite with `QT_QPA_PLATFORM=offscreen`; the Windows runner keeps running without it, which covers "console program unaffected".
+- [x] 3.1 `pyproject.toml`: optional group `gui` with `pyside6-essentials`; script `deepunzip-gui`; mypy override that ignores missing imports for `PySide6.*` only. Run `poetry lock` and confirm the group resolves for the whole supported Python range.
+- [x] 3.2 `app.py`: start, language set before the first view, program arguments and macOS file-open events into the queue, missing-toolkit message with exit code 2.
+- [x] 3.3 `bridge.py`: worker thread, sink installed per batch, event snapshots taken on the worker thread and sent as queued signals with progress coalescing, blocking prompt hand-off.
+- [x] 3.4 `theme.py` and the views: navigation rail, queue list, empty state, ready, running, messages, result, password dialog, interrupted-run dialog (both window-modal, not application-modal), close confirmation.
+- [x] 3.5 Drag and drop of folders and files; folder and file dialogs; Qt's own translations for the chosen language.
+- [x] 3.6 Open the output folder in the file manager; project and issue links in the system browser.
+- [x] 3.7 Smoke test (skipped without PySide6): build the main window on the offscreen platform, add a folder, check the queue shows it.
+- [x] 3.8 `.github/workflows/ci.yml` fast checks: install the `gui` group on the Ubuntu runner (with the system libraries Qt needs there) and run the suite with `QT_QPA_PLATFORM=offscreen`; the Windows runner keeps running without it, which covers "console program unaffected".
 
 ## 4. Text
 
-- [ ] 4.1 All `gui.` keys in `i18n.py` in five languages; catalog completeness test green; no `t()` call at import time under `deepunzip/gui`.
+- [x] 4.1 All `gui.` keys in `i18n.py` in five languages; catalog completeness test green; no `t()` call at import time under `deepunzip/gui`.
 
 ## 5. Documentation
 
-- [ ] 5.1 `AGENTS.md`, `CLAUDE.md`, `openspec/project.md`: the graphical package, its layers and thread rule, the optional dependency, how to run it from source.
+- [x] 5.1 `AGENTS.md`, `CLAUDE.md`, `openspec/project.md`: the graphical package, its layers and thread rule, the optional dependency, how to run it from source.
 
 ## 6. Validation
 
-- [ ] 6.1 `poetry run pytest -q` with and without the `gui` group installed; `flake8`, `black`, `deepunzip --help`; `mypy deepunzip/` in both environments.
+- [x] 6.1 `poetry run pytest -q` with and without the `gui` group installed; `flake8`, `black`, `deepunzip --help`; `mypy deepunzip/` in both environments.
 - [ ] 6.2 Manual, real engine, on Windows and macOS: queue two folders, start, answer a password dialog, add a file while it runs, pause, resume, cancel, read the result, open the output folder; start with `DEEPUNZIP_LANG=ja` and check Qt's own buttons; on macOS drop a folder on the app icon.
-- [ ] 6.3 `openspec validate add-gui-app --strict`.
+- [x] 6.3 `openspec validate add-gui-app --strict`.

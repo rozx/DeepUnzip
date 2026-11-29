@@ -31,9 +31,12 @@ poetry run deepunzip "C:\path\to\archives"      # run the tool (alias: poetry ru
 poetry run deepunzip --help                     # CLI smoke test
 poetry run build                                # build native standalone -> dist/
 poetry run bump-patch | bump-minor | bump-major # version bump (bump2version)
+
+poetry install --with gui                       # optional: PySide6 for the graphical program
+poetry run deepunzip-gui                        # the graphical program (paths as arguments are queued)
 ```
 
-**Quality gates before committing:** `pytest -q` green, `flake8` clean, `mypy` clean, `black` applied, `--help` works.
+**Quality gates before committing:** `pytest -q` green, `flake8` clean, `mypy` clean, `black` applied, `--help` works. When `deepunzip/gui/` changed, run `pytest` and `mypy` both with and without the `gui` group: the graphical tests skip without PySide6, and the type check must pass in both.
 
 Supported platforms: **Windows x64, macOS Intel/Apple Silicon, Linux x64/ARM64**. Native 7-Zip 26.03 engines are bundled; `modules/seven_zip_runtime.py` selects the correct one for source and frozen execution. See `7z/README.md` for paths, checksums, and licenses. Build on the target OS/architecture; Windows uses PowerShell and macOS/Linux use a native shell.
 
@@ -80,7 +83,11 @@ A caller can pass a [RunControl](deepunzip/modules/run_control.py) to `extract_f
 
 ### Graphical program (`deepunzip/gui/`, toolkit-free half)
 
-The optional graphical program's decisions live in modules that import no graphical toolkit: [controller.py](deepunzip/gui/controller.py) (`Controller`: queue actions, Start and its checks, one `extract_files` call per entry, pause / resume / cancel through one `RunControl` per batch, the password and interrupted-run prompts, the result), [queue_model.py](deepunzip/gui/queue_model.py) (one entry per input root), [view_model.py](deepunzip/gui/view_model.py) (plain data the views render), [updates.py](deepunzip/gui/updates.py), [result_view.py](deepunzip/gui/result_view.py) and [threads.py](deepunzip/gui/threads.py). **Thread rule:** the interface thread calls the controller and alone changes the view model; the worker runs the engine call, copies each event into a frozen update (`updates.snapshot`) and posts it, and blocks on an `AnswerSlot` for a prompt. Tests drive it with `InlineThreads` (no threads); the PySide6 layer, added later, wraps `WorkerThreads`. No module there calls `t()` at import time, and the command line never imports the package. Details: "Graphical program: controller and queue" in [AGENTS.md](AGENTS.md).
+The optional graphical program's decisions live in modules that import no graphical toolkit: [controller.py](deepunzip/gui/controller.py) (`Controller`: queue actions, Start and its checks, one `extract_files` call per entry, pause / resume / cancel through one `RunControl` per batch, the password and interrupted-run prompts, the result), [queue_model.py](deepunzip/gui/queue_model.py) (one entry per input root), [view_model.py](deepunzip/gui/view_model.py) (plain data the views render), [updates.py](deepunzip/gui/updates.py), [result_view.py](deepunzip/gui/result_view.py) and [threads.py](deepunzip/gui/threads.py). **Thread rule:** the interface thread calls the controller and alone changes the view model; the worker runs the engine call, copies each event into a frozen update (`updates.snapshot`) and posts it, and blocks on an `AnswerSlot` for a prompt. Tests drive it with `InlineThreads` (no threads). No module there calls `t()` at import time, and the command line never imports the package. Details: "Graphical program: controller and queue" in [AGENTS.md](AGENTS.md).
+
+### Graphical program: the toolkit layer (PySide6, optional)
+
+PySide6 (`pyside6-essentials`) is in the optional Poetry group `gui`; the console program never imports it. Everything that imports it is in [app.py](deepunzip/gui/app.py) (the `deepunzip-gui` command: sets the language once, queues its arguments and macOS file-open events, and without the toolkit prints one line and returns 2), [bridge.py](deepunzip/gui/bridge.py) (`QtThreads`, the only module that knows both threads and Qt signals: `post` crosses to the interface thread through a queued signal and merges progress), [theme.py](deepunzip/gui/theme.py) (the one dark theme: constants and a style sheet) and [views/](deepunzip/gui/views/) (main window, rail, Tasks page, queue cards, detail pane, dialogs). **Views decide nothing:** they render the view model and call the controller; a rule that seems to be needed in a view belongs in the controller, with a toolkit-free test. The engine's two questions are dialogs that do not block the window. Tests need no display (`QT_QPA_PLATFORM=offscreen`, set by `tests/qt_support.py`) and skip without PySide6. Details: "Graphical program: toolkit layer" in [AGENTS.md](AGENTS.md).
 
 ### Multipart: primary vs. continuation (cross-cutting invariant)
 
