@@ -216,8 +216,11 @@ class BookFile:
             if not self.has_unsaved_changes() and not keep:
                 return None
             path = _save_target(str(self.path))
-            with _BookLock(path, timeout=timeout):
-                return self._save_locked(path, keep)
+        # The wait for another program happens before this book's in-process
+        # lock is taken again: reads and other saves here (the window's
+        # editors, with their short timeout) are not held up behind it.
+        with _BookLock(path, timeout=timeout):
+            return self._save_locked(path, keep)
 
     def _save_locked(self, path: str, keep: tuple[str, ...]) -> Optional[SaveReport]:
         """The read, merge and replace of `save`, under the book's lock."""

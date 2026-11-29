@@ -177,3 +177,42 @@ def test_a_save_with_a_short_timeout_fails_fast_as_busy(tmp_path):
         holder.join(timeout=30)
 
     assert book.has_unsaved_changes()
+
+
+def test_a_save_waiting_for_another_program_does_not_hold_up_this_one(tmp_path):
+    """The engine's save may wait up to LOCK_TIMEOUT for another program; the
+    window's reads and short editor saves on the same book must not wait
+    behind it on the book's in-process lock."""
+    import threading
+    import time
+
+    path = tmp_path / "passwords.txt"
+    path.write_text("alpha\n", encoding="utf-8")
+    book = BookFile(path)
+    book.add("beta")
+    context = multiprocessing.get_context("spawn")
+    ready = context.Event()
+    release = context.Event()
+    holder = context.Process(target=_hold_in_child, args=(str(path), ready, release))
+    holder.start()
+    worker = threading.Thread(target=book.save, daemon=True)  # waits ~10 s
+    try:
+        assert ready.wait(30)
+        worker.start()
+        time.sleep(0.2)  # the worker is now waiting for the other program
+
+        started = time.monotonic()
+        assert book.entries() == ["alpha", "beta"]
+        assert time.monotonic() - started < 1
+        book.add("gamma")
+        with pytest.raises(password_book.BookBusyError):
+            book.save(timeout=0.5)
+        assert time.monotonic() - started < 2
+    finally:
+        release.set()
+        holder.join(timeout=30)
+        worker.join(timeout=30)
+
+    assert not worker.is_alive()
+    saved = BookFile(path).entries()
+    assert saved[:2] == ["alpha", "beta"]
