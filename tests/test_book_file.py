@@ -10,6 +10,14 @@ from deepunzip.classes.PasswordBook import BookFile
 from deepunzip.modules.const import LOCK_PREFIX
 
 
+def _link(link, target):
+    """Make a symbolic link, or skip where this account may not."""
+    try:
+        os.symlink(target, link)
+    except (OSError, NotImplementedError):
+        pytest.skip("symbolic links are not allowed here")
+
+
 def _book(tmp_path, text=None, encoding="utf-8"):
     path = tmp_path / "passwords.txt"
     if text is not None:
@@ -341,7 +349,7 @@ def test_a_link_at_the_staging_name_is_not_followed(tmp_path):
     book, path = _book(tmp_path, "alpha\n")
     victim = tmp_path / "victim.txt"
     victim.write_text("do not touch\n", encoding="utf-8")
-    (tmp_path / "passwords.txt.tmp").symlink_to(victim)
+    _link(tmp_path / "passwords.txt.tmp", victim)
 
     book.add("beta")
     book.save()
@@ -378,7 +386,7 @@ def test_a_book_linked_to_a_file_in_its_own_folder_is_written_through(tmp_path):
     target = tmp_path / "shared-passwords.txt"
     target.write_text("shared\n", encoding="utf-8")
     link = tmp_path / "passwords.txt"
-    link.symlink_to(target)
+    _link(link, target)
     book = BookFile(str(link))
 
     book.add("added")
@@ -397,7 +405,7 @@ def test_a_book_linked_outside_its_folder_is_read_but_never_written(tmp_path):
     folder = tmp_path / "input"
     folder.mkdir()
     link = folder / "passwords.txt"
-    link.symlink_to(target)
+    _link(link, target)
     book = BookFile(str(link))
 
     assert book.entries() == ["shared"]
@@ -434,7 +442,7 @@ def test_a_link_at_the_backup_name_is_never_written_through(tmp_path):
     path.write_bytes("密码\n".encode("gbk"))
     victim = tmp_path / "victim.txt"
     victim.write_text("do not touch\n", encoding="utf-8")
-    (tmp_path / "passwords.txt.bak").symlink_to(victim)
+    _link(tmp_path / "passwords.txt.bak", victim)
     book = BookFile(str(path))
 
     book.add("new")
@@ -559,6 +567,7 @@ def test_a_link_made_after_the_save_target_was_approved_is_not_followed(
     book, path = _book(folder, "alpha\n")
     outside = tmp_path / "outside.txt"
     outside.write_text("unrelated\n", encoding="utf-8")
+    _link(tmp_path / "probe", outside)  # skips where links are not allowed
     real_read = module._read_lines
 
     def read_then_swap(target, strict=False):

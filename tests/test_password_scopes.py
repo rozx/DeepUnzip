@@ -11,6 +11,14 @@ from deepunzip.classes.PasswordBook import PasswordBooks
 from deepunzip.modules import const, file_utils, program_folder
 
 
+def _link(link, target):
+    """Make a symbolic link, or skip where this account may not."""
+    try:
+        os.symlink(target, link)
+    except (OSError, NotImplementedError):
+        pytest.skip("symbolic links are not allowed here")
+
+
 def _write(path: Path, text: str) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
@@ -442,7 +450,7 @@ def test_a_folder_book_linked_to_the_global_book_is_not_a_separate_book(
     global_book = _write(program_dir / "passwords.txt", "shared\n")
     root = tmp_path / "mods"
     root.mkdir()
-    (root / "passwords.txt").symlink_to(global_book)
+    _link(root / "passwords.txt", global_book)
 
     view = books.for_root(root)
 
@@ -460,7 +468,7 @@ def test_a_folder_book_linked_to_another_folders_book_is_not_its_own(books, tmp_
     folder_b = tmp_path / "b"
     folder_b.mkdir()
     try:
-        (folder_b / "passwords.txt").symlink_to(a_book)
+        _link(folder_b / "passwords.txt", a_book)
     except OSError:
         pytest.skip("symbolic links are not allowed here")
     assert books.for_root(folder_a).folder_file is not None
@@ -476,7 +484,7 @@ def test_a_folder_book_linked_to_another_folders_book_is_not_its_own(books, tmp_
 def test_a_folder_book_linked_to_a_file_in_its_own_folder_is_its_own(books, tmp_path):
     folder = tmp_path / "a"
     _write(folder / "shared-passwords.txt", "kept\n")
-    (folder / "passwords.txt").symlink_to(folder / "shared-passwords.txt")
+    _link(folder / "passwords.txt", folder / "shared-passwords.txt")
 
     view = books.for_root(folder)
 
