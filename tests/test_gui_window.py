@@ -627,8 +627,16 @@ def test_program_arguments_go_into_the_queue_and_nothing_starts(tmp_path):
     folder = tmp_path / "mods"
     folder.mkdir()
     (folder / "a.7z").write_bytes(b"not an archive")
+    # The program folder of the start is a temporary one: the pages read
+    # the settings, the rules file and the global book from it.
+    program = tmp_path / "program"
+    program.mkdir()
     code = (
         "import sys\n"
+        "from pathlib import Path\n"
+        "from deepunzip.modules import program_folder\n"
+        "home = Path(sys.argv.pop(1))\n"
+        "program_folder.program_folder = lambda: home\n"
         "from deepunzip.gui import app\n"
         "from deepunzip.gui.views import application, main_window\n"
         "def no_event_loop(self):\n"
@@ -643,7 +651,7 @@ def test_program_arguments_go_into_the_queue_and_nothing_starts(tmp_path):
     environment = dict(os.environ, QT_QPA_PLATFORM="offscreen", DEEPUNZIP_LANG="en")
 
     done = subprocess.run(
-        [sys.executable, "-c", code, str(folder)],
+        [sys.executable, "-c", code, str(program), str(folder)],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -655,6 +663,7 @@ def test_program_arguments_go_into_the_queue_and_nothing_starts(tmp_path):
     assert done.returncode == 0, done.stderr
     assert done.stdout.splitlines() == [f"{folder}|Waiting"]
     assert sorted(os.listdir(folder)) == ["a.7z"]  # nothing was touched
+    assert os.listdir(program) == []  # and starting wrote no file
 
 
 def test_entry_state_reaches_every_view_while_it_runs(opened, fake_7z, tmp_path):
