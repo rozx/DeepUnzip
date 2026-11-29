@@ -60,6 +60,12 @@ def _password_line(password: str) -> str:
     return password
 
 
+# The largest book that is read: a bigger file is not a list of passwords,
+# and reading it whole could exhaust memory. It loads as empty and a save
+# refuses to rewrite it.
+MAX_BOOK_BYTES = 8 * 1024 * 1024
+
+
 def _regular_or_missing(path: str) -> bool:
     try:
         return stat.S_ISREG(os.stat(path).st_mode)
@@ -82,13 +88,17 @@ def _read_lines(path: str, strict: bool = False) -> tuple[list[str], str]:
         return [], ""
     try:
         with open(path, "rb") as handle:
-            data = handle.read()
+            data = handle.read(MAX_BOOK_BYTES + 1)
     except FileNotFoundError:
         return [], ""
     except OSError:
         if strict:
             raise
         return [], ""  # unreadable: nothing to load
+    if len(data) > MAX_BOOK_BYTES:
+        if strict:
+            raise OSError(f"password book too large: {path}")
+        return [], ""
     for encoding in (*_UNICODE_ENCODINGS, *_LEGACY_ENCODINGS, *_UTF16_ENCODINGS):
         try:
             text = data.decode(encoding, errors="strict")
@@ -188,9 +198,7 @@ class BookFile:
         with self._lock:
             if not self.has_unsaved_changes() and not keep:
                 return None
-            path = str(self.path)
-            if os.path.islink(path):
-                path = os.path.realpath(path)  # the linked file, not the link
+            path = _save_target(str(self.path))
             lines, encoding = _read_lines(path, strict=True)
             on_disk = set(_passwords_in(lines))
             if not self.has_unsaved_changes() and set(keep) <= on_disk:
@@ -345,6 +353,21 @@ class PasswordBook:
         return [report for report in reports if report is not None]
 
 
+def _save_target(path: str) -> str:
+    """The file a save of the book at `path` writes.
+
+    A book that is a link is written through to the file it points to, but
+    only when that file is in the link's own folder: a link that came with an
+    input folder must not let a save rewrite a file anywhere else.
+    """
+    if not os.path.islink(path):
+        return path
+    target = os.path.realpath(path)
+    if not _same_folder(os.path.dirname(target), os.path.dirname(path) or "."):
+        raise OSError(f"password book links outside its folder: {path}")
+    return target
+
+
 def _same_folder(first: Union[str, Path], second: Union[str, Path]) -> bool:
     try:
         return os.path.samefile(first, second)
@@ -376,4 +399,8 @@ class PasswordBooks:
         """The view of an input root: its folder book is `<root>/passwords.txt`."""
         if _same_folder(root, self.program_folder):
             return PasswordBook(self.global_file, None)
-        return PasswordBook(self.global_file, self.file(Path(root) / BOOK_FILENAME))
+        folder_file = self.file(Path(root) / BOOK_FILENAME)
+        if folder_file is self.global_file:
+            # The folder's book is a link to the global one: one book, global.
+            return PasswordBook(self.global_file, None)
+        return PasswordBook(self.global_file, folder_file)

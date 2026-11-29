@@ -336,9 +336,10 @@ def test_save_replaces_the_file_through_a_temporary_file(monkeypatch, program_di
     monkeypatch.setattr(utils.os, "replace", replace)
     store.save([_rule(name="second")])
 
-    assert replaced == [
-        ("cloaked_file_rules.json.tmp", "cloaked_file_rules.json", [_rule()])
-    ]
+    [(staged, target, old)] = replaced
+    assert staged.startswith("cloaked_file_rules.json.") and staged.endswith(".tmp")
+    assert const.is_ignored_file(staged)
+    assert (target, old) == ("cloaked_file_rules.json", [_rule()])
     assert store.load_active().rules == [_rule(name="second")]
     assert sorted(os.listdir(program_dir)) == ["cloaked_file_rules.json"]
 

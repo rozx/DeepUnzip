@@ -1,8 +1,10 @@
 import re
 import os
 import stat
+import tempfile
 import unicodedata
 from difflib import SequenceMatcher
+from typing import Any, Callable, Optional
 
 
 def sanitize_filename(filename: str, max_length: int = 100) -> str:
@@ -164,23 +166,29 @@ def write_text_atomic(path: str, text: str) -> None:
     A reader sees the old file or the new one, never half of it. On failure
     the temporary file is removed and the error is raised.
 
-    The temporary file `<path>.tmp` is created exclusively (a link or file
-    already at that name is removed, never written through) and with the
-    mode of the file it replaces, so a private file stays private; a new
-    file is readable by its owner only. When `path` is a link, the file it
-    points to is replaced and the link is kept.
+    Every save stages its own file, `<name>.<random>.tmp` beside `path`,
+    created exclusively: another save in progress, or a link at any name,
+    is never touched. The staging file gets the mode of the file it
+    replaces, so a private file stays private; group access is kept only if
+    the group can be kept too, and a new file is readable by its owner only.
+    When `path` is a link, the file it points to is replaced and the link is
+    kept.
     """
     if os.path.islink(path):
         path = os.path.realpath(path)
-    tmp_path = path + ".tmp"
     try:
-        mode = stat.S_IMODE(os.stat(path).st_mode)
+        dest: Optional[os.stat_result] = os.stat(path)
     except OSError:
-        mode = 0o600
-    fd = _create_exclusive(tmp_path)
+        dest = None
+    directory, name = os.path.split(path)
+    fd, tmp_path = tempfile.mkstemp(
+        prefix=name + ".", suffix=STAGING_SUFFIX, dir=directory or "."
+    )
     created = os.fstat(fd)
     try:
         if hasattr(os, "fchmod"):
+            fchown = getattr(os, "fchown")  # POSIX, like fchmod
+            mode = _staging_mode(dest, created, lambda gid: fchown(fd, -1, gid))
             os.fchmod(fd, mode)
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(text)
@@ -190,18 +198,25 @@ def write_text_atomic(path: str, text: str) -> None:
         raise
 
 
-def _create_exclusive(path: str) -> int:
-    """Open a new file at `path` for writing; never follow or reuse one there.
+STAGING_SUFFIX = ".tmp"
 
-    A leftover at the name (an interrupted save, or a link) is removed once.
+
+def _staging_mode(dest: Any, created: Any, set_group: Callable[[int], None]) -> int:
+    """The mode a staging file may get: the replaced file's, never broader.
+
+    The staging file can be created with another group (a setgid folder);
+    its group is set to the replaced file's, and when that is refused the
+    group and others lose all access.
     """
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-    flags |= getattr(os, "O_BINARY", 0)
-    try:
-        return os.open(path, flags, 0o600)
-    except FileExistsError:
-        os.remove(path)  # removes a link itself, never its target
-        return os.open(path, flags, 0o600)
+    if dest is None:
+        return 0o600
+    mode = stat.S_IMODE(dest.st_mode)
+    if created.st_gid != dest.st_gid:
+        try:
+            set_group(dest.st_gid)
+        except OSError:
+            mode &= 0o700
+    return mode
 
 
 def _remove_if_same(path: str, created: os.stat_result) -> None:

@@ -5,7 +5,7 @@ from send2trash import send2trash
 
 from deepunzip.modules.const import (
     MULTI_PART_PATTERNS,
-    IGNORED_FILES,
+    is_ignored_file,
     OUTPUT_FOLDER,
     WORK_DIR_PREFIX,
 )
@@ -234,12 +234,12 @@ def read_dir(
                 ]
 
                 for filename in files:
-                    if filename not in IGNORED_FILES:
+                    if not is_ignored_file(filename):
                         result.append(os.path.join(root, filename))
         else:
             # Check if the file is ignored
             basename = os.path.basename(path)
-            if basename not in IGNORED_FILES:
+            if not is_ignored_file(basename):
                 result.append(path)
                 key = multipart_key(path) if os.path.isfile(path) else None
                 if key is not None and os.path.isfile(path):
@@ -249,7 +249,7 @@ def read_dir(
                             for sibling in siblings:
                                 sibling_path = os.path.join(directory, sibling.name)
                                 if (
-                                    sibling.name not in IGNORED_FILES
+                                    not is_ignored_file(sibling.name)
                                     and sibling.is_file()
                                     and multipart_key(sibling_path) == key
                                 ):

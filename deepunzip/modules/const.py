@@ -29,6 +29,24 @@ IGNORED_FILES = {
     "deepunzip-gui-settings.json.tmp",
 }
 
+# The files a save stages before it replaces one of the program's own files,
+# `<name>.<random>.tmp` (`utils.write_text_atomic`), left behind only when a
+# save is interrupted.
+_STAGED_FILES = (
+    "passwords.txt",
+    "cloaked_file_rules.json",
+    "deepunzip-gui-settings.json",
+)
+
+
+def is_ignored_file(name: str) -> bool:
+    """Whether a scan skips a file of this name (`IGNORED_FILES`, staging files)."""
+    if name in IGNORED_FILES:
+        return True
+    return name.endswith(".tmp") and any(
+        name.startswith(staged + ".") for staged in _STAGED_FILES
+    )
+
 
 # Multi-part archive patterns for detecting split archives
 # 多部分档案模式，用于检测分割档案

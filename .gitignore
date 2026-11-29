@@ -170,13 +170,16 @@ passwords.txt
 # The backup of a legacy book and the file a save stages, in any folder.
 passwords.txt.bak
 passwords.txt.tmp
+passwords.txt.*.tmp
 # The user rules file of a source run (the program folder is the repo root);
 # the built-in rules are deepunzip/config/cloaked_file_rules.json.
 /cloaked_file_rules.json
 /cloaked_file_rules.json.tmp
+/cloaked_file_rules.json.*.tmp
 # The settings of the graphical program in a source run.
 /deepunzip-gui-settings.json
 /deepunzip-gui-settings.json.tmp
+/deepunzip-gui-settings.json.*.tmp
 demo/
 *.7z
 *.zip

@@ -340,15 +340,17 @@ def test_a_link_at_the_staging_name_is_not_followed(tmp_path):
 
     assert victim.read_text(encoding="utf-8") == "do not touch\n"
     assert path.read_text(encoding="utf-8") == "alpha\nbeta\n"
-    assert not (tmp_path / "passwords.txt.tmp").exists()
+    assert (tmp_path / "passwords.txt.tmp").is_symlink()
 
 
 def test_a_failed_save_removes_only_its_own_staging_file(monkeypatch, tmp_path):
     book, path = _book(tmp_path, "alpha\n")
     book.add("beta")
+    staged: list[str] = []
 
     def fail(src, dst):
         # Someone else's file now has the staging name: it is not ours.
+        staged.append(src)
         os.rename(src, str(tmp_path / "ours-moved-away"))
         with open(src, "w", encoding="utf-8") as handle:
             handle.write("someone else's\n")
@@ -359,19 +361,15 @@ def test_a_failed_save_removes_only_its_own_staging_file(monkeypatch, tmp_path):
         book.save()
     monkeypatch.undo()
 
-    staging = tmp_path / "passwords.txt.tmp"
+    staging = tmp_path / os.path.basename(staged[0])
     assert staging.read_text(encoding="utf-8") == "someone else's\n"
 
 
 @posix_only
-def test_a_save_through_a_linked_book_writes_the_linked_file(tmp_path):
-    real = tmp_path / "real"
-    real.mkdir()
-    target = real / "passwords.txt"
+def test_a_book_linked_to_a_file_in_its_own_folder_is_written_through(tmp_path):
+    target = tmp_path / "shared-passwords.txt"
     target.write_text("shared\n", encoding="utf-8")
-    other = tmp_path / "other"
-    other.mkdir()
-    link = other / "passwords.txt"
+    link = tmp_path / "passwords.txt"
     link.symlink_to(target)
     book = BookFile(str(link))
 
@@ -380,6 +378,28 @@ def test_a_save_through_a_linked_book_writes_the_linked_file(tmp_path):
 
     assert link.is_symlink()
     assert target.read_text(encoding="utf-8") == "shared\nadded\n"
+
+
+@posix_only
+def test_a_book_linked_outside_its_folder_is_read_but_never_written(tmp_path):
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    target = elsewhere / "notes.txt"
+    target.write_text("shared\n", encoding="utf-8")
+    folder = tmp_path / "input"
+    folder.mkdir()
+    link = folder / "passwords.txt"
+    link.symlink_to(target)
+    book = BookFile(str(link))
+
+    assert book.entries() == ["shared"]
+    book.add("added")
+    with pytest.raises(OSError):
+        book.save()
+
+    assert link.is_symlink()
+    assert target.read_text(encoding="utf-8") == "shared\n"
+    assert book.has_unsaved_changes()
 
 
 @posix_only
@@ -463,3 +483,51 @@ def test_a_save_does_not_replace_a_named_pipe_in_the_book_slot(tmp_path):
 
     assert stat.S_ISFIFO(os.lstat(pipe).st_mode)
     assert book.has_unsaved_changes()
+
+
+def test_a_live_staging_file_of_another_writer_is_left_alone(tmp_path):
+    """Another save may be writing `<book>.tmp` right now: never remove it."""
+    book, path = _book(tmp_path, "alpha\n")
+    other = tmp_path / "passwords.txt.tmp"
+    other.write_text("another writer's save\n", encoding="utf-8")
+
+    book.add("beta")
+    book.save()
+
+    assert path.read_text(encoding="utf-8") == "alpha\nbeta\n"
+    assert other.read_text(encoding="utf-8") == "another writer's save\n"
+    leftovers = [p.name for p in tmp_path.iterdir() if p.name.endswith(".tmp")]
+    assert leftovers == ["passwords.txt.tmp"]
+
+
+def test_an_oversized_book_loads_empty_and_is_never_rewritten(monkeypatch, tmp_path):
+    from deepunzip.classes import PasswordBook as module
+
+    monkeypatch.setattr(module, "MAX_BOOK_BYTES", 16)
+    book, path = _book(tmp_path, "a-long-password-line\nanother\n")
+
+    assert book.entries() == []
+    book.add("new")
+    with pytest.raises(OSError):
+        book.save()
+    assert path.read_text(encoding="utf-8") == "a-long-password-line\nanother\n"
+    assert book.has_unsaved_changes()
+
+
+def test_staging_mode_drops_group_access_when_the_group_cannot_be_kept():
+    from types import SimpleNamespace
+
+    from deepunzip.modules import utils
+
+    dest = SimpleNamespace(st_mode=0o100640, st_gid=100)
+    staged = SimpleNamespace(st_gid=200)
+
+    def refuse(gid):
+        raise PermissionError("Operation not permitted")
+
+    assert utils._staging_mode(dest, staged, refuse) == 0o600
+    assert utils._staging_mode(dest, SimpleNamespace(st_gid=100), refuse) == 0o640
+    changed: list[int] = []
+    assert utils._staging_mode(dest, staged, changed.append) == 0o640
+    assert changed == [100]
+    assert utils._staging_mode(None, staged, refuse) == 0o600

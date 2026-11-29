@@ -422,3 +422,28 @@ def test_move_to_global_rewrites_a_global_password_another_program_removed(
 
     assert (program_dir / "passwords.txt").read_text(encoding="utf-8") == ("g1\ng2\n")
     assert folder_book.read_text(encoding="utf-8") == ""
+
+
+def test_a_unique_staging_leftover_is_never_scanned_as_input(tmp_path):
+    root = tmp_path / "mods"
+    _write(root / "passwords.txt.k3x9q2.tmp", "half written\n")
+    _write(root / "cloaked_file_rules.json.ab12cd.tmp", "{")
+    _write(root / "deepunzip-gui-settings.json.zz99yy.tmp", "{")
+    _write(root / "data.bin", "x")
+
+    assert [Path(p).name for p in file_utils.read_dir([str(root)])] == ["data.bin"]
+
+
+def test_a_folder_book_linked_to_the_global_book_is_not_a_separate_book(
+    books, program_dir, tmp_path
+):
+    """Else "move to global" would remove the password from the global book."""
+    global_book = _write(program_dir / "passwords.txt", "shared\n")
+    root = tmp_path / "mods"
+    root.mkdir()
+    (root / "passwords.txt").symlink_to(global_book)
+
+    view = books.for_root(root)
+
+    assert view.folder_file is None
+    assert view.global_file is books.global_file
