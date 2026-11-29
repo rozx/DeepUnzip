@@ -160,6 +160,30 @@ def test_prompt_follows_the_books_the_engine_took_at_root_start(
     assert [prompt.folder_book for prompt, _state in asked] == [False]
 
 
+def test_prompt_names_a_folder_book_that_links_out_of_its_folder(
+    locked, program_dir, tmp_path
+):
+    from deepunzip.modules.i18n import t
+
+    mods = _locked_root(locked, tmp_path, "mods", {"a.7z": "pa"})
+    outside = tmp_path / "elsewhere" / "list.txt"
+    outside.parent.mkdir()
+    outside.write_text("", encoding="utf-8")
+    try:
+        os.symlink(outside, mods / "passwords.txt")
+    except OSError:
+        pytest.skip("symbolic links are not allowed here")
+    controller = Controller()
+    controller.add_paths([str(mods)])
+    asked = _on_prompt(controller, lambda: controller.answer_password("pa"))
+
+    controller.start()
+
+    [(prompt, _state)] = asked
+    assert prompt.folder_book is False
+    assert prompt.folder_note == t("gui.password.folder_linked_out")
+
+
 def test_entry_runs_again_once_the_prompt_is_answered(locked, tmp_path):
     mods = _locked_root(locked, tmp_path, "mods", {"pack.7z": "typed"})
     controller = Controller()

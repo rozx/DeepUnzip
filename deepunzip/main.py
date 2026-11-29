@@ -455,6 +455,10 @@ def _save_passwords(book: PasswordBook) -> None:
         events.notice("info", "summary.passwords_saved", path=file.path)
         if report is not None and report.backup is not None:
             events.notice("info", "notice.passwords_backup", path=report.backup)
+    if book.folder_unavailable is not None and book.unsaved_folder_passwords():
+        events.notice(
+            "warning", "summary.folder_book_linked_out", path=book.folder_unavailable
+        )
 
 
 def _report_rules(active: cloak_rule_store.ActiveRules) -> None:

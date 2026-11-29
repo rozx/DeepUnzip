@@ -292,13 +292,23 @@ class PasswordBook:
     """The passwords of one input root: the global book, then its folder book."""
 
     def __init__(
-        self, global_file: BookFile, folder_file: Optional[BookFile] = None
+        self,
+        global_file: BookFile,
+        folder_file: Optional[BookFile] = None,
+        folder_unavailable: Optional[Path] = None,
     ) -> None:
         # Views come from `PasswordBooks.for_root`, which shares one object
         # per file; a second object for the same file would lose updates.
         self.global_file = global_file
-        # None when the root has no book of its own: it is the program folder.
+        # None when the root has no book of its own: it is the program folder
+        # (its book is the global one), or its book is unavailable.
         self.folder_file = folder_file
+        # The root's `passwords.txt` when it links out of the root: no book of
+        # this root, so a password for this folder alone is saved nowhere.
+        self.folder_unavailable = folder_unavailable
+        # Folder-only passwords that could not be saved: tried in this run.
+        self._unsaved: list[str] = []
+        self._reported = 0
 
     @property
     def password_file(self) -> Path:
@@ -308,7 +318,7 @@ class PasswordBook:
     @property
     def growth(self) -> int:
         folder = self.folder_file.growth if self.folder_file is not None else 0
-        return self.global_file.growth + folder
+        return self.global_file.growth + folder + len(self._unsaved)
 
     def files(self) -> list[BookFile]:
         files = [self.global_file]
@@ -325,8 +335,20 @@ class PasswordBook:
         return self.folder_file.entries() if self.folder_file is not None else []
 
     def get_passwords(self) -> list[str]:
-        """Global passwords, then folder passwords that are not also global."""
-        return list(dict.fromkeys(self.global_passwords() + self.folder_passwords()))
+        """Global passwords, then folder passwords that are not also global,
+        then folder-only passwords that could not be saved."""
+        return list(
+            dict.fromkeys(
+                self.global_passwords() + self.folder_passwords() + self._unsaved
+            )
+        )
+
+    def unsaved_folder_passwords(self) -> int:
+        """How many folder-only passwords were kept in memory only since the
+        last call (the folder book is unavailable); each is counted once."""
+        count = len(self._unsaved) - self._reported
+        self._reported = len(self._unsaved)
+        return count
 
     # ---------- the global book ----------
 
@@ -343,9 +365,17 @@ class PasswordBook:
     # ---------- the folder book ----------
 
     def add_folder_password(self, password: str) -> None:
-        """Add to the folder book (to the global book when there is none)."""
-        target = self.folder_file or self.global_file
-        target.add(password)
+        """Add to the folder book. In the program folder, whose book is the
+        global one, that is the global book. When the folder book is
+        unavailable (`folder_unavailable`) the password is never saved
+        elsewhere: it is kept for this run only."""
+        if self.folder_file is not None:
+            self.folder_file.add(password)
+        elif self.folder_unavailable is not None:
+            if password not in self._unsaved:
+                self._unsaved.append(password)
+        else:
+            self.global_file.add(password)
 
     def remove_folder_password(self, password: str) -> None:
         if self.folder_file is None:
@@ -500,8 +530,9 @@ class PasswordBooks:
         ):
             # A book that leads out of its folder is no book of this root:
             # the cache would hand it another folder's (or the global) object,
-            # and its folder-only passwords would land there.
-            return PasswordBook(self.global_file, None)
+            # and its folder-only passwords would land there. Unlike the
+            # program folder, nothing typed for it goes to the global book.
+            return PasswordBook(self.global_file, None, folder_unavailable=candidate)
         folder_file = self.file(candidate)
         if folder_file is self.global_file:
             # The folder's book is a link to the global one: one book, global.

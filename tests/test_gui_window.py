@@ -357,6 +357,19 @@ def test_password_dialog_offers_no_folder_book_where_there_is_none(opened):
     dialog.close()
 
 
+def test_password_dialog_says_why_the_folder_book_is_unavailable(opened):
+    ui = opened()
+    note = i18n.t("gui.password.folder_linked_out")
+    prompt = vm.PasswordPrompt(
+        1, "/mods", "x.7z", "?", folder_book=False, folder_note=note
+    )
+    dialog = PasswordDialog(prompt, ui.window)
+
+    assert not dialog.save_folder.isEnabled()
+    assert dialog.folder_note.text() == note
+    dialog.close()
+
+
 def test_password_dialog_answers_and_does_not_block_the_window(
     opened, locked, program_dir, tmp_path
 ):

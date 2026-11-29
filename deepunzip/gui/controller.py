@@ -74,14 +74,16 @@ class _Job:
     # Where the last typed password is saved if it works.
     destination: str = vm.SAVE_GLOBAL
     # Whether the books the engine took for the root have a folder book
-    # (None until the root starts).
+    # (None until the root starts), and whether its book links out.
     folder_book: Optional[bool] = None
+    folder_linked_out: bool = False
     # What the events reported as extracted, for the result's lineage.
     extracted: list[Extracted] = field(default_factory=list)
 
 
 def _note_books(job: _Job, view: PasswordBook) -> None:
     job.folder_book = view.folder_file is not None
+    job.folder_linked_out = view.folder_unavailable is not None
 
 
 @dataclass(frozen=True)
@@ -548,16 +550,22 @@ class Controller:
         if batch.skip_all:
             return SKIP_ALL
         name = os.path.basename(path)
+        if job.folder_book is None:
+            _note_books(job, self.books.for_root(job.root))
+        folder_book = bool(job.folder_book)
+        if folder_book:
+            folder_note = ""
+        elif job.folder_linked_out:
+            folder_note = t("gui.password.folder_linked_out")
+        else:
+            folder_note = t("gui.password.folder_is_global")
         prompt = vm.PasswordPrompt(
             job.entry_id,
             job.root,
             name,
             t("prompt.title", name=name),
-            folder_book=(
-                job.folder_book
-                if job.folder_book is not None
-                else self.books.for_root(job.root).folder_file is not None
-            ),
+            folder_book=folder_book,
+            folder_note=folder_note,
         )
         answer = self._ask(job, prompt)
         if answer is SKIP_ALL:

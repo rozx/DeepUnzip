@@ -192,6 +192,31 @@ def test_entry_that_is_gone_has_no_folder_view(ui, tmp_path):
     assert not (mods / "passwords.txt").exists()
 
 
+def test_a_folder_book_that_links_out_of_its_folder_is_shown_as_unavailable(
+    ui, program_dir, tmp_path
+):
+    """Not "the data folder": the link is named, and no edit goes anywhere."""
+    outside = _write(tmp_path / "elsewhere" / "list.txt", "outside\n")
+    mods = tmp_path / "mods"
+    mods.mkdir()
+    try:
+        os.symlink(outside, mods / "passwords.txt")
+    except OSError:
+        pytest.skip("symbolic links are not allowed here")
+    entry_id = ui.add(mods)
+
+    view = ui.folder(entry_id)
+
+    assert view.is_global is True  # no editor, a text instead
+    assert view.program_folder_text == (
+        f"{mods / 'passwords.txt'} links to a file outside this folder, so it "
+        "is not used as this folder's book and nothing is saved to it."
+    )
+    assert ui.editors.add_folder_password(entry_id, "new") is False
+    assert _read(outside) == "outside\n"
+    assert not (program_dir / "passwords.txt").exists()
+
+
 def test_program_folder_as_a_root_shows_that_its_book_is_the_global_one(
     ui, program_dir
 ):

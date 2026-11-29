@@ -131,7 +131,11 @@ class PasswordDialog(Question):
         # The data folder's book is the global book: say so instead.
         self.save_folder.setEnabled(prompt.folder_book)
         self.folder_note = widgets.label(
-            "" if prompt.folder_book else t("gui.password.folder_is_global"),
+            (
+                ""
+                if prompt.folder_book
+                else prompt.folder_note or t("gui.password.folder_is_global")
+            ),
             "small",
             wrap=True,
         )

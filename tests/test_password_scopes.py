@@ -524,3 +524,82 @@ def test_a_reserved_staging_leftover_is_never_scanned_as_input(tmp_path):
     _write(root / "data.bin", "x")
 
     assert [Path(p).name for p in file_utils.read_dir([str(root)])] == ["data.bin"]
+
+
+# ---------- a folder book that links out of its folder ----------
+
+
+def _outside_link(tmp_path):
+    """A root whose `passwords.txt` links to a file in another folder."""
+    outside = _write(tmp_path / "elsewhere" / "list.txt", "outside\n")
+    root = tmp_path / "mods"
+    root.mkdir()
+    _link(root / "passwords.txt", outside)
+    return root, outside
+
+
+def test_a_linked_out_folder_book_is_unavailable_not_the_data_folder(
+    books, program_dir, tmp_path
+):
+    root, _outside = _outside_link(tmp_path)
+
+    view = books.for_root(root)
+
+    assert view.folder_file is None
+    assert view.folder_unavailable == root / "passwords.txt"
+    assert books.for_root(program_dir).folder_unavailable is None
+
+
+def test_a_folder_only_password_for_such_a_root_is_never_saved_globally(
+    books, program_dir, tmp_path
+):
+    """It is kept for the run (still tried), saved nowhere, and said so."""
+    root, outside = _outside_link(tmp_path)
+    view = books.for_root(root)
+    growth = view.growth
+
+    view.add_folder_password("typed-for-mods")
+    view.save_passwords()
+
+    assert "typed-for-mods" not in books.global_file.entries()
+    assert (program_dir / "passwords.txt").read_text(encoding="utf-8") == "g1\ng2\n"
+    assert outside.read_text(encoding="utf-8") == "outside\n"
+    assert "typed-for-mods" in view.get_passwords()
+    assert view.growth > growth
+    assert view.unsaved_folder_passwords() == 1
+    assert view.unsaved_folder_passwords() == 0  # each one is reported once
+
+
+def test_a_run_saving_to_a_linked_out_folder_book_warns_and_keeps_it_in_memory(
+    monkeypatch, locked, program_dir, tmp_path
+):
+    root, outside = _outside_link(tmp_path)
+    _archive(root, "a.7z")
+    _archive(root, "b.7z")
+    locked["needs"] = {"a.7z": "typed", "b.7z": "typed"}
+    prompts = []
+
+    def prompt(path):
+        prompts.append(Path(path).name)
+        return "typed"
+
+    monkeypatch.setattr(main, "_prompt_for_password", prompt)
+    notices = []
+    main.events.set_sink(notices.append)
+    try:
+        results = main.extract_files(
+            [str(root)], interactive=True, save_destination=lambda: "folder"
+        )
+    finally:
+        main.events.set_sink(None)
+
+    assert not results[0].unresolved
+    assert len(prompts) == 1  # the typed password opened the second archive
+    assert not (program_dir / "passwords.txt").exists()
+    assert outside.read_text(encoding="utf-8") == "outside\n"
+    warnings = [
+        event.key
+        for event in notices
+        if isinstance(event, main.events.Notice) and event.level == "warning"
+    ]
+    assert warnings == ["summary.folder_book_linked_out"]

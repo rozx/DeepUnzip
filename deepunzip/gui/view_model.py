@@ -289,9 +289,12 @@ class PasswordPrompt:
     archive: str
     text: str
     default_destination: str = SAVE_GLOBAL
-    # False when the root is the data folder: its book is the global book,
-    # so a password cannot be saved for this folder alone.
+    # False when a password cannot be saved for this folder alone: the root
+    # is the data folder (its book is the global book), or its book links
+    # out of the folder.
     folder_book: bool = True
+    # Why, when `folder_book` is False ("" means the data folder's reason).
+    folder_note: str = ""
 
 
 @dataclass(frozen=True)

@@ -410,6 +410,16 @@ CATALOG: dict[str, dict[str, str]] = {
         "ja": "パスワードを保存できませんでした: {path}（{error}）。" "書き込み権限を確認してください。",
         "ko": "비밀번호를 저장하지 못했습니다: {path} ({error}). 쓰기 권한을 확인하세요.",
     },
+    "summary.folder_book_linked_out": {
+        "en": "{path} links to a file outside its folder, so a password for "
+        "this folder alone was not saved. It is still tried in this run.",
+        "zh": "{path} 链接到所在文件夹之外的文件，因此仅用于此文件夹的密码未被保存。" "本次运行中仍会尝试它。",
+        "zh-TW": "{path} 連結到所在資料夾之外的檔案，因此僅用於此資料夾的密碼未被儲存。" "本次執行中仍會嘗試它。",
+        "ja": "{path} はフォルダーの外のファイルへのリンクのため、"
+        "このフォルダー専用のパスワードは保存されませんでした。今回の実行では引き続き試します。",
+        "ko": "{path}이(가) 폴더 밖의 파일을 가리키는 링크이므로 이 폴더 전용 비밀번호는 "
+        "저장되지 않았습니다. 이번 실행에서는 계속 시도합니다.",
+    },
     "notice.passwords_backup": {
         "en": "The password book was not UTF-8; its original is kept as {path}.",
         "zh": "密码本原先不是 UTF-8 编码，原文件已另存为 {path}。",
@@ -1711,6 +1721,14 @@ CATALOG: dict[str, dict[str, str]] = {
         "ja": "全体のパスワードを開く",
         "ko": "전역 비밀번호 열기",
     },
+    "gui.books.folder.linked_out": {
+        "en": "{path} links to a file outside this folder, so it is not used "
+        "as this folder's book and nothing is saved to it.",
+        "zh": "{path} 链接到此文件夹之外的文件，因此不作为此文件夹的密码本，也不会向其保存任何内容。",
+        "zh-TW": "{path} 連結到此資料夾之外的檔案，因此不作為此資料夾的密碼本，也不會向其儲存任何內容。",
+        "ja": "{path} はこのフォルダーの外のファイルへのリンクのため、" "このフォルダーのパスワード帳としては使わず、何も保存しません。",
+        "ko": "{path}이(가) 이 폴더 밖의 파일을 가리키는 링크이므로 이 폴더의 목록으로 쓰지 않으며 " "아무것도 저장하지 않습니다.",
+    },
     "gui.books.folder.is_global": {
         "en": "This folder is where the program keeps your files: its "
         "passwords.txt is the global book, which is edited on the Global "
@@ -1820,6 +1838,16 @@ CATALOG: dict[str, dict[str, str]] = {
         "zh-TW": "全域密碼本裡也有",
         "ja": "全体のパスワード帳にもあります",
         "ko": "전역 목록에도 있음",
+    },
+    "gui.password.folder_linked_out": {
+        "en": "This folder's passwords.txt links to a file outside the folder, "
+        "so a password cannot be saved for this folder alone.",
+        "zh": "此文件夹的 passwords.txt 链接到文件夹之外的文件，因此无法只为此文件夹保存密码。",
+        "zh-TW": "此資料夾的 passwords.txt 連結到資料夾之外的檔案，因此無法只為此資料夾儲存密碼。",
+        "ja": "このフォルダーの passwords.txt はフォルダーの外のファイルへのリンクのため、"
+        "このフォルダー専用にパスワードを保存できません。",
+        "ko": "이 폴더의 passwords.txt가 폴더 밖의 파일을 가리키는 링크이므로 "
+        "이 폴더 전용으로 비밀번호를 저장할 수 없습니다.",
     },
     "gui.password.folder_is_global": {
         "en": "This folder is the data folder: its passwords are the global "

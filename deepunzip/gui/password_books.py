@@ -51,8 +51,9 @@ class FolderBookView:
 
     entry_id: int
     root: str
-    # The root is the program folder: its book is the global book, so there
-    # is nothing to edit here and `rows` is empty.
+    # The root has no folder book to edit, and `rows` is empty: it is the
+    # program folder (its book is the global book), or its `passwords.txt`
+    # links out of the folder. `program_folder_text` says which.
     is_global: bool
     # The file of the book that is shown (the global one when `is_global`).
     path: str
@@ -200,7 +201,11 @@ class BookEditors:
                 is_global=True,
                 path=str(book.global_file.path),
                 global_count=len(in_global),
-                program_folder_text=t("gui.books.folder.is_global"),
+                program_folder_text=(
+                    t("gui.books.folder.linked_out", path=book.folder_unavailable)
+                    if book.folder_unavailable is not None
+                    else t("gui.books.folder.is_global")
+                ),
                 stale_text=stale_text,
             )
         global_passwords = set(in_global)
