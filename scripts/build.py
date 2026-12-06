@@ -169,7 +169,6 @@ a = Analysis(
         'deepunzip.modules.regex',
         'deepunzip.modules.archive_extension_utils',
         'deepunzip.modules.cloaked_file_detector',
-        'deepunzip.classes.ArchiveGroup',
         'deepunzip.classes.PasswordBook',
     ],
     hookspath=[],

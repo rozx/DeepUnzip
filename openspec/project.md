@@ -40,7 +40,7 @@ Inspired by: https://github.com/TR-Supowe/Complex-Unzip-Tool
 
 **Naming Conventions**:
 - **Files**: snake_case (e.g., `archive_utils.py`, `cloaked_file_detector.py`)
-- **Classes**: PascalCase (e.g., `ArchiveGroup`, `PasswordBook`, `CloakedFileDetector`)
+- **Classes**: PascalCase (e.g., `PasswordBook`, `CloakedFileDetector`, `WorkPool`)
 - **Functions/Variables**: snake_case (e.g., `parse_volume_name`, `is_valid_archive`)
 - **Constants**: UPPER_SNAKE_CASE (e.g., in `modules/const.py`)
 
@@ -63,7 +63,6 @@ deepunzip/
 ├── main.py              # CLI application (Typer app)
 ├── classes/             # Domain models and business logic
 │   ├── ArchiveExceptions.py  # Custom exception hierarchy
-│   ├── ArchiveGroup.py        # Archive grouping logic
 │   ├── ArchiveTypes.py        # Archive type definitions
 │   └── PasswordBook.py        # Password management
 ├── modules/             # Utility functions and helpers

@@ -4,13 +4,10 @@ import shutil
 from send2trash import send2trash
 
 from deepunzip.modules.const import (
-    MULTI_PART_PATTERNS,
     is_ignored_file,
     OUTPUT_FOLDER,
     WORK_DIR_PREFIX,
 )
-from deepunzip.classes.ArchiveGroup import ArchiveGroup
-from deepunzip.modules.utils import get_string_similarity
 from deepunzip.modules import cloak_rule_store, program_folder
 from deepunzip.modules.cloaked_file_detector import CloakedFileDetector
 from deepunzip.modules.regex import multipart_regex
@@ -78,61 +75,6 @@ def normalize_output_relative_path(relative_path: str) -> str:
     if dir_parts:
         return os.path.join(*dir_parts, filename)
     return filename
-
-
-def get_archive_base_name(file_path: str) -> tuple[str, str]:
-    """
-    Get the base name and archive extension from a file path,
-    handling multi-part archives like .7z.001, .rar.part1, etc.
-    获取文件路径的基本名称和档案扩展名，处理多部分档案如.7z.001, .rar.part1等
-    Returns (base_name, archive_extension)
-
-    For multi-part formats whose parts use distinct per-part suffixes
-    (e.g. .z01/.z02 for spanned ZIP, .r00/.r01 for legacy RAR, .partN.rar for
-    standard RAR), the returned extension is the *family* extension (zip/rar)
-    so that all parts of the same set share the same (base, ext) tuple. This
-    is what enables grouping logic to recognize them as related.
-    """
-    base_name = os.path.basename(file_path)
-
-    # Family-mapped continuation suffixes: all parts must share the family ext
-    # so grouping/comparison treats them as the same multi-part set.
-    # Note: .zx must be checked before .z so `.zx01` maps to zipx, not zip.
-    family_pattern_map = [
-        (r"\.zx\d{2}$", "zipx"),  # .zx01, .zx02 → zipx family
-        (r"\.z\d{2}$", "zip"),  # .z01, .z02 → zip family
-        (r"\.r\d{2}$", "rar"),  # .r00, .r01 → rar family
-        (r"\.a\d{2}$", "arj"),  # .a01, .a02 → arj family
-        (r"\.c\d{2}$", "ace"),  # .c00, .c01 → ace family
-        (r"\.part\d+\.rar$", "rar"),  # .part1.rar, .part2.rar → rar family
-    ]
-    for pattern, family_ext in family_pattern_map:
-        match = re.search(pattern, base_name, re.IGNORECASE)
-        if match:
-            return base_name[: match.start()], family_ext
-
-    # Use the multi-part archive patterns from constants
-    for pattern in MULTI_PART_PATTERNS:
-        match = re.search(pattern, base_name, re.IGNORECASE)
-        if match:
-            # Remove the part number/suffix to get the base name
-            name_without_part = base_name[: match.start()]
-            archive_ext = base_name[match.start() + 1 :].split(".")[
-                0
-            ]  # Get the archive extension
-            return name_without_part, archive_ext
-
-    # 7-Zip generic numbered volume split for ANY base extension: `name.<ext>.NNN`
-    # (zero-padded, 3+ digits). Checked AFTER the specific patterns above so 7z/zip/
-    # tar split parsing is preserved; covers .rar.001, .iso.001, plain .tar.001, etc.
-    # The token immediately before the numeric run is the shared family extension.
-    generic_match = re.search(r"\.([A-Za-z0-9]+)\.\d{3,}$", base_name)
-    if generic_match:
-        return base_name[: generic_match.start()], generic_match.group(1)
-
-    # Fallback to regular splitext if no multi-part pattern found
-    name, ext = os.path.splitext(base_name)
-    return name, ext.lstrip(".")
 
 
 def _multipart_input_key(filename: str) -> tuple[str, str] | None:
@@ -319,129 +261,6 @@ def safe_remove(
         if error_callback:
             error_callback(error_msg)
         return False
-
-
-def _should_group_files(
-    group_name1: str, group_name2: str, file_path1: str, file_path2: str
-) -> bool:
-    """
-    Improved logic to determine if two files should be grouped together.
-    This addresses the issue of unrelated files being grouped due to high
-    similarity scores.
-    改进的逻辑来确定两个文件是否应该分组在一起。
-    这解决了不相关文件因高相似度分数而被分组的问题。
-    """
-    if not file_path2:  # Empty comparison file
-        return False
-
-    # Extract file information
-    base1, ext1 = get_archive_base_name(file_path1)
-    base2, ext2 = get_archive_base_name(file_path2)
-
-    # First check: Are they multipart archives of the same base file?
-    if _are_multipart_related(file_path1, file_path2):
-        return True
-
-    # Second check: Exact base name match (for files like 1.rar, 1.r00, 1.r01)
-    # But only if they're in the same directory (to avoid grouping identical
-    # files from different folders)
-    if base1 == base2 and ext1 == ext2:
-        # Check if they're in the same directory
-        dir1 = os.path.dirname(file_path1)
-        dir2 = os.path.dirname(file_path2)
-        if dir1 == dir2:
-            return True
-
-    # Third check: Only allow grouping if similarity is very high AND they share
-    # exact base name AND same directory AND the same archive family/extension.
-    # The extension guard is essential: without it, unrelated archive types that
-    # merely share a base name (e.g. foo.7z and foo.zip) would be merged into one
-    # group. That corrupts handling — e.g. a standalone .7z swept into a spanned
-    # .zip set gets deleted with the set instead of being extracted on its own.
-    similarity = get_string_similarity(group_name1, group_name2)
-    if similarity >= 0.95:
-        # Extract directory and filename parts
-        dir1 = group_name1.split("-")[0] if "-" in group_name1 else ""
-        dir2 = group_name2.split("-")[0] if "-" in group_name2 else ""
-        name1_only = group_name1.split("-")[-1] if "-" in group_name1 else group_name1
-        name2_only = group_name2.split("-")[-1] if "-" in group_name2 else group_name2
-
-        # Only group if the file base names are identical AND they're in the same
-        # directory AND they belong to the same archive family/extension.
-        return name1_only == name2_only and dir1 == dir2 and ext1 == ext2
-
-    # For all other cases, don't group
-    return False
-
-
-def _are_multipart_related(file_path1: str, file_path2: str) -> bool:
-    """Check if two files are related multipart archives."""
-    if not file_path2:  # Empty comparison file
-        return False
-
-    # Extract base names without part numbers
-    base1, ext1 = get_archive_base_name(file_path1)
-    base2, ext2 = get_archive_base_name(file_path2)
-
-    # Check if both are multipart archives with identical base names
-    file1_is_multipart = re.search(multipart_regex, file_path1)
-    file2_is_multipart = re.search(multipart_regex, file_path2)
-
-    if file1_is_multipart and file2_is_multipart:
-        # Base names must be exactly the same for multipart grouping
-        return base1 == base2 and ext1 == ext2
-
-    return False
-
-
-def _have_matching_multipart_pattern(file_path1: str, file_path2: str) -> bool:
-    """Check if two files follow the same multipart pattern (for short names)."""
-    if not file_path2:  # Empty comparison file
-        return False
-
-    # Check if both are multipart and have the same base pattern
-
-    # Extract base names and extensions
-    base1, ext1 = get_archive_base_name(file_path1)
-    base2, ext2 = get_archive_base_name(file_path2)
-
-    # For short names, require exact base name match and same extension type
-    if len(base1) <= 3 and len(base2) <= 3:
-        return base1 == base2 and ext1 == ext2
-
-    return False
-
-
-def create_groups_by_name(file_paths: list[str]) -> list[ArchiveGroup]:
-    """Create Archive Groups by name 按名称创建档案组"""
-    groups: list[ArchiveGroup] = []
-
-    for path in file_paths:
-        # get base name and directory name using the new function
-        base_name, _ = get_archive_base_name(path)
-        dir_name = os.path.dirname(path).split(os.path.sep)[-1]
-        group_name = f"{dir_name}-{base_name}"
-
-        # Check if file belongs to an existing group using improved logic
-        found_group = False
-        for group in groups:
-            if _should_group_files(
-                group_name, group.name, path, group.files[0] if group.files else ""
-            ):
-                group.add_file(path)
-                found_group = True
-                break
-
-        if not found_group:
-            new_group = ArchiveGroup(group_name)
-            new_group.add_file(path)
-            groups.append(new_group)
-
-    # and finally sort it by name
-    for group in groups:
-        group.files.sort()
-
-    return groups
 
 
 def create_cloaked_detector(
