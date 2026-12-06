@@ -354,6 +354,9 @@ class BatchView:
     waiting: int = 0
     # Something in the queue can be removed: Clear is available.
     can_clear: bool = False
+    # The window's title: how the batch is going, seen in the taskbar or
+    # the Dock while the window is not looked at.
+    title: str = ""
 
 
 @dataclass(frozen=True)
@@ -375,8 +378,9 @@ class Change:
     """What a listener of the controller is told has changed.
 
     `kind` is "queue" (entries added, removed or reordered), "entry" (one
-    entry: `entry_id`), "batch", "prompt", or "exit" (a requested exit can
-    happen now).
+    entry: `entry_id`), "batch", "prompt", "exit" (a requested exit can
+    happen now) or "attention" (a question opened or the batch ended: the
+    window asks the system to point the user at it).
     """
 
     kind: str

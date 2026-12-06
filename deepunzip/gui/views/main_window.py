@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QMainWindow,
     QPushButton,
+    QApplication,
     QStackedWidget,
     QWidget,
 )
@@ -88,6 +89,7 @@ class MainWindow(QMainWindow):
 
         controller.subscribe(self._on_change)
         self._sync_question()
+        self._sync_title()
 
     # ---------- pages ----------
 
@@ -151,6 +153,16 @@ class MainWindow(QMainWindow):
             self._sync_question()
         elif change.kind == "exit":
             self._exit_now()
+        elif change.kind == "attention":
+            # Flashes the taskbar button (Windows) or bounces the Dock icon
+            # (macOS) until the window is activated; nothing when it is.
+            QApplication.alert(self)
+        self._sync_title()
+
+    def _sync_title(self) -> None:
+        title = self._controller.batch_view().title
+        if title != self.windowTitle():
+            self.setWindowTitle(title)
 
     # ---------- the engine's questions ----------
 
