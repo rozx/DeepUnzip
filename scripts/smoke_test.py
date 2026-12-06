@@ -238,6 +238,21 @@ def gui_self_check(executable: Path) -> None:
     print("Passed: graphical program self-check")
 
 
+# The window plug-in a desktop of each system needs. The self-check runs on
+# Qt's offscreen platform, which passes without it.
+NATIVE_PLUGINS = {
+    "windows": "qwindows.dll",
+    "macos": "libqcocoa.dylib",
+    "linux": "libqxcb.so",
+}
+
+
+def _check_native_plugin(target: str, unpacked: Path) -> None:
+    name = NATIVE_PLUGINS[target.split("-")[0]]
+    if not any(path.parent.name == "platforms" for path in unpacked.rglob(name)):
+        raise RuntimeError(f"The graphical package holds no platforms/{name}")
+
+
 def gui_package_self_check(target: str, artifacts: Path) -> None:
     """Unpack the target's graphical release archive and self-check what came
     out of it: the file a user downloads, not the folder it was made from."""
@@ -264,6 +279,7 @@ def gui_package_self_check(target: str, artifacts: Path) -> None:
             raise RuntimeError(
                 f"{archive.name} holds no graphical program: " + ", ".join(programs)
             )
+        _check_native_plugin(target, unpacked)
         _run_self_check(found[0], Path(temporary) / "report.txt")
     print(f"Passed: self-check of the program unpacked from {archive.name}")
 

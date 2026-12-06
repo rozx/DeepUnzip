@@ -164,8 +164,22 @@ def test_self_check_needs_the_built_program(tmp_path, monkeypatch):
     assert fake.calls == []
 
 
-def _archive(directory, target, members):
-    """A graphical release archive with these members (name -> mode)."""
+# Where each system's window plug-in lies in a real package.
+PLUGINS = {
+    "windows": "deepunzip-gui/_internal/PySide6/plugins/platforms/qwindows.dll",
+    "macos": (
+        "DeepUnzip.app/Contents/Frameworks/PySide6/Qt/plugins/platforms/"
+        "libqcocoa.dylib"
+    ),
+    "linux": "deepunzip-gui/_internal/PySide6/Qt/plugins/platforms/libqxcb.so",
+}
+
+
+def _archive(directory, target, members, plugin=True):
+    """A graphical release archive with these members (name -> mode), and
+    the window plug-in of the target's system unless `plugin` is False."""
+    if plugin:
+        members = {**members, PLUGINS[target.split("-")[0]]: 0o644}
     directory.mkdir(parents=True, exist_ok=True)
     archive = directory / release.archive_name(release.read_version(), target, True)
     source = directory / "member"
@@ -233,6 +247,25 @@ def test_package_check_fails_when_the_archive_holds_no_program(tmp_path, monkeyp
     fake = FakeProgram(monkeypatch)
     with pytest.raises(RuntimeError, match="deepunzip-gui/deepunzip-gui"):
         smoke_test.gui_package_self_check("linux-x64", tmp_path / "artifacts")
+    assert fake.calls == []
+
+
+@pytest.mark.parametrize("target", ["windows-x64", "macos-arm64", "linux-x64"])
+def test_package_check_fails_without_the_native_window_plugin(
+    tmp_path, monkeypatch, target
+):
+    """The self-check runs on the offscreen platform, so it passes without
+    the plug-in a desktop needs: the archive itself must hold it."""
+    program = {
+        "windows": "deepunzip-gui/deepunzip-gui.exe",
+        "macos": "DeepUnzip.app/Contents/MacOS/deepunzip-gui",
+        "linux": "deepunzip-gui/deepunzip-gui",
+    }[target.split("-")[0]]
+    _archive(tmp_path / "artifacts", target, {program: 0o755}, plugin=False)
+    fake = FakeProgram(monkeypatch)
+    name = PLUGINS[target.split("-")[0]].rsplit("/", 1)[1]
+    with pytest.raises(RuntimeError, match=name):
+        smoke_test.gui_package_self_check(target, tmp_path / "artifacts")
     assert fake.calls == []
 
 
