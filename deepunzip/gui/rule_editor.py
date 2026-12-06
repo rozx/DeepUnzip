@@ -60,8 +60,7 @@ class Background(Protocol):
     """Runs `job` away from the interface thread and hands what it returned
     to `done` on the interface thread."""
 
-    def run(self, job: Callable[[], Any], done: Callable[[Any], None]) -> None:
-        ...
+    def run(self, job: Callable[[], Any], done: Callable[[Any], None]) -> None: ...
 
 
 class InlineBackground:

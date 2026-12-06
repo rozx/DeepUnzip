@@ -26,7 +26,9 @@ LANGUAGE_OF = {
     "README.ja.md": "ja",
     "README.ko.md": "ko",
 }
-OLD_NAME = re.compile(r"complex[-_ ]unzip[-_ ]tool[-_ ]v2|复杂解压工具|複雜解壓工具", re.IGNORECASE)
+OLD_NAME = re.compile(
+    r"complex[-_ ]unzip[-_ ]tool[-_ ]v2|复杂解压工具|複雜解壓工具", re.IGNORECASE
+)
 # History may keep the old name: release notes before 2.0.0 (and the rename
 # notice of 2.0.0), and the OpenSpec changes that describe the rename. This
 # file names it in OLD_NAME.

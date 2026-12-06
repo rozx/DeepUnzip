@@ -1,7 +1,4 @@
-import builtins
 import os
-import types
-import importlib
 
 import deepunzip.modules.archive_utils as au
 from deepunzip.modules.pool_engine import SevenZipEngine
@@ -10,7 +7,6 @@ from deepunzip.classes.ArchiveTypes import (
     ArchiveCorruptedError,
     ArchiveMissingVolumeError,
     ArchiveUnsupportedError,
-    ArchiveFileInfo,
 )
 
 # Recorded 7-Zip 26.03 output for a split set whose second volume is missing.
@@ -84,7 +80,8 @@ def test_raise_for_7z_error_unsupported():
 
 
 def test_raise_for_7z_error_not_archive_mapping():
-    # 7-Zip message variants for non-archive files should map to unsupported, not corrupted
+    # 7-Zip message variants for non-archive files should map to unsupported,
+    # not corrupted
     messages = [
         "Can not open file as archive",
         "cannot open file as archive",
@@ -638,7 +635,11 @@ def test_cloaked_zip_named_like_document_is_opened(monkeypatch, tmp_path):
     path.write_bytes(b"PKdata")
     _fake_7z_listings_by_name(
         monkeypatch,
-        {"资源.zip.docx": _slt_header("资源.zip.docx", "zip", entries=_PLAIN_ZIP_ENTRIES)},
+        {
+            "资源.zip.docx": _slt_header(
+                "资源.zip.docx", "zip", entries=_PLAIN_ZIP_ENTRIES
+            )
+        },
     )
     assert _engine().classify(str(path)) == "container"
 

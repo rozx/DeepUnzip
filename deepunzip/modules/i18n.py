@@ -126,18 +126,24 @@ CATALOG: dict[str, dict[str, str]] = {
     "cli.output": {
         "en": "Write the extracted files to this folder instead of unzipped/ "
         "in the input folder; only with one input folder",
-        "zh": "把解出的文件写到这个文件夹，而不是输入文件夹里的 unzipped/；" "只能用于一个输入文件夹",
-        "zh-TW": "把解出的檔案寫到這個資料夾，而不是輸入資料夾裡的 unzipped/；" "只能用於一個輸入資料夾",
-        "ja": "展開したファイルを入力フォルダー内の unzipped/ ではなく" "このフォルダーに出力（入力フォルダーが 1 つのときのみ）",
-        "ko": "압축을 푼 파일을 입력 폴더의 unzipped/ 대신 이 폴더에 저장 " "(입력 폴더가 하나일 때만)",
+        "zh": "把解出的文件写到这个文件夹，而不是输入文件夹里的 unzipped/；"
+        "只能用于一个输入文件夹",
+        "zh-TW": "把解出的檔案寫到這個資料夾，而不是輸入資料夾裡的 unzipped/；"
+        "只能用於一個輸入資料夾",
+        "ja": "展開したファイルを入力フォルダー内の unzipped/ ではなく"
+        "このフォルダーに出力（入力フォルダーが 1 つのときのみ）",
+        "ko": "압축을 푼 파일을 입력 폴더의 unzipped/ 대신 이 폴더에 저장 "
+        "(입력 폴더가 하나일 때만)",
     },
     "error.output_multiple_roots": {
         "en": "--output needs exactly one input folder, but this run has "
         "several. Output folder: {folder}",
         "zh": "--output 只能用于一个输入文件夹，这次运行有多个。输出文件夹：{folder}",
         "zh-TW": "--output 只能用於一個輸入資料夾，這次執行有多個。輸出資料夾：{folder}",
-        "ja": "--output は入力フォルダーが 1 つのときだけ使えますが、" "今回は複数あります。出力フォルダー: {folder}",
-        "ko": "--output은 입력 폴더가 하나일 때만 쓸 수 있는데, 이번 실행에는 " "여러 개가 있습니다. 출력 폴더: {folder}",
+        "ja": "--output は入力フォルダーが 1 つのときだけ使えますが、"
+        "今回は複数あります。出力フォルダー: {folder}",
+        "ko": "--output은 입력 폴더가 하나일 때만 쓸 수 있는데, 이번 실행에는 "
+        "여러 개가 있습니다. 출력 폴더: {folder}",
     },
     "error.output_is_root": {
         "en": "The output folder is the input folder itself: {folder}",
@@ -158,21 +164,25 @@ CATALOG: dict[str, dict[str, str]] = {
         "folder: {other}",
         "zh": "输出文件夹 {folder} 是另一个输入文件夹，或在它里面：{other}",
         "zh-TW": "輸出資料夾 {folder} 是另一個輸入資料夾，或在它裡面：{other}",
-        "ja": "出力フォルダー {folder} は別の入力フォルダーそのもの、" "またはその中にあります: {other}",
+        "ja": "出力フォルダー {folder} は別の入力フォルダーそのもの、"
+        "またはその中にあります: {other}",
         "ko": "출력 폴더 {folder}이(가) 다른 입력 폴더이거나 그 안에 있습니다: {other}",
     },
     "error.output_contains_input": {
         "en": "The output folder {folder} is, or contains, an input path: {other}",
         "zh": "输出文件夹 {folder} 就是输入路径，或包含了输入路径：{other}",
         "zh-TW": "輸出資料夾 {folder} 就是輸入路徑，或包含了輸入路徑：{other}",
-        "ja": "出力フォルダー {folder} は入力パスそのもの、" "または入力パスを含んでいます: {other}",
+        "ja": "出力フォルダー {folder} は入力パスそのもの、"
+        "または入力パスを含んでいます: {other}",
         "ko": "출력 폴더 {folder}이(가) 입력 경로이거나 입력 경로를 포함합니다: {other}",
     },
     "error.output_in_work_dir": {
         "en": "The output folder is inside a work folder (temp.deepunzip-*) of "
         "the input folder, which is removed after a run: {folder}",
-        "zh": "输出文件夹在输入文件夹的工作目录（temp.deepunzip-*）里，" "这类目录会在运行后被清理：{folder}",
-        "zh-TW": "輸出資料夾在輸入資料夾的工作資料夾（temp.deepunzip-*）裡，" "這類資料夾會在執行後被清理：{folder}",
+        "zh": "输出文件夹在输入文件夹的工作目录（temp.deepunzip-*）里，"
+        "这类目录会在运行后被清理：{folder}",
+        "zh-TW": "輸出資料夾在輸入資料夾的工作資料夾（temp.deepunzip-*）裡，"
+        "這類資料夾會在執行後被清理：{folder}",
         "ja": "出力フォルダーが入力フォルダーの作業フォルダー（temp.deepunzip-*）の"
         "中にあります。作業フォルダーは実行後に削除されます: {folder}",
         "ko": "출력 폴더가 입력 폴더의 작업 폴더(temp.deepunzip-*) 안에 있습니다. "
@@ -183,7 +193,8 @@ CATALOG: dict[str, dict[str, str]] = {
         "{root} and {other}",
         "zh": "两个输入文件夹用了同一个输出文件夹 {folder}：{root} 和 {other}",
         "zh-TW": "兩個輸入資料夾用了同一個輸出資料夾 {folder}：{root} 和 {other}",
-        "ja": "2 つの入力フォルダーが同じ出力フォルダー {folder} を使っています: " "{root} と {other}",
+        "ja": "2 つの入力フォルダーが同じ出力フォルダー {folder} を使っています: "
+        "{root} と {other}",
         "ko": "입력 폴더 두 개가 같은 출력 폴더 {folder}을(를) 씁니다: {root}, {other}",
     },
     "error.output_conflict": {
@@ -191,7 +202,8 @@ CATALOG: dict[str, dict[str, str]] = {
         "{folder} and {other}",
         "zh": "输入文件夹 {root} 被指定了两个输出文件夹：{folder} 和 {other}",
         "zh-TW": "輸入資料夾 {root} 被指定了兩個輸出資料夾：{folder} 和 {other}",
-        "ja": "入力フォルダー {root} に出力フォルダーが 2 つ指定されています: " "{folder} と {other}",
+        "ja": "入力フォルダー {root} に出力フォルダーが 2 つ指定されています: "
+        "{folder} と {other}",
         "ko": "입력 폴더 {root}에 출력 폴더가 두 개 지정되었습니다: {folder}, {other}",
     },
     "error.output_not_writable": {
@@ -407,7 +419,8 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "Could not save passwords to {path} ({error}). Check write permissions.",
         "zh": "无法保存密码本 {path}（{error}），请检查写入权限。",
         "zh-TW": "無法儲存密碼本 {path}（{error}），請檢查寫入權限。",
-        "ja": "パスワードを保存できませんでした: {path}（{error}）。" "書き込み権限を確認してください。",
+        "ja": "パスワードを保存できませんでした: {path}（{error}）。"
+        "書き込み権限を確認してください。",
         "ko": "비밀번호를 저장하지 못했습니다: {path} ({error}). 쓰기 권한을 확인하세요.",
     },
     "summary.folder_book_linked_out": {
@@ -538,7 +551,8 @@ CATALOG: dict[str, dict[str, str]] = {
         "3) skip all password prompts",
         "zh": "1) 输入密码   2) 跳过此压缩包   3) 跳过所有密码提示",
         "zh-TW": "1) 輸入密碼   2) 略過此壓縮檔   3) 略過所有密碼詢問",
-        "ja": "1) パスワードを入力   2) このアーカイブをスキップ   " "3) 以降のパスワード入力をすべてスキップ",
+        "ja": "1) パスワードを入力   2) このアーカイブをスキップ   "
+        "3) 以降のパスワード入力をすべてスキップ",
         "ko": "1) 비밀번호 입력   2) 이 파일 건너뛰기   3) 이후 비밀번호 질문 모두 건너뛰기",
     },
     "prompt.choose": {
@@ -1049,8 +1063,10 @@ CATALOG: dict[str, dict[str, str]] = {
     "gui.missing_toolkit": {
         "en": "The graphical program needs PySide6, which is not installed. "
         'Install the optional "gui" group: poetry install --with gui',
-        "zh": "图形界面需要 PySide6，但尚未安装。请安装可选的 gui 依赖组：" "poetry install --with gui",
-        "zh-TW": "圖形介面需要 PySide6，但尚未安裝。請安裝選用的 gui 相依群組：" "poetry install --with gui",
+        "zh": "图形界面需要 PySide6，但尚未安装。请安装可选的 gui 依赖组："
+        "poetry install --with gui",
+        "zh-TW": "圖形介面需要 PySide6，但尚未安裝。請安裝選用的 gui 相依群組："
+        "poetry install --with gui",
         "ja": "グラフィカル版には PySide6 が必要ですが、インストールされていません。"
         "オプションの gui グループをインストールしてください: poetry install --with gui",
         "ko": "그래픽 프로그램에는 PySide6가 필요하지만 설치되어 있지 않습니다. "
@@ -1254,8 +1270,10 @@ CATALOG: dict[str, dict[str, str]] = {
         "one entry on the Tasks page wins.",
         "zh": "对之后开始的文件夹生效；在「任务」页给单个条目选的文件夹优先。",
         "zh-TW": "對之後開始的資料夾生效；在「任務」頁為單一項目選的資料夾優先。",
-        "ja": "これから開始するフォルダーに適用されます。「タスク」ページで項目ごとに" "選んだフォルダーが優先されます。",
-        "ko": "이후에 시작하는 폴더에 적용됩니다. '작업' 페이지에서 항목별로 고른 " "폴더가 우선합니다.",
+        "ja": "これから開始するフォルダーに適用されます。「タスク」ページで項目ごとに"
+        "選んだフォルダーが優先されます。",
+        "ko": "이후에 시작하는 폴더에 적용됩니다. '작업' 페이지에서 항목별로 고른 "
+        "폴더가 우선합니다.",
     },
     "gui.nav.tasks": {
         "en": "Tasks",
@@ -1564,8 +1582,10 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "The password is shown as you type. If it opens the archive, "
         "it is saved to the book chosen below, if you choose one; with "
         '"this run only" it is saved nowhere.',
-        "zh": "输入的密码以明文显示。如果能打开压缩包，会保存到下面选择的密码本（如果选了的话）；" "选择“仅在本次运行中使用”则不保存。",
-        "zh-TW": "輸入的密碼以明文顯示。如果能開啟壓縮檔，會儲存到下面選擇的密碼本（如果選了的話）；" "選擇「僅在本次執行中使用」則不儲存。",
+        "zh": "输入的密码以明文显示。如果能打开压缩包，会保存到下面选择的密码本（如果选了的话）；"
+        "选择“仅在本次运行中使用”则不保存。",
+        "zh-TW": "輸入的密碼以明文顯示。如果能開啟壓縮檔，會儲存到下面選擇的密碼本（如果選了的話）；"
+        "選擇「僅在本次執行中使用」則不儲存。",
         "ja": "入力したパスワードはそのまま表示されます。アーカイブを開けた場合は、"
         "下でパスワード帳を選んでいればそこに保存します。「今回の実行だけ使う」では保存しません。",
         "ko": "입력한 비밀번호는 그대로 표시됩니다. 압축 파일이 열리면 아래에서 비밀번호 "
@@ -1653,8 +1673,10 @@ CATALOG: dict[str, dict[str, str]] = {
         "program exits once the current folder has been finished in order.",
         "zh": "关闭会取消本次运行。已完成的部分会保留，当前文件夹收尾完成后程序退出。",
         "zh-TW": "關閉會取消本次執行。已完成的部分會保留，目前的資料夾收尾完成後程式結束。",
-        "ja": "閉じると実行をキャンセルします。完了した分は残り、現在のフォルダーの" "後始末が終わるとプログラムを終了します。",
-        "ko": "닫으면 실행이 취소됩니다. 완료된 부분은 그대로 두고, 현재 폴더를 마무리한 뒤 " "프로그램을 종료합니다.",
+        "ja": "閉じると実行をキャンセルします。完了した分は残り、現在のフォルダーの"
+        "後始末が終わるとプログラムを終了します。",
+        "ko": "닫으면 실행이 취소됩니다. 완료된 부분은 그대로 두고, 현재 폴더를 마무리한 뒤 "
+        "프로그램을 종료합니다.",
     },
     "gui.close.confirm": {
         "en": "Cancel and exit",
@@ -1733,8 +1755,10 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "{path} is a link to a file that is not directly in this folder, "
         "so it is not used as this folder's book: nothing is saved through "
         "this folder's book.",
-        "zh": "{path} 是一个链接，指向的文件不直接位于此文件夹中，因此不作为此文件夹的密码本：" "不会通过此文件夹的密码本保存任何内容。",
-        "zh-TW": "{path} 是一個連結，指向的檔案不直接位於此資料夾中，因此不作為此資料夾的密碼本：" "不會透過此資料夾的密碼本儲存任何內容。",
+        "zh": "{path} 是一个链接，指向的文件不直接位于此文件夹中，因此不作为此文件夹的密码本："
+        "不会通过此文件夹的密码本保存任何内容。",
+        "zh-TW": "{path} 是一個連結，指向的檔案不直接位於此資料夾中，因此不作為此資料夾的密碼本："
+        "不會透過此資料夾的密碼本儲存任何內容。",
         "ja": "{path} はこのフォルダーの直下にないファイルへのリンクのため、"
         "このフォルダーのパスワード帳としては使いません。このフォルダーのパスワード帳を通して"
         "保存されるものはありません。",
@@ -1757,7 +1781,8 @@ CATALOG: dict[str, dict[str, str]] = {
         "add the first password.",
         "zh": "此文件夹还没有 passwords.txt。添加第一个密码时会创建它。",
         "zh-TW": "此資料夾還沒有 passwords.txt。新增第一個密碼時會建立它。",
-        "ja": "このフォルダーにはまだ passwords.txt がありません。最初のパスワードを" "追加したときに作成します。",
+        "ja": "このフォルダーにはまだ passwords.txt がありません。最初のパスワードを"
+        "追加したときに作成します。",
         "ko": "이 폴더에는 아직 passwords.txt가 없습니다. 첫 비밀번호를 추가할 때 만듭니다.",
     },
     "gui.books.folder.empty": {
@@ -1778,8 +1803,10 @@ CATALOG: dict[str, dict[str, str]] = {
         "en": "These passwords are tried on every folder, before the folder's "
         "own passwords. A folder's own passwords are edited on the Folder "
         "passwords tab of its entry on the Tasks page.",
-        "zh": "这些密码会用于每个文件夹，并且先于文件夹自己的密码尝试。" "文件夹自己的密码，在「任务」页面选中该条目后，在「文件夹密码」标签页里编辑。",
-        "zh-TW": "這些密碼會用於每個資料夾，並且先於資料夾自己的密碼嘗試。" "資料夾自己的密碼，在「任務」頁面選取該項目後，在「資料夾密碼」分頁裡編輯。",
+        "zh": "这些密码会用于每个文件夹，并且先于文件夹自己的密码尝试。"
+        "文件夹自己的密码，在「任务」页面选中该条目后，在「文件夹密码」标签页里编辑。",
+        "zh-TW": "這些密碼會用於每個資料夾，並且先於資料夾自己的密碼嘗試。"
+        "資料夾自己的密碼，在「任務」頁面選取該項目後，在「資料夾密碼」分頁裡編輯。",
         "ja": "これらのパスワードはすべてのフォルダーに使い、フォルダー自身の"
         "パスワードより先に試します。フォルダー自身のパスワードは、「タスク」ページで"
         "その項目を選び、「フォルダーのパスワード」タブで編集します。",
@@ -1792,8 +1819,10 @@ CATALOG: dict[str, dict[str, str]] = {
         "numbers in its result may no longer match the numbers here.",
         "zh": "此条目完成后密码列表有改动：结果里的密码序号可能与这里的序号对不上。",
         "zh-TW": "此項目完成後密碼清單有變動：結果裡的密碼序號可能與這裡的序號對不上。",
-        "ja": "この項目の完了後にパスワードの一覧が変わりました。結果に表示された" "番号は、ここの番号と一致しないことがあります。",
-        "ko": "이 항목이 끝난 뒤 비밀번호 목록이 바뀌었습니다. 결과에 표시된 번호가 " "여기의 번호와 맞지 않을 수 있습니다.",
+        "ja": "この項目の完了後にパスワードの一覧が変わりました。結果に表示された"
+        "番号は、ここの番号と一致しないことがあります。",
+        "ko": "이 항목이 끝난 뒤 비밀번호 목록이 바뀌었습니다. 결과에 표시된 번호가 "
+        "여기의 번호와 맞지 않을 수 있습니다.",
     },
     "gui.books.section": {
         "en": "Passwords",
@@ -1876,8 +1905,10 @@ CATALOG: dict[str, dict[str, str]] = {
         "ones, so a password that works is saved to the global book.",
         "zh": "此文件夹就是数据文件夹：它的密码就是全局密码，因此可用的密码会保存到全局密码本。",
         "zh-TW": "此資料夾就是設定檔資料夾：它的密碼就是全域密碼，因此可用的密碼會儲存到全域密碼本。",
-        "ja": "このフォルダーはデータフォルダーです。そのパスワードは全体のパスワードなので、" "使えたパスワードは全体のパスワード帳に保存されます。",
-        "ko": "이 폴더는 데이터 폴더입니다. 이 폴더의 비밀번호는 전체 비밀번호이므로 " "작동한 비밀번호는 전체 비밀번호 목록에 저장됩니다.",
+        "ja": "このフォルダーはデータフォルダーです。そのパスワードは全体のパスワードなので、"
+        "使えたパスワードは全体のパスワード帳に保存されます。",
+        "ko": "이 폴더는 데이터 폴더입니다. 이 폴더의 비밀번호는 전체 비밀번호이므로 "
+        "작동한 비밀번호는 전체 비밀번호 목록에 저장됩니다.",
     },
     "gui.books.show_more": {
         "en": "Show {count} more ({hidden} not shown)",
@@ -1905,8 +1936,10 @@ CATALOG: dict[str, dict[str, str]] = {
         "Other folders may rely on it.",
         "zh": "要从全局密码本移除这个密码吗？其他文件夹可能也要用它。",
         "zh-TW": "要從全域密碼本移除這個密碼嗎？其他資料夾可能也要用它。",
-        "ja": "このパスワードを全体のパスワード帳から削除しますか？" "ほかのフォルダーで必要な場合があります。",
-        "ko": "이 비밀번호를 전역 비밀번호 목록에서 삭제할까요? 다른 폴더에서 필요할 수 " "있습니다.",
+        "ja": "このパスワードを全体のパスワード帳から削除しますか？"
+        "ほかのフォルダーで必要な場合があります。",
+        "ko": "이 비밀번호를 전역 비밀번호 목록에서 삭제할까요? 다른 폴더에서 필요할 수 "
+        "있습니다.",
     },
     "gui.books.confirm.keep": {
         "en": "Keep",
@@ -2330,8 +2363,10 @@ CATALOG: dict[str, dict[str, str]] = {
         "one, is its archive type.",
         "zh": "正则表达式，匹配最后一个点之前的部分。第 1 个捕获组是还原后的文件名；如果有第 2 个捕获组，它是压缩包类型。",
         "zh-TW": "規則運算式，比對最後一個點之前的部分。第 1 個擷取群組是還原後的檔名；如果有第 2 個擷取群組，它是壓縮檔類型。",
-        "ja": "正規表現です。最後のドットより前の部分と照合します。グループ 1 が復元後のファイル名、" "グループ 2 があればアーカイブの種類です。",
-        "ko": "정규식입니다. 마지막 점 앞부분과 맞춰 봅니다. 그룹 1은 복원된 파일 이름이고, " "그룹 2가 있으면 압축 형식입니다.",
+        "ja": "正規表現です。最後のドットより前の部分と照合します。グループ 1 が復元後のファイル名、"
+        "グループ 2 があればアーカイブの種類です。",
+        "ko": "정규식입니다. 마지막 점 앞부분과 맞춰 봅니다. 그룹 1은 복원된 파일 이름이고, "
+        "그룹 2가 있으면 압축 형식입니다.",
     },
     "gui.rules.help.filename.both_no_ext": {
         "en": "A regular expression, matched against the whole file name. The "
@@ -2386,7 +2421,8 @@ CATALOG: dict[str, dict[str, str]] = {
         "Group 1, if there is one, is the volume number.",
         "zh": "正则表达式，匹配最后一个点之后的部分。这个点之前的全部内容就是还原后的文件名。如果有第 1 个捕获组，它是分卷号。",
         "zh-TW": "規則運算式，比對最後一個點之後的部分。這個點之前的全部內容就是還原後的檔名。如果有第 1 個擷取群組，它是分卷號。",
-        "ja": "正規表現です。最後のドットより後の部分と照合します。そのドットより前の全体が復元後のファイル名です。" "グループ 1 があれば分割番号です。",
+        "ja": "正規表現です。最後のドットより後の部分と照合します。そのドットより前の全体が復元後のファイル名です。"
+        "グループ 1 があれば分割番号です。",
         "ko": "정규식입니다. 마지막 점 뒷부분과 맞춰 봅니다. 그 점 앞의 전체가 복원된 파일 이름입니다. "
         "그룹 1이 있으면 분할 번호입니다.",
     },
@@ -2587,8 +2623,10 @@ CATALOG: dict[str, dict[str, str]] = {
         "it could extract its own files.",
         "zh": "程序无法确定自己的安装位置（{executable}），可能会解压到自己的文件。",
         "zh-TW": "程式無法確定自己的安裝位置（{executable}），可能會解壓縮到自己的檔案。",
-        "ja": "プログラムが自身のインストール先（{executable}）を特定できないため、" "自分のファイルを展開してしまうおそれがあります。",
-        "ko": "프로그램이 설치된 위치({executable})를 알 수 없어 자기 파일을 " "압축 해제할 수 있습니다.",
+        "ja": "プログラムが自身のインストール先（{executable}）を特定できないため、"
+        "自分のファイルを展開してしまうおそれがあります。",
+        "ko": "프로그램이 설치된 위치({executable})를 알 수 없어 자기 파일을 "
+        "압축 해제할 수 있습니다.",
     },
     "gui.start.python_too_old": {
         "en": "The graphical program needs Python {minimum} or later; this is "
@@ -2626,8 +2664,10 @@ CATALOG: dict[str, dict[str, str]] = {
         "loaded the graphical toolkit or built its window.",
         "zh": "自检没有完成：程序在加载图形界面库或创建窗口时结束了。",
         "zh-TW": "自我檢查沒有完成：程式在載入圖形介面程式庫或建立視窗時結束了。",
-        "ja": "セルフチェックは完了しませんでした。グラフィカルツールキットの読み込み中、" "またはウィンドウの作成中にプログラムが終了しました。",
-        "ko": "자체 점검이 끝나지 않았습니다. 그래픽 툴킷을 불러오거나 창을 만드는 동안 " "프로그램이 종료되었습니다.",
+        "ja": "セルフチェックは完了しませんでした。グラフィカルツールキットの読み込み中、"
+        "またはウィンドウの作成中にプログラムが終了しました。",
+        "ko": "자체 점검이 끝나지 않았습니다. 그래픽 툴킷을 불러오거나 창을 만드는 동안 "
+        "프로그램이 종료되었습니다.",
     },
     "gui.self_check.report_missing": {
         "en": "--self-check-report needs the name of a file.",

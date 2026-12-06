@@ -4,7 +4,7 @@ import os
 import tempfile
 import shutil
 import pytest
-from unittest.mock import Mock, patch, MagicMock
+from unittest.mock import Mock, patch
 from pathlib import Path
 
 import deepunzip.modules.file_utils as fu
@@ -289,7 +289,8 @@ class TestMoveFilesPreservingStructure:
         )
 
         assert len(result) == 0
-        # Error callback should not be called for nonexistent files (they're just skipped)
+        # Error callback should not be called for nonexistent files
+        # (they're just skipped)
 
     def test_move_with_permission_error(self):
         """Test handling permission errors during move."""

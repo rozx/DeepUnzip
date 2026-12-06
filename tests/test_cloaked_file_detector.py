@@ -252,12 +252,10 @@ class TestCloakedFileDetector:
 
     def test_load_rules_json_error(self):
         """Test handling of JSON decode error."""
-        with patch(
-            "deepunzip.modules.cloaked_file_detector.notice"
-        ) as mock_print_error, patch(
-            "builtins.open", mock_open(read_data='{"invalid": "json"}')
-        ), patch(
-            "json.load", side_effect=json.JSONDecodeError("msg", "doc", 0)
+        with (
+            patch("deepunzip.modules.cloaked_file_detector.notice") as mock_print_error,
+            patch("builtins.open", mock_open(read_data='{"invalid": "json"}')),
+            patch("json.load", side_effect=json.JSONDecodeError("msg", "doc", 0)),
         ):
             detector = CloakedFileDetector("test.json")
             assert len(detector.rules) == 0
@@ -1138,10 +1136,13 @@ class TestExplain:
     ):
         path = tmp_path / "secret001"
         path.write_bytes(SEVEN_ZIP_CONTENT)
-        with patch(
-            "deepunzip.modules.cloaked_file_detector.detect_archive_signature",
-            side_effect=RuntimeError("unreadable"),
-        ), patch("deepunzip.modules.cloaked_file_detector.notice") as mock_notice:
+        with (
+            patch(
+                "deepunzip.modules.cloaked_file_detector.detect_archive_signature",
+                side_effect=RuntimeError("unreadable"),
+            ),
+            patch("deepunzip.modules.cloaked_file_detector.notice") as mock_notice,
+        ):
             assert detector.explain(str(path)).new_path is None
             mock_notice.assert_not_called()
             assert detector.detect_cloaked_file(str(path)) is None

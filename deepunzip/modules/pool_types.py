@@ -74,11 +74,9 @@ class Engine(Protocol):
 
 
 class RelocationLog(Protocol):
-    def record(self, original: str, renamed: str) -> None:
-        ...
+    def record(self, original: str, renamed: str) -> None: ...
 
-    def clear(self, renamed: str) -> None:
-        ...
+    def clear(self, renamed: str) -> None: ...
 
 
 class MemoryRelocationLog:

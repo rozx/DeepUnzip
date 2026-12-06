@@ -32,11 +32,9 @@ from deepunzip.modules.work_pool import Outcome, PasswordRef
 
 
 class PasswordSource(Protocol):
-    def get_passwords(self) -> list[str]:
-        ...
+    def get_passwords(self) -> list[str]: ...
 
-    def add_password(self, password: str) -> None:
-        ...
+    def add_password(self, password: str) -> None: ...
 
 
 def _reset_dir(path: str) -> None:
