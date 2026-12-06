@@ -347,3 +347,55 @@ def test_volumes_of_one_set_share_a_key():
     assert upper is not None and lower is not None
     assert upper.key == lower.key
     assert upper.display_key == "Movie|7z"
+
+
+# ------------------------------
+# multipart-format-detection scenarios, on the work pool's parser
+# ------------------------------
+
+
+def _sets(names):
+    """Group names by volume key as the pool does; name -> (primary, members)."""
+    sets = {}
+    for name in names:
+        parsed = ma.parse_volume_name(name)
+        key = parsed.key if parsed is not None else ("single", name)
+        sets.setdefault(key, []).append((name, parsed))
+    result = []
+    for members in sets.values():
+        primaries = [n for n, p in members if p is None or p.is_primary]
+        result.append((primaries, sorted(n for n, _ in members)))
+    return sorted(result, key=lambda r: r[1])
+
+
+@pytest.mark.parametrize(
+    "names, primary",
+    [
+        (["a.zip.002", "a.zip.001"], "a.zip.001"),
+        (["a.rar.001", "a.rar.002"], "a.rar.001"),
+        (["a.iso.001", "a.iso.002"], "a.iso.001"),
+        (["a.zipx", "a.zx01", "a.zx02"], "a.zipx"),
+        (["a.arj", "a.a01", "a.a02"], "a.arj"),
+        (["a.ace", "a.c00", "a.c01"], "a.ace"),
+    ],
+)
+def test_a_set_has_one_key_and_one_primary(names, primary):
+    assert _sets(names) == [([primary], sorted(names))]
+
+
+def test_a_continuation_is_never_a_primary():
+    parsed = ma.parse_volume_name("a.iso.002")
+    assert parsed is not None and not parsed.is_primary and parsed.index == 2
+
+
+def test_7z_and_tar_splits_keep_base_and_family():
+    seven, tar = ma.parse_volume_name("a.7z.001"), ma.parse_volume_name("a.tar.gz.001")
+    assert seven is not None and (seven.base, seven.family) == ("a", "7z")
+    assert tar is not None and (tar.base, tar.family) == ("a", "tar.gz")
+
+
+def test_a_standalone_7z_is_not_merged_into_a_spanned_zip():
+    assert _sets(["foo.7z", "foo.zip", "foo.z01", "foo.z02"]) == [
+        (["foo.7z"], ["foo.7z"]),
+        (["foo.zip"], ["foo.z01", "foo.z02", "foo.zip"]),
+    ]
