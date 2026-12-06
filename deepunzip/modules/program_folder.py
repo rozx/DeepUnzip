@@ -15,14 +15,16 @@ first save does. Tests replace `program_folder` with a temporary folder.
 
 The installation folder is another thing: the folder that holds the program's
 own files when it is delivered as a folder (a one-folder package, or the app
-bundle itself). The input scan never enters it: see `file_utils.read_dir`.
+bundle itself). A one-file program has no such folder: its own files are the
+executable and the folder it unpacks itself into at each start. The input
+scan never takes any of them (`installation_paths`, `file_utils.read_dir`).
 """
 
 import os
 import posixpath
 import sys
 from pathlib import Path
-from typing import Mapping
+from typing import Mapping, Optional
 
 # The folder a one-folder package keeps its libraries in, next to the
 # executable (PyInstaller's name for it).
@@ -113,16 +115,47 @@ def resolve_installation_folder(
             return bundle
     if (program.parent / INTERNAL_FOLDER).is_dir():
         return program.parent
-    # The one-file console program: a single executable among the user's files.
+    # A one-file program: a single executable among the user's files.
     return None
 
 
 def installation_folder() -> Path | None:
     """The folder of the running program's own files: the folder of a
     one-folder package, or the macOS app bundle. None for a source run and
-    for the one-file console program."""
+    for a one-file program (see `installation_paths`)."""
     return resolve_installation_folder(
         frozen=bool(getattr(sys, "frozen", False)),
         executable=sys.executable,
         platform=sys.platform,
+    )
+
+
+def resolve_installation_paths(
+    frozen: bool, executable: str, platform: str, unpacked: Optional[str]
+) -> tuple[Path, ...]:
+    """The program's own places on disk. A one-folder package or an app
+    bundle: that folder. A one-file program: its executable, and `unpacked`,
+    the folder it unpacked itself into (PyInstaller's `sys._MEIPASS`)."""
+    if not frozen:
+        return ()
+    folder = resolve_installation_folder(frozen, executable, platform)
+    if folder is not None:
+        return (folder,)
+    program = (Path(executable).absolute(),)
+    return program + ((Path(unpacked),) if unpacked else ())
+
+
+def installation_paths() -> tuple[Path, ...]:
+    """The running program's own places on disk, which the input scan skips:
+    `installation_folder()` when there is one, else for a one-file program
+    its executable and the folder it unpacked itself into. Empty for a
+    source run."""
+    folder = installation_folder()
+    if folder is not None:
+        return (folder,)
+    return resolve_installation_paths(
+        frozen=bool(getattr(sys, "frozen", False)),
+        executable=sys.executable,
+        platform=sys.platform,
+        unpacked=getattr(sys, "_MEIPASS", None),
     )

@@ -502,15 +502,39 @@ def test_a_package_that_finds_its_installation_passes(monkeypatch, tmp_path):
     assert report.read_text(encoding="utf-8") == "ok\n"
 
 
-@pytest.mark.parametrize("found", [None, "elsewhere"])
-def test_a_package_that_cannot_find_its_installation_fails(
-    monkeypatch, tmp_path, found
-):
+def test_a_package_that_cannot_find_its_installation_fails(monkeypatch, tmp_path):
     """Without it the program could extract, and recycle, its own files."""
     _passing(monkeypatch)
     executable = tmp_path / "deepunzip-gui" / "deepunzip-gui"
     _frozen(monkeypatch, executable)
-    _installed_at(monkeypatch, None if found is None else tmp_path / found)
+    _installed_at(monkeypatch, tmp_path / "elsewhere")
+    report = tmp_path / "report.txt"
+
+    assert app.main(["--self-check", "--self-check-report", str(report)]) == 2
+    text = i18n.t("gui.self_check.installation_unknown", executable=executable)
+    assert report.read_text(encoding="utf-8") == text + "\n"
+
+
+def test_a_one_file_program_passes(monkeypatch, tmp_path):
+    """Its own places are its executable and the folder it unpacked into."""
+    _passing(monkeypatch)
+    _frozen(monkeypatch, tmp_path / "Downloads" / "deepunzip-gui.exe")
+    monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path / "Temp" / "_MEI1"), False)
+    report = tmp_path / "report.txt"
+
+    assert app.main(["--self-check", "--self-check-report", str(report)]) == 0
+    assert report.read_text(encoding="utf-8") == "ok\n"
+
+
+def test_a_program_whose_unpacked_folder_is_not_skipped_fails(monkeypatch, tmp_path):
+    """The folder the libraries came from must be one of the skipped places."""
+    from deepunzip.modules import program_folder
+
+    _passing(monkeypatch)
+    executable = tmp_path / "Downloads" / "deepunzip-gui.exe"
+    _frozen(monkeypatch, executable)
+    monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path / "Temp" / "_MEI1"), False)
+    monkeypatch.setattr(program_folder, "installation_paths", lambda: (executable,))
     report = tmp_path / "report.txt"
 
     assert app.main(["--self-check", "--self-check-report", str(report)]) == 2

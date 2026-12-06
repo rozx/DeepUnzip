@@ -262,14 +262,18 @@ def _write_report(path: Optional[str], text: str) -> Optional[str]:
 
 def _installation_problem() -> Optional[str]:
     """A package must find its own installation: the scan skips it there, so
-    the program never extracts, renames or recycles its own files."""
+    the program never extracts, renames or recycles its own files. Both the
+    executable and the folder its libraries were unpacked from must be in
+    one of the places the scan skips (`program_folder.installation_paths`)."""
     if not getattr(sys, "frozen", False):
         return None
     from pathlib import Path
 
     executable = Path(sys.executable).absolute()
-    folder = program_folder.installation_folder()
-    if folder is not None and executable.is_relative_to(folder.absolute()):
+    own = [path.absolute() for path in program_folder.installation_paths()]
+    unpacked = getattr(sys, "_MEIPASS", None)
+    needed = [executable] + ([Path(unpacked).absolute()] if unpacked else [])
+    if all(any(path.is_relative_to(place) for place in own) for path in needed):
         return None
     return i18n.t("gui.self_check.installation_unknown", executable=executable)
 

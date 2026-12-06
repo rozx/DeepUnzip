@@ -57,11 +57,11 @@ DeepUnzip은 중첩되고, 암호가 걸리고, 분할되고, 이름이 위장�
 
 ### 그래픽 프로그램
 
-1. [Releases](https://github.com/rozx/DeepUnzip/releases)에서 사용 중인 시스템용 `deepunzip-gui-…`를 내려받아 풉니다. 풀린 파일은 한곳에 그대로 두고, 프로그램만 따로 꺼내지 마세요.
+1. [Releases](https://github.com/rozx/DeepUnzip/releases)에서 사용 중인 시스템용 `deepunzip-gui-…`를 내려받아 풉니다. Windows와 Linux에서는 프로그램이 파일 하나이므로 어디에 두어도 됩니다.
 2. 실행합니다.
-   - Windows: `deepunzip-gui` 폴더의 `deepunzip-gui.exe`를 두 번 클릭합니다.
+   - Windows: `deepunzip-gui.exe`를 두 번 클릭합니다.
    - macOS: 처음 열기 전에 격리 속성을 지운 다음("자주 묻는 질문" 참고) `DeepUnzip.app`을 엽니다.
-   - Linux: `deepunzip-gui/deepunzip-gui`를 실행합니다.
+   - Linux: `./deepunzip-gui`를 실행합니다.
 3. 폴더나 압축 파일을 창에 끌어다 놓고 "시작"을 누릅니다.
 
 ### 명령줄 프로그램
@@ -179,7 +179,7 @@ deepunzip [옵션] <파일 또는 폴더>...
 | Linux x64 | `deepunzip-v3.0.1-linux-x64.tar.gz` | `deepunzip-gui-v3.0.1-linux-x64.tar.gz` |
 | Linux ARM64 | `deepunzip-v3.0.1-linux-arm64.tar.gz` | `deepunzip-gui-v3.0.1-linux-arm64.tar.gz` |
 
-모든 패키지에는 자체 7-Zip과 라이선스 파일이 들어 있고, 그래픽 프로그램 패키지에는 Qt for Python의 라이선스 전문(`licenses/pyside6/`)도 들어 있습니다. 릴리스 페이지의 `SHA256SUMS`에 열 개 모두의 체크섬이 있습니다. Linux 버전은 Ubuntu 24.04에서 빌드합니다. 7-Zip의 출처와 체크섬은 [7z/README.md](7z/README.md)를 참고하세요.
+모든 패키지에는 자체 7-Zip과 라이선스 파일이 들어 있고, 그래픽 프로그램 패키지에는 Qt for Python의 라이선스 전문(`licenses/pyside6/`)도 들어 있습니다. Windows와 Linux의 그래픽 프로그램은 파일 하나로, 시작할 때마다 함께 든 라이브러리를 임시 폴더에 먼저 풀기 때문에 시작이 1~2초 더 걸립니다. macOS 버전은 `DeepUnzip.app`입니다. 릴리스 페이지의 `SHA256SUMS`에 열 개 모두의 체크섬이 있습니다. Linux 버전은 Ubuntu 24.04에서 빌드합니다. 7-Zip의 출처와 체크섬은 [7z/README.md](7z/README.md)를 참고하세요.
 
 이번 버전의 변경 사항은 [릴리스 노트](docs/releaseNotes/v3.0.1.md)를 참고하세요.
 

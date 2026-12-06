@@ -186,7 +186,7 @@ GUI_HOSTS = [
 
 
 @pytest.mark.parametrize("system,machine,files", GUI_HOSTS)
-def test_gui_spec_is_a_windowed_folder_with_its_data(
+def test_gui_spec_is_a_windowed_program_with_its_data(
     monkeypatch, system, machine, files
 ):
     root = _host(monkeypatch, system, machine)
@@ -215,24 +215,43 @@ def test_gui_spec_is_a_windowed_folder_with_its_data(
     # The window icon, where `services.app_icon_path` looks for it.
     assert (str(root / "icons" / "app_icon.png"), "icons") in datas
 
-    # Windowed, and the libraries stay separate files beside the executable.
     exe = seen["EXE"]
     assert exe.kwargs["console"] is False
-    assert exe.kwargs["exclude_binaries"] is True
     assert exe.kwargs["name"] == "deepunzip-gui"
     assert exe.kwargs["upx"] is False
-    assert "b" not in exe.args and "d" not in exe.args
     assert ("X utf8", None, "OPTION") in exe.args[-1]
-    collect = seen["COLLECT"]
-    assert collect.args == ("exe", "b", "d")
-    assert collect.kwargs["name"] == "deepunzip-gui"
-    assert collect.kwargs["upx"] is False
 
     if system == "Windows":
         assert exe.kwargs["icon"] == str(root / "icons" / "app_icon.ico")
     else:
         assert exe.kwargs["icon"] is None
     assert ("BUNDLE" in seen) == (system == "Darwin")
+
+
+@pytest.mark.parametrize("system,machine,files", GUI_HOSTS[:1] + GUI_HOSTS[2:])
+def test_gui_spec_is_one_file_on_windows_and_linux(monkeypatch, system, machine, files):
+    """The libraries and data go into the executable; there is no folder."""
+    root = _host(monkeypatch, system, machine)
+    seen = _run_spec(build.generate_gui_spec_content(root, root / "scripts"))
+
+    exe = seen["EXE"]
+    assert exe.args[:4] == ("pyz", "scripts", "b", "d")
+    assert not exe.kwargs.get("exclude_binaries", False)
+    assert "COLLECT" not in seen and "BUNDLE" not in seen
+
+
+def test_gui_spec_is_a_folder_in_an_app_bundle_on_macos(monkeypatch):
+    """The app bundle keeps the libraries as separate files."""
+    root = _host(monkeypatch, "Darwin", "arm64")
+    seen = _run_spec(build.generate_gui_spec_content(root, root / "scripts"))
+
+    exe = seen["EXE"]
+    assert exe.kwargs["exclude_binaries"] is True
+    assert "b" not in exe.args and "d" not in exe.args
+    collect = seen["COLLECT"]
+    assert collect.args == ("exe", "b", "d")
+    assert collect.kwargs["name"] == "deepunzip-gui"
+    assert collect.kwargs["upx"] is False
 
 
 def test_gui_spec_wraps_the_folder_in_an_app_bundle_on_macos(monkeypatch):
@@ -428,14 +447,16 @@ def test_gui_build_leaves_the_console_build_alone(monkeypatch, tmp_path, capsys)
 @pytest.mark.parametrize(
     "system,machine,engine_dir,program",
     [
-        ("Windows", "AMD64", "windows-x64", "deepunzip-gui/deepunzip-gui.exe"),
-        ("Linux", "x86_64", "linux-x64", "deepunzip-gui/deepunzip-gui"),
+        ("Windows", "AMD64", "windows-x64", "deepunzip-gui.exe"),
+        ("Linux", "x86_64", "linux-x64", "deepunzip-gui"),
     ],
 )
-def test_gui_build_is_a_folder_on_windows_and_linux(
+def test_gui_build_is_one_file_on_windows_and_linux(
     monkeypatch, tmp_path, capsys, system, machine, engine_dir, program
 ):
     _macos_gui_project(monkeypatch, tmp_path)
+    # A folder an earlier version built is this target's own output too.
+    previous = _previous_builds(tmp_path)
     monkeypatch.setattr(platform, "system", lambda: system)
     monkeypatch.setattr(platform, "machine", lambda: machine)
     for name in ("7z.exe", "7z.dll", "7zzs", "License.txt"):
@@ -447,7 +468,11 @@ def test_gui_build_is_a_folder_on_windows_and_linux(
     assert build.main(["--gui"]) == 0
 
     assert (tmp_path / "dist" / program).read_bytes() == b"new build"
-    assert str(tmp_path / "dist" / "deepunzip-gui") in capsys.readouterr().out
+    assert str(tmp_path / "dist" / program) in capsys.readouterr().out
+    assert not previous["gui folder"].exists()
+    assert not previous["gui app"].exists()
+    for kept in ("console", "console work", "other"):
+        assert previous[kept].read_bytes() == b"previous build"
 
 
 def test_gui_build_fails_when_the_program_was_not_produced(
@@ -475,6 +500,9 @@ def test_toolkit_notice_names_the_locked_version_and_its_licence():
     assert f"shiboken6 {versions['shiboken6']}" in notice
     assert "LGPL-3.0-only" in notice
     assert "https://code.qt.io/cgit/pyside/pyside-setup.git/" in notice
+    # A one-file program is changed by rebuilding it: the notice says how.
+    assert "poetry run build --gui" in notice
+    assert "https://github.com/rozx/DeepUnzip" in notice
 
 
 def test_toolkit_licence_texts_are_in_the_repository():

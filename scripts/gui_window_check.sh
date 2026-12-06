@@ -68,9 +68,9 @@ timeout 180 apt-get install -y -qq --no-install-recommends \
 mkdir -p "$work"
 # Unpacked as a user would: links and modes come from the archive.
 tar -xzf "$archive" -C "$work" --no-same-owner
-program="$work/deepunzip-gui/deepunzip-gui"
-[ -f "$program" ] || fail "The archive has no deepunzip-gui/deepunzip-gui"
-[ -x "$program" ] || fail "deepunzip-gui/deepunzip-gui lost its execute permission"
+program="$work/deepunzip-gui"
+[ -f "$program" ] || fail "The archive has no deepunzip-gui program"
+[ -x "$program" ] || fail "deepunzip-gui lost its execute permission"
 
 program_pid=""
 display_pid=""

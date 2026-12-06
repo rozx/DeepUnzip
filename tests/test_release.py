@@ -170,24 +170,28 @@ def _link(link, target, is_folder=False):
         pytest.skip("this host cannot create symbolic links")
 
 
+MACOS_TARGETS = [target for target in GUI_TARGETS if target.startswith("macos")]
+ONE_FILE_TARGETS = [target for target in GUI_TARGETS if target not in MACOS_TARGETS]
+
+
 def gui_project(project, target):
-    """A built graphical program and every notice. Returns the folder the
-    build made, the path of its executable in it, and where the archive puts
-    the folder and the notices."""
+    """A built graphical program and every notice. Returns what the build
+    made (the app bundle on macOS, the one-file program elsewhere), the path
+    of the executable in it ("" for the one file), and where the archive puts
+    the program and the notices."""
     if target.startswith("macos"):
         tree = project / "dist" / "DeepUnzip.app"
         executable = "Contents/MacOS/deepunzip-gui"
         _write(tree / "Contents/Frameworks/PySide6/Qt/lib/QtCore", "library", 0o644)
         _write(tree / "Contents/Resources/base_library.zip", "modules")
+        _write(tree / executable, "graphical program", 0o755)
         prefix, beside = "DeepUnzip.app/", ""
     else:
-        tree = project / "dist" / "deepunzip-gui"
         suffix = ".exe" if target.startswith("windows") else ""
-        executable = f"deepunzip-gui{suffix}"
-        _write(tree / "_internal/PySide6/Qt/lib/libQt6Core.so.6", "library", 0o644)
-        _write(tree / "_internal/base_library.zip", "modules")
-        prefix = beside = "deepunzip-gui/"
-    _write(tree / executable, "graphical program", 0o755)
+        tree = project / "dist" / f"deepunzip-gui{suffix}"
+        executable = ""
+        _write(tree, "graphical program", 0o755)
+        prefix, beside = tree.name, ""
     _write(project / ENGINE_DIRS[target] / "License.txt", NOTICES["7-Zip-License.txt"])
     _write(project / "7z/manifest.json", NOTICES["7-Zip-manifest.json"])
     for name in ("LICENSE", "README.md", "README.en.md"):
@@ -225,15 +229,32 @@ def _read_archive(archive):
     return entries
 
 
-@pytest.mark.parametrize("target", GUI_TARGETS)
-def test_graphical_package_holds_the_program_folder_and_every_notice(project, target):
-    tree, executable, prefix, beside = gui_project(project, target)
-    (tree / "empty folder").mkdir()
+@pytest.mark.parametrize("target", ONE_FILE_TARGETS)
+def test_graphical_package_holds_the_one_file_program_and_every_notice(project, target):
+    """Windows and Linux: the one file and the notices, side by side at the
+    top, as in the console archive."""
+    program, _, name, _ = gui_project(project, target)
     archive = release.package(project, target, project / "artifacts", gui=True)
     extension = ".zip" if target == "windows-x64" else ".tar.gz"
     assert (
         archive == project / "artifacts" / f"deepunzip-gui-v1.3.0-{target}{extension}"
     )
+    entries = _read_archive(archive)
+    assert set(entries) == {name} | set(NOTICES)
+    assert entries[name] == ("file", _mode(program), "graphical program")
+    for notice, content in NOTICES.items():
+        assert entries[notice][::2] == ("file", content), notice
+    assert archive.with_name(archive.name + ".sha256").read_text() == (
+        f"{hashlib.sha256(archive.read_bytes()).hexdigest()}  {archive.name}\n"
+    )
+
+
+@pytest.mark.parametrize("target", MACOS_TARGETS)
+def test_graphical_package_holds_the_app_bundle_and_every_notice(project, target):
+    tree, executable, prefix, beside = gui_project(project, target)
+    (tree / "empty folder").mkdir()
+    archive = release.package(project, target, project / "artifacts", gui=True)
+    assert archive == project / "artifacts" / f"deepunzip-gui-v1.3.0-{target}.tar.gz"
     entries = _read_archive(archive)
     built = {path.relative_to(tree).as_posix(): path for path in tree.rglob("*")}
     expected = {prefix.rstrip("/")}
@@ -257,13 +278,10 @@ def test_graphical_package_holds_the_program_folder_and_every_notice(project, ta
     )
 
 
-@pytest.mark.parametrize("target", GUI_TARGETS)
+@pytest.mark.parametrize("target", MACOS_TARGETS)
 def test_graphical_package_keeps_links_as_links(project, target):
     tree, executable, prefix, _ = gui_project(project, target)
-    if target.startswith("macos"):
-        libraries, library = "Contents/Frameworks", "PySide6/Qt/lib/QtCore"
-    else:
-        libraries, library = "_internal", "PySide6/Qt/lib/libQt6Core.so.6"
+    libraries, library = "Contents/Frameworks", "PySide6/Qt/lib/QtCore"
     _link(tree / libraries / "library-link", library)
     _link(tree / "folder-link", f"{libraries}/PySide6", is_folder=True)
     # Up and down again, but never out of the program: an app bundle links
@@ -283,7 +301,7 @@ def test_graphical_package_keeps_links_as_links(project, target):
     assert entries[f"{prefix}{libraries}/PySide6"][0] == "folder"
 
 
-@pytest.mark.parametrize("target", GUI_TARGETS)
+@pytest.mark.parametrize("target", MACOS_TARGETS)
 @pytest.mark.parametrize("link_target", ["absolute", "../../outside.txt", ".."])
 def test_graphical_package_refuses_a_link_that_leaves_the_program(
     project, target, link_target
@@ -316,7 +334,7 @@ def test_graphical_package_fails_clearly_when_a_part_is_missing(
     if missing == "dist":
         gone = tree
     elif missing == "executable":
-        gone = tree / executable
+        gone = tree / executable if executable else tree
     elif missing == "engine licence":
         gone = project / ENGINE_DIRS[target] / "License.txt"
     else:
@@ -336,19 +354,13 @@ def test_graphical_package_fails_clearly_when_a_part_is_missing(
     assert not list((project / "artifacts").glob("*"))
 
 
-def test_graphical_package_needs_the_libraries_folder_beside_the_executable(project):
-    tree, _, _, _ = gui_project(project, "linux-x64")
-    shutil.rmtree(tree / "_internal")
-    with pytest.raises(FileNotFoundError, match="_internal"):
-        release.package(project, "linux-x64", project / "artifacts", gui=True)
-
-
-# On macOS the notices lie beside the bundle, so nothing in it can collide.
-@pytest.mark.parametrize("target", ["windows-x64", "linux-x64"])
-def test_graphical_package_refuses_built_content_named_like_a_notice(project, target):
+@pytest.mark.parametrize("target", ONE_FILE_TARGETS)
+def test_graphical_package_refuses_a_folder_where_the_one_file_belongs(project, target):
+    """A folder an older build left under the program's name is no program."""
     tree, _, _, _ = gui_project(project, target)
-    _write(tree / "LICENSE", "something the build made")
-    with pytest.raises(ValueError, match="LICENSE"):
+    tree.unlink()
+    _write(tree / "deepunzip-gui", "an older one-folder build")
+    with pytest.raises(FileNotFoundError, match="deepunzip-gui"):
         release.package(project, target, project / "artifacts", gui=True)
     assert not list((project / "artifacts").glob("*"))
 
@@ -469,7 +481,7 @@ def test_build_job_names_both_programs_of_every_target():
         if target.startswith("macos"):
             expected = "dist/DeepUnzip.app/Contents/MacOS/deepunzip-gui"
         else:
-            expected = f"dist/deepunzip-gui/deepunzip-gui{suffix}"
+            expected = f"dist/deepunzip-gui{suffix}"
         assert gui_executable == expected
 
 

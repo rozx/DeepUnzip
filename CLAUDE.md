@@ -30,7 +30,7 @@ poetry run mypy deepunzip/                      # type check (strict: disallow_u
 poetry run deepunzip "C:\path\to\archives"      # run the tool (alias: poetry run dz)
 poetry run deepunzip --help                     # CLI smoke test
 poetry run build                                # build native standalone -> dist/
-poetry run build --gui                          # graphical package -> dist/deepunzip-gui/ or dist/DeepUnzip.app
+poetry run build --gui                          # graphical program -> dist/deepunzip-gui[.exe] (one file) or dist/DeepUnzip.app
 poetry run bump-patch | bump-minor | bump-major # version bump (bump2version)
 
 poetry install --with gui                       # optional: PySide6 for the graphical program
@@ -92,7 +92,7 @@ PySide6 (`pyside6-essentials`) is in the optional Poetry group `gui`. The projec
 
 ### Graphical program: packages
 
-`poetry run build --gui` builds the windowed one-folder program (`DeepUnzip.app` on macOS) beside the one-file console program, which contains no toolkit; `licenses/pyside6/` holds the toolkit's notices. `deepunzip-gui --self-check [--self-check-report PATH]` checks a package without showing anything (exit 0 and `ok`, or 2 and the reason); without it an error before the window exists is a native message box and exit 2. On Windows every 7-Zip process gets the no-window flag (`seven_zip_runtime.child_process_options`). The scan never touches the program's own installation (`program_folder.installation_folder`). A release has ten assets (console and graphical, five targets each). Details: "Graphical program: packages and the program's own installation" in [AGENTS.md](AGENTS.md).
+`poetry run build --gui` builds the windowed program, one file on Windows and Linux and `DeepUnzip.app` on macOS, beside the one-file console program, which contains no toolkit; `licenses/pyside6/` holds the toolkit's notices. `deepunzip-gui --self-check [--self-check-report PATH]` checks a package without showing anything (exit 0 and `ok`, or 2 and the reason); without it an error before the window exists is a native message box and exit 2. On Windows every 7-Zip process gets the no-window flag (`seven_zip_runtime.child_process_options`). The scan never touches the program's own installation (`program_folder.installation_paths`: the package folder or app bundle, or a one-file program's executable and the folder it unpacked itself into). A release has ten assets (console and graphical, five targets each). Details: "Graphical program: packages and the program's own installation" in [AGENTS.md](AGENTS.md).
 
 ### Graphical program: the other pages
 

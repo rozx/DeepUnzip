@@ -101,7 +101,8 @@ def _multipart_input_key(filename: str) -> tuple[str, str] | None:
 
 
 class _SameFolder:
-    """Tests whether a path is `folder`, by its place on disk, not its spelling."""
+    """Tests whether a path is `folder` (or file), by its place on disk, not
+    its spelling."""
 
     def __init__(self, folder: str | None) -> None:
         try:
@@ -129,8 +130,9 @@ def read_dir(
     `output_dir`, the output folder chosen for the input root, is skipped by
     path wherever it is met, also when it is the folder being walked.
 
-    The program's own installation (`program_folder.installation_folder`: the
-    folder of a one-folder package, or the app bundle) is skipped in the same
+    The program's own installation (`program_folder.installation_paths`: the
+    folder of a one-folder package, the app bundle, or a one-file program's
+    executable and the folder it unpacked itself into) is skipped in the same
     way, so the program never takes its own files for input.
 
     `detector` previews disguised names, to find the sibling volumes of a file
@@ -140,8 +142,10 @@ def read_dir(
     """
     result = []
     is_output_dir = _SameFolder(output_dir)
-    installation = program_folder.installation_folder()
-    is_installation = _SameFolder(str(installation) if installation else None)
+    own_places = [_SameFolder(str(p)) for p in program_folder.installation_paths()]
+
+    def is_installation(candidate: str) -> bool:
+        return any(is_own(candidate) for is_own in own_places)
 
     def multipart_key(path: str) -> tuple[str, str] | None:
         nonlocal detector
@@ -175,8 +179,9 @@ def read_dir(
                 ]
 
                 for filename in files:
-                    if not is_ignored_file(filename):
-                        result.append(os.path.join(root, filename))
+                    file_path = os.path.join(root, filename)
+                    if not is_ignored_file(filename) and not is_installation(file_path):
+                        result.append(file_path)
         else:
             # Check if the file is ignored
             basename = os.path.basename(path)

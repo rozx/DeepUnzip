@@ -93,6 +93,83 @@ def test_the_running_program_is_asked(tmp_path, monkeypatch):
 
 
 # ------------------------------
+# A one-file program
+# ------------------------------
+# Its own files are the executable, among the user's files, and the folder it
+# unpacks itself into at each start (`sys._MEIPASS`, in the temporary folder).
+
+
+def _one_file(parent, name="deepunzip-gui.exe"):
+    parent.mkdir(parents=True, exist_ok=True)
+    (parent / name).write_bytes(b"MZ")
+    return parent / name
+
+
+def _unpacked(parent):
+    folder = parent / "_MEI12345"
+    (folder / "PySide6").mkdir(parents=True)
+    (folder / "base_library.zip").write_bytes(b"PK")
+    return folder
+
+
+def _paths(executable, platform, frozen=True, unpacked=None):
+    return pf.resolve_installation_paths(
+        frozen=frozen,
+        executable=str(executable),
+        platform=platform,
+        unpacked=None if unpacked is None else str(unpacked),
+    )
+
+
+@pytest.mark.parametrize("platform", ["win32", "linux"])
+def test_one_file_program_is_its_executable_and_its_unpacked_folder(tmp_path, platform):
+    executable = _one_file(tmp_path / "Downloads")
+    unpacked = _unpacked(tmp_path / "Temp")
+
+    assert _paths(executable, platform, unpacked=unpacked) == (executable, unpacked)
+
+
+def test_one_folder_package_is_only_its_folder(tmp_path):
+    executable = _package(tmp_path / "Downloads")
+    unpacked = executable.parent / "_internal"
+
+    assert _paths(executable, "win32", unpacked=unpacked) == (executable.parent,)
+
+
+def test_app_bundle_is_only_the_bundle(tmp_path):
+    executable = _bundle(tmp_path / "Downloads")
+    unpacked = tmp_path / "Downloads" / "DeepUnzip.app" / "Contents" / "Frameworks"
+
+    assert _paths(executable, "darwin", unpacked=unpacked) == (
+        tmp_path / "Downloads" / "DeepUnzip.app",
+    )
+
+
+def test_one_file_program_without_an_unpacked_folder_is_its_executable(tmp_path):
+    executable = _one_file(tmp_path / "tools", "deepunzip")
+
+    assert _paths(executable, "linux") == (executable,)
+
+
+def test_source_run_has_no_installation_paths(tmp_path):
+    executable = _package(tmp_path, name="venv", executable="python")
+
+    assert _paths(executable, sys.platform, frozen=False) == ()
+    assert pf.installation_paths() == ()  # this test run
+
+
+def test_the_running_one_file_program_is_asked(tmp_path, monkeypatch):
+    executable = _one_file(tmp_path / "Downloads")
+    unpacked = _unpacked(tmp_path / "Temp")
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(executable))
+    monkeypatch.setattr(sys, "_MEIPASS", str(unpacked), raising=False)
+
+    assert pf.installation_folder() is None
+    assert pf.installation_paths() == (executable, unpacked)
+
+
+# ------------------------------
 # The scan
 # ------------------------------
 
@@ -205,6 +282,46 @@ def test_a_file_in_the_installation_folder_passed_by_itself_is_taken(
     _installed(monkeypatch, downloads / "deepunzip-gui")
 
     assert file_utils.read_dir([str(archive)]) == [str(archive)]
+
+
+def _one_file_installed(monkeypatch, *paths):
+    monkeypatch.setattr(pf, "installation_paths", lambda: tuple(map(Path, paths)))
+
+
+def test_scan_skips_the_one_file_program_under_the_root(downloads, monkeypatch):
+    executable = _one_file(downloads)
+    _one_file_installed(monkeypatch, executable)
+
+    assert _names(file_utils.read_dir([str(downloads)])) == ["movie.7z", "old.zip"]
+
+
+def test_scan_skips_the_one_file_program_at_any_depth(downloads, monkeypatch):
+    executable = _one_file(downloads / "notes" / "tools", "deepunzip")
+    _one_file_installed(monkeypatch, executable)
+
+    assert _names(file_utils.read_dir([str(downloads)])) == ["movie.7z", "old.zip"]
+
+
+def test_scan_takes_another_copy_of_the_one_file_program(downloads, monkeypatch):
+    executable = _one_file(downloads)
+    _one_file(downloads / "older", "deepunzip-gui.exe")
+    _one_file_installed(monkeypatch, executable)
+
+    assert _names(file_utils.read_dir([str(downloads)])) == [
+        "deepunzip-gui.exe",
+        "movie.7z",
+        "old.zip",
+    ]
+
+
+def test_scan_skips_the_folder_the_program_unpacked_itself_into(tmp_path, monkeypatch):
+    temporary = tmp_path / "Temp"
+    unpacked = _unpacked(temporary)
+    (temporary / "download.7z").write_bytes(b"7z")
+    _one_file_installed(monkeypatch, tmp_path / "deepunzip-gui.exe", unpacked)
+
+    assert _names(file_utils.read_dir([str(temporary)])) == ["download.7z"]
+    assert file_utils.read_dir([str(unpacked)]) == []
 
 
 # ------------------------------

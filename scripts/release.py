@@ -21,9 +21,9 @@ TARGETS = {
     "linux-x64": ("", "7z/linux-x64", ".tar.gz"),
     "linux-arm64": ("", "7z/linux-arm64", ".tar.gz"),
 }
-# The graphical program: the folder and executable of its one-folder build
-# (`poetry run build --gui`), the app bundle that build makes on macOS, and
-# the toolkit's notices in the repository and in the archive.
+# The graphical program: the one file `poetry run build --gui` makes on
+# Windows and Linux, the app bundle it makes on macOS, and the toolkit's
+# notices in the repository and in the archive.
 GUI_NAME = "deepunzip-gui"
 APP_BUNDLE = "DeepUnzip.app"
 TOOLKIT_NOTICES = "licenses/pyside6"
@@ -141,22 +141,20 @@ def _graphical_entries(
 ) -> list[tuple[str, Path]]:
     """The content of a graphical archive, checked before anything is written.
 
-    Windows and Linux: one folder `deepunzip-gui/` with the built folder's
-    content and the notices. macOS: `DeepUnzip.app` and the notices beside it.
+    Windows and Linux: the one-file program and the notices, side by side at
+    the top, as in the console archive. macOS: `DeepUnzip.app` and the notices
+    beside it.
     """
     if target.startswith("macos"):
         built = root / "dist" / APP_BUNDLE
         executable = built / "Contents" / "MacOS" / GUI_NAME
-        top, beside = APP_BUNDLE, ""
+        program = [(APP_BUNDLE, built)]
+        program += [(f"{APP_BUNDLE}/{name}", path) for name, path in _tree(built)]
     else:
-        built = root / "dist" / GUI_NAME
-        executable = built / f"{GUI_NAME}{suffix}"
-        top, beside = GUI_NAME, f"{GUI_NAME}/"
+        built = executable = root / "dist" / f"{GUI_NAME}{suffix}"
+        program = [(built.name, built)]
     if not executable.is_file():
         raise FileNotFoundError(executable)
-    if beside and not (built / "_internal").is_dir():
-        # A one-folder build keeps its libraries here, as separate files.
-        raise FileNotFoundError(built / "_internal")
     notices = _notices(root, engine_dir)
     toolkit = root / TOOLKIT_NOTICES
     notices[f"{TOOLKIT_NOTICES}/NOTICE.txt"] = toolkit / "NOTICE.txt"
@@ -167,14 +165,7 @@ def _graphical_entries(
         raise FileNotFoundError(f"No licence text beside the notice in {toolkit}")
     for name, path in texts:
         notices[f"{TOOLKIT_NOTICES}/{name}"] = path
-    entries = [(top, built)]
-    entries += [(f"{top}/{name}", path) for name, path in _tree(built)]
-    names = {name for name, _ in entries}
-    for name, path in notices.items():
-        if beside + name in names:
-            raise ValueError(f"The build output already has {beside}{name}")
-        entries.append((beside + name, path))
-    return entries
+    return program + list(notices.items())
 
 
 def _write_archive(archive: Path, entries: list[tuple[str, Path]]) -> None:
@@ -202,7 +193,8 @@ def package(root: Path, target: str, output: Path, gui: bool = False) -> Path:
     """Archive a tested standalone program with its redistribution notices.
 
     The console archive holds the one executable and the notices. With `gui`
-    it is the graphical program: a folder tree (an app bundle on macOS).
+    it is the graphical program: the one-file program, or on macOS the app
+    bundle (a folder tree).
     """
     suffix, engine_dir, _ = TARGETS[target]
     version = read_version(root)

@@ -57,11 +57,11 @@ Every system has two release packages (see Release packages); use whichever you 
 
 ### Graphical program
 
-1. Download the `deepunzip-gui-…` package for your system from [Releases](https://github.com/rozx/DeepUnzip/releases) and unpack it. Keep the unpacked files together; don't move the program out on its own.
+1. Download the `deepunzip-gui-…` package for your system from [Releases](https://github.com/rozx/DeepUnzip/releases) and unpack it. On Windows and Linux the program is a single file that you can put anywhere.
 2. Start it:
-   - Windows: double-click `deepunzip-gui.exe` in the `deepunzip-gui` folder.
+   - Windows: double-click `deepunzip-gui.exe`.
    - macOS: before the first start, remove the quarantine attribute (see FAQ), then open `DeepUnzip.app`.
-   - Linux: run `deepunzip-gui/deepunzip-gui`.
+   - Linux: run `./deepunzip-gui`.
 3. Drag folders or archives into the window and click Start.
 
 ### Command-line program
@@ -179,7 +179,7 @@ If a run is interrupted (by Ctrl+C or a crash, for example), run DeepUnzip on th
 | Linux x64 | `deepunzip-v3.0.1-linux-x64.tar.gz` | `deepunzip-gui-v3.0.1-linux-x64.tar.gz` |
 | Linux ARM64 | `deepunzip-v3.0.1-linux-arm64.tar.gz` | `deepunzip-gui-v3.0.1-linux-arm64.tar.gz` |
 
-Every package carries its own 7-Zip and license files; a graphical package also carries the license texts of Qt for Python (`licenses/pyside6/`). `SHA256SUMS` on the release page lists the checksums of all ten. The Linux packages are built on Ubuntu 24.04. See [7z/README.md](7z/README.md) for where 7-Zip comes from and its checksums.
+Every package carries its own 7-Zip and license files; a graphical package also carries the license texts of Qt for Python (`licenses/pyside6/`). On Windows and Linux the graphical program is a single file: at each start it first unpacks its libraries into the temporary folder, so it takes a second or two longer to start. On macOS it is `DeepUnzip.app`. `SHA256SUMS` on the release page lists the checksums of all ten. The Linux packages are built on Ubuntu 24.04. See [7z/README.md](7z/README.md) for where 7-Zip comes from and its checksums.
 
 See the [release notes](docs/releaseNotes/v3.0.1.md) for what changed in this version.
 
