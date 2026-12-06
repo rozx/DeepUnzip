@@ -4,7 +4,7 @@ import os
 import tempfile
 import shutil
 import pytest
-from unittest.mock import Mock, patch, MagicMock
+from unittest.mock import Mock, patch
 from pathlib import Path
 
 import deepunzip.modules.file_utils as fu
@@ -619,11 +619,12 @@ class TestCreateGroupsByName:
         """Test grouping related files."""
         with patch.object(ArchiveGroup, "add_file"):
             groups = fu.create_groups_by_name(self.test_files)
-            # Files should be grouped together due to mocked _should_group_files returning True
+            # Files should be grouped together because the mocked
+            # _should_group_files returns True
             assert len(groups) <= len(self.test_files)
 
     def test_no_validation_errors(self):
-        """Test that no files are skipped due to validation (since validation is removed)."""
+        """Test that no files are skipped due to validation (validation is gone)."""
         # All files should be processed without any validation errors
         groups = fu.create_groups_by_name(self.test_files)
         assert len(groups) > 0  # All files should result in groups
@@ -752,7 +753,8 @@ class TestMoveFilesPreservingStructure:
         )
 
         assert len(result) == 0
-        # Error callback should not be called for nonexistent files (they're just skipped)
+        # Error callback should not be called for nonexistent files
+        # (they're just skipped)
 
     def test_move_with_permission_error(self):
         """Test handling permission errors during move."""

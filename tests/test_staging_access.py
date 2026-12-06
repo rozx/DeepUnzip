@@ -6,7 +6,6 @@ import pytest
 
 from deepunzip.modules import utils
 
-
 # ---------- the comparison the tests and the staging code share ----------
 
 

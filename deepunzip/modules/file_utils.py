@@ -16,7 +16,6 @@ from deepunzip.modules.cloaked_file_detector import CloakedFileDetector
 from deepunzip.modules.regex import multipart_regex
 from deepunzip.modules.i18n import t
 
-
 _MEANINGLESS_OUTPUT_FOLDER_ALLOWED_CHARS_RE = re.compile(
     r"^[0-9\+\-_\.,\(\)\[\]\{\}!@#\$%\^&=]+$"
 )

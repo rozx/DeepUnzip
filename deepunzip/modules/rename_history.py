@@ -22,7 +22,6 @@ from typing import Optional
 
 from deepunzip.modules.utils import write_text_atomic
 
-
 HISTORY_FILENAME = ".unzip-rename-history.tmp.json"
 SCHEMA_VERSION = 1
 KIND_UNCLOAK = "uncloak"

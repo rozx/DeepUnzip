@@ -50,7 +50,10 @@ def test_password_book_uses_tool_directory_across_working_directories(
     monkeypatch.chdir(target)
     book.save_passwords()
 
-    assert set(global_book.read_text(encoding="utf-8").splitlines()) == {"全局密码", "新密码"}
+    assert set(global_book.read_text(encoding="utf-8").splitlines()) == {
+        "全局密码",
+        "新密码",
+    }
     assert target_book.read_text(encoding="utf-8") == "目标密码\n"
     assert cwd_book.read_text(encoding="utf-8") == "unrelated\n"
     assert not book.has_unsaved_changes()

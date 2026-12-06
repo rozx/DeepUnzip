@@ -8,7 +8,7 @@ import sys
 import os
 
 # Add the package to the path for standalone builds
-if getattr(sys, 'frozen', False):
+if getattr(sys, "frozen", False):
     # Running in a PyInstaller bundle
     application_path = sys._MEIPASS
 else:

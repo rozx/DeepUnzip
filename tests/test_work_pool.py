@@ -22,7 +22,6 @@ from fake_archives import (
     Remover,
 )
 
-
 # ------------------------------
 # Input roots
 # ------------------------------
