@@ -13,6 +13,7 @@ import deepunzip.main as main
 from deepunzip.modules import const, file_utils, render
 from deepunzip.modules import events as ev
 from deepunzip.modules import output_location as ol
+from deepunzip.modules import output_move
 from deepunzip.modules import work_pool as wp
 
 from fake_archives import archive, run_pool, write
@@ -380,14 +381,14 @@ def test_move_to_another_volume_goes_through_a_temporary_name(
     out = tmp_path / "library"
     write(root / "A.7z", archive({"a.txt": "a"}))
     renamed = []
-    real_publish = wp._publish
+    real_publish = output_move._publish
 
     def publish(source, target):
         if os.path.basename(target) == "a.txt" and source.startswith(str(out)):
             renamed.append((os.path.dirname(source), os.path.exists(target)))
         return real_publish(source, target)
 
-    monkeypatch.setattr(wp, "_publish", publish)
+    monkeypatch.setattr(output_move, "_publish", publish)
 
     result, _ = run_pool(root, output_dir=str(out))
 

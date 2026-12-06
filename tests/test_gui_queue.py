@@ -14,6 +14,7 @@ from deepunzip.gui.queue_model import (
 )
 from deepunzip.gui.view_model import EntryState
 from deepunzip.modules import output_location
+from deepunzip.modules import work_dirs
 from deepunzip.modules import work_pool as wp
 
 
@@ -525,7 +526,7 @@ def test_root_in_use_only_for_a_work_directory_of_another_running_process(
     wp.mark_work_dir(str(leftover), pid=os.getpid())
     assert root_in_use(str(a)) is False  # this process: a leftover
 
-    monkeypatch.setattr(wp, "_process_running", lambda pid: True)
+    monkeypatch.setattr(work_dirs, "_process_running", lambda pid: True)
     wp.mark_work_dir(str(leftover), pid=os.getpid() + 1)
     assert root_in_use(str(a)) is True
 
@@ -533,7 +534,7 @@ def test_root_in_use_only_for_a_work_directory_of_another_running_process(
 def _live_run_in(monkeypatch, folder):
     work = folder / "temp.deepunzip-live"
     work.mkdir()
-    monkeypatch.setattr(wp, "_process_running", lambda pid: True)
+    monkeypatch.setattr(work_dirs, "_process_running", lambda pid: True)
     wp.mark_work_dir(str(work), pid=os.getpid() + 1)
     return work
 
