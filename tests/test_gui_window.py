@@ -458,6 +458,33 @@ def test_cancel_stays_usable_while_the_password_dialog_is_open(
     assert locked["tried"]["mods.7z"] == [""]
 
 
+def test_a_question_and_the_end_of_a_batch_point_the_user_at_the_window(
+    opened, locked, tmp_path, monkeypatch
+):
+    """Windows flashes the taskbar button, macOS bounces the Dock icon; the
+    title says what waits, so a window in the background is not forgotten."""
+    alerts = []
+    monkeypatch.setattr(
+        QApplication, "alert", lambda widget, msec=0: alerts.append(widget)
+    )
+    mods = _locked_root(locked, tmp_path, "mods")
+    ui = opened()
+    ui.add([str(mods)])
+    assert ui.window.windowTitle() == "DeepUnzip"
+
+    _click(ui.tasks.top.start_button)
+    process_until(lambda: ui.window.question() is not None)
+
+    assert alerts == [ui.window]
+    assert ui.window.windowTitle() == "Answer needed – DeepUnzip"
+
+    _click(ui.window.question().skip_button)
+    ui.run_to_the_end()
+
+    assert alerts == [ui.window, ui.window]
+    assert ui.window.windowTitle() == "DeepUnzip"
+
+
 @pytest.mark.parametrize(
     "press",
     [
@@ -755,6 +782,19 @@ def test_entry_state_reaches_every_view_while_it_runs(opened, fake_7z, tmp_path)
     ui.run_to_the_end()
 
     assert seen and seen[-1] == (True, True, True)
+
+
+def test_the_title_bar_is_dark_like_the_window(monkeypatch):
+    """On Windows 11 and macOS the title bar follows the system's light or
+    dark setting unless the program says which it is."""
+    from PySide6.QtGui import QStyleHints
+
+    asked = []
+    monkeypatch.setattr(QStyleHints, "setColorScheme", lambda self, s: asked.append(s))
+
+    application_module.apply_look(application())
+
+    assert asked == [Qt.ColorScheme.Dark]
 
 
 def test_every_platform_gets_the_same_widget_style():

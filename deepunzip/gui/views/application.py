@@ -6,7 +6,7 @@ Qt 应用对象：主题、Qt 自带的翻译，以及 macOS 的打开文件事�
 
 from typing import Callable, Optional, Sequence
 
-from PySide6.QtCore import QEvent, QLibraryInfo, QTranslator
+from PySide6.QtCore import QEvent, QLibraryInfo, Qt, QTranslator
 from PySide6.QtGui import QFileOpenEvent, QIcon
 from PySide6.QtWidgets import QApplication
 
@@ -64,10 +64,14 @@ def install_qt_translation(app: QApplication, language: str) -> Optional[QTransl
 
 def apply_look(app: QApplication) -> None:
     """The one look of the program on every platform: the Fusion style under
-    the theme's style sheet. The theme is drawn and measured with Fusion; a
-    platform's own style (windows11 on Windows) draws its controls larger."""
+    the theme's style sheet, and a dark title bar. The theme is drawn and
+    measured with Fusion; a platform's own style (windows11 on Windows) draws
+    its controls larger."""
     app.setStyle("Fusion")
     app.setStyleSheet(theme.style_sheet())
+    # The theme is dark: the title bar the system draws (Windows 11, macOS)
+    # follows the system's light setting unless told otherwise.
+    app.styleHints().setColorScheme(Qt.ColorScheme.Dark)
 
 
 def create_application(argv: Sequence[str]) -> Application:

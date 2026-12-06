@@ -964,6 +964,27 @@ CATALOG: dict[str, dict[str, str]] = {
         "ko": "실행 중인 다른 DeepUnzip이 이 폴더를 처리하고 있습니다: {root}",
     },
     # ---------- graphical program: the running batch ----------
+    "gui.title.progress": {
+        "en": "{done}/{total} – {product}",
+        "zh": "{done}/{total} – {product}",
+        "zh-TW": "{done}/{total} – {product}",
+        "ja": "{done}/{total} – {product}",
+        "ko": "{done}/{total} – {product}",
+    },
+    "gui.title.question": {
+        "en": "Answer needed – {product}",
+        "zh": "等待你的回答 – {product}",
+        "zh-TW": "等待你的回答 – {product}",
+        "ja": "回答を待っています – {product}",
+        "ko": "응답을 기다리는 중 – {product}",
+    },
+    "gui.title.state": {
+        "en": "{state} – {product}",
+        "zh": "{state} – {product}",
+        "zh-TW": "{state} – {product}",
+        "ja": "{state} – {product}",
+        "ko": "{state} – {product}",
+    },
     "gui.batch.running": {
         "en": "Extracting…",
         "zh": "正在解压……",

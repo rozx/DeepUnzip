@@ -171,6 +171,27 @@ class Controller:
             safe_to_exit=batch is None,
             waiting=waiting,
             can_clear=any(entry.removable for entry in self._queue.entries),
+            title=self._title(batch),
+        )
+
+    def _title(self, batch: Optional[_Batch]) -> str:
+        """The window's title: the product, and what the batch is doing."""
+        product = t("product")
+        if batch is None:
+            return product
+        if self._prompt is not None:
+            return t("gui.title.question", product=product)
+        if batch.state is BatchState.PAUSED:
+            return t("gui.title.state", state=t("gui.batch.paused"), product=product)
+        entry = self._running_entry(batch.job.entry_id) if batch.job else None
+        live = entry.live if entry is not None else None
+        if live is None or live.done + live.pending == 0:
+            return product
+        return t(
+            "gui.title.progress",
+            done=live.done,
+            total=live.done + live.pending,
+            product=product,
         )
 
     def subscribe(self, listener: Callable[[vm.Change], None]) -> None:
@@ -478,6 +499,8 @@ class Controller:
         if self._exit_requested:
             self._exit_requested = False
             self._changed("exit")
+        else:
+            self._changed("attention")
 
     # ------------------------------
     # Answers to the prompts
@@ -762,6 +785,7 @@ class Controller:
         entry.state = EntryState.NEEDS_ANSWER
         self._changed("entry", entry.id)
         self._changed("prompt", entry.id)
+        self._changed("attention", entry.id)
 
     def _pause_reached(self) -> None:
         """The engine says it is paused. Only a pause that is still wanted
