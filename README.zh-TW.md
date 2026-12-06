@@ -57,11 +57,11 @@
 
 ### 圖形介面程式
 
-1. 在 [Releases](https://github.com/rozx/DeepUnzip/releases) 下載對應系統的 `deepunzip-gui-…` 並解開。解出的檔案要放在一起，不要把程式單獨拿出來。
+1. 在 [Releases](https://github.com/rozx/DeepUnzip/releases) 下載對應系統的 `deepunzip-gui-…` 並解開。Windows 和 Linux 上程式就是一個檔案，可以放到任何地方。
 2. 啟動：
-   - Windows：按兩下 `deepunzip-gui` 資料夾裡的 `deepunzip-gui.exe`。
+   - Windows：按兩下 `deepunzip-gui.exe`。
    - macOS：第一次開啟前先移除隔離屬性（見「常見問題」），然後開啟 `DeepUnzip.app`。
-   - Linux：執行 `deepunzip-gui/deepunzip-gui`。
+   - Linux：執行 `./deepunzip-gui`。
 3. 把資料夾或壓縮檔拖進視窗，按「開始」。
 
 ### 命令列程式
@@ -179,7 +179,7 @@ deepunzip [選項] <檔案或資料夾>...
 | Linux x64 | `deepunzip-v3.0.1-linux-x64.tar.gz` | `deepunzip-gui-v3.0.1-linux-x64.tar.gz` |
 | Linux ARM64 | `deepunzip-v3.0.1-linux-arm64.tar.gz` | `deepunzip-gui-v3.0.1-linux-arm64.tar.gz` |
 
-每個套件都附有自己的 7-Zip 和授權檔案，圖形介面套件另外附有 Qt for Python 的授權條款文字（`licenses/pyside6/`）。Release 頁面的 `SHA256SUMS` 列出全部十個套件的雜湊值。Linux 版在 Ubuntu 24.04 上建置。7-Zip 的來源和雜湊值見 [7z/README.md](7z/README.md)。
+每個套件都附有自己的 7-Zip 和授權檔案，圖形介面套件另外附有 Qt for Python 的授權條款文字（`licenses/pyside6/`）。Windows 和 Linux 的圖形介面程式是單一檔案，每次啟動時先把自帶的函式庫解到暫存資料夾，所以啟動比直接執行慢一兩秒；macOS 版是 `DeepUnzip.app`。Release 頁面的 `SHA256SUMS` 列出全部十個套件的雜湊值。Linux 版在 Ubuntu 24.04 上建置。7-Zip 的來源和雜湊值見 [7z/README.md](7z/README.md)。
 
 這一版的變更見[發布說明](docs/releaseNotes/v3.0.1.md)。
 

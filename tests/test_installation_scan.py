@@ -122,9 +122,7 @@ def _paths(executable, platform, frozen=True, unpacked=None):
 
 
 @pytest.mark.parametrize("platform", ["win32", "linux"])
-def test_one_file_program_is_its_executable_and_its_unpacked_folder(
-    tmp_path, platform
-):
+def test_one_file_program_is_its_executable_and_its_unpacked_folder(tmp_path, platform):
     executable = _one_file(tmp_path / "Downloads")
     unpacked = _unpacked(tmp_path / "Temp")
 
@@ -316,9 +314,7 @@ def test_scan_takes_another_copy_of_the_one_file_program(downloads, monkeypatch)
     ]
 
 
-def test_scan_skips_the_folder_the_program_unpacked_itself_into(
-    tmp_path, monkeypatch
-):
+def test_scan_skips_the_folder_the_program_unpacked_itself_into(tmp_path, monkeypatch):
     temporary = tmp_path / "Temp"
     unpacked = _unpacked(temporary)
     (temporary / "download.7z").write_bytes(b"7z")

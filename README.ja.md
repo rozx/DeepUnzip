@@ -57,11 +57,11 @@ DeepUnzip は、入れ子になった、パスワード付きの、分割され�
 
 ### グラフィカル版
 
-1. [Releases](https://github.com/rozx/DeepUnzip/releases) から、お使いのシステム用の `deepunzip-gui-…` をダウンロードして展開します。展開したファイルはまとめて置き、プログラムだけを取り出さないでください。
+1. [Releases](https://github.com/rozx/DeepUnzip/releases) から、お使いのシステム用の `deepunzip-gui-…` をダウンロードして展開します。Windows と Linux ではプログラムは 1 つのファイルなので、どこに置いてもかまいません。
 2. 起動します。
-   - Windows：`deepunzip-gui` フォルダーの `deepunzip-gui.exe` をダブルクリックします。
+   - Windows：`deepunzip-gui.exe` をダブルクリックします。
    - macOS：最初に開く前に検疫属性を外してから（「よくある質問」を参照）、`DeepUnzip.app` を開きます。
-   - Linux：`deepunzip-gui/deepunzip-gui` を実行します。
+   - Linux：`./deepunzip-gui` を実行します。
 3. フォルダーやアーカイブをウィンドウにドロップし、「開始」を押します。
 
 ### コマンドライン版
@@ -179,7 +179,7 @@ deepunzip [オプション] <ファイルまたはフォルダー>...
 | Linux x64 | `deepunzip-v3.0.1-linux-x64.tar.gz` | `deepunzip-gui-v3.0.1-linux-x64.tar.gz` |
 | Linux ARM64 | `deepunzip-v3.0.1-linux-arm64.tar.gz` | `deepunzip-gui-v3.0.1-linux-arm64.tar.gz` |
 
-各パッケージには専用の 7-Zip とライセンスファイルが含まれ、グラフィカル版のパッケージには Qt for Python のライセンス全文（`licenses/pyside6/`）も入っています。リリースページの `SHA256SUMS` には 10 個すべてのチェックサムが載っています。Linux 版は Ubuntu 24.04 でビルドしています。7-Zip の入手元とチェックサムは [7z/README.md](7z/README.md) を参照してください。
+各パッケージには専用の 7-Zip とライセンスファイルが含まれ、グラフィカル版のパッケージには Qt for Python のライセンス全文（`licenses/pyside6/`）も入っています。Windows と Linux のグラフィカル版は 1 つのファイルで、起動のたびに同梱のライブラリーを一時フォルダーに展開するため、起動に 1～2 秒ほど余計にかかります。macOS 版は `DeepUnzip.app` です。リリースページの `SHA256SUMS` には 10 個すべてのチェックサムが載っています。Linux 版は Ubuntu 24.04 でビルドしています。7-Zip の入手元とチェックサムは [7z/README.md](7z/README.md) を参照してください。
 
 このバージョンの変更点は[リリースノート](docs/releaseNotes/v3.0.1.md)を参照してください。
 

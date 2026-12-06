@@ -58,11 +58,11 @@
 
 ### 图形界面程序
 
-1. 在 [Releases](https://github.com/rozx/DeepUnzip/releases) 下载对应系统的 `deepunzip-gui-…` 并解开。解出的文件要放在一起，不要把程序单独拿出来。
+1. 在 [Releases](https://github.com/rozx/DeepUnzip/releases) 下载对应系统的 `deepunzip-gui-…` 并解开。Windows 和 Linux 上程序就是一个文件，可以放到任何地方。
 2. 启动：
-   - Windows：双击 `deepunzip-gui` 文件夹里的 `deepunzip-gui.exe`。
+   - Windows：双击 `deepunzip-gui.exe`。
    - macOS：第一次打开前先去掉隔离属性（见「常见问题」），然后打开 `DeepUnzip.app`。
-   - Linux：运行 `deepunzip-gui/deepunzip-gui`。
+   - Linux：运行 `./deepunzip-gui`。
 3. 把文件夹或压缩包拖进窗口，点「开始」。
 
 ### 命令行程序
@@ -180,7 +180,7 @@ deepunzip [选项] <文件或文件夹>...
 | Linux x64 | `deepunzip-v3.0.1-linux-x64.tar.gz` | `deepunzip-gui-v3.0.1-linux-x64.tar.gz` |
 | Linux ARM64 | `deepunzip-v3.0.1-linux-arm64.tar.gz` | `deepunzip-gui-v3.0.1-linux-arm64.tar.gz` |
 
-每个包都带有自己的 7-Zip 和许可证文件，图形界面包另外带有 Qt for Python 的许可证文本（`licenses/pyside6/`）。Release 页面的 `SHA256SUMS` 列出全部十个包的校验值。Linux 版在 Ubuntu 24.04 上构建。7-Zip 的来源和校验值见 [7z/README.md](7z/README.md)。
+每个包都带有自己的 7-Zip 和许可证文件，图形界面包另外带有 Qt for Python 的许可证文本（`licenses/pyside6/`）。Windows 和 Linux 的图形界面程序是单个文件，每次启动时先把自带的库解到临时文件夹，所以启动比直接运行慢一两秒；macOS 版是 `DeepUnzip.app`。Release 页面的 `SHA256SUMS` 列出全部十个包的校验值。Linux 版在 Ubuntu 24.04 上构建。7-Zip 的来源和校验值见 [7z/README.md](7z/README.md)。
 
 这一版的变化见[发布说明](docs/releaseNotes/v3.0.1.md)。
 

@@ -49,14 +49,26 @@ Project page:      https://pyside.org
 Documentation:     https://doc.qt.io/qtforpython
 Licensing of Qt:   https://www.qt.io/licensing/
 
-Replacing the toolkit's libraries
----------------------------------
+Using a modified version of the toolkit
+---------------------------------------
 
-The toolkit is not linked into the program's executable. Its libraries are
-separate files of the package, in the program's library folder:
+macOS: the toolkit is not linked into the program's executable. Its
+libraries are separate files of the app bundle:
 
-    Windows, Linux:  deepunzip-gui/_internal/
-    macOS:           DeepUnzip.app/Contents/Frameworks/
+    DeepUnzip.app/Contents/Frameworks/
 
 You may replace these files with a modified or rebuilt version of the same
 libraries, as the licence provides.
+
+Windows and Linux: the program is one file. The toolkit is not linked into
+the program's code either: its libraries are stored in that file and
+unpacked as separate files into a temporary folder at each start. To use a
+modified or rebuilt version of the toolkit, rebuild the program with it.
+The complete source code of DeepUnzip and the build command are published
+under the MIT licence:
+
+    https://github.com/rozx/DeepUnzip
+
+    poetry install --with gui
+    (install the modified toolkit into that environment)
+    poetry run build --gui

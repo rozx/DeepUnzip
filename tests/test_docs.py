@@ -90,9 +90,11 @@ def test_quick_start_describes_starting_both_packages(name):
         "./deepunzip ",
         "deepunzip-gui.exe",
         "DeepUnzip.app",
-        "deepunzip-gui/deepunzip-gui",
+        "./deepunzip-gui",
     ):
         assert started in section, (name, started)
+    # On Windows and Linux the graphical program is one file, in no folder.
+    assert "deepunzip-gui/deepunzip-gui" not in section, name
 
 
 def _locked_toolkit():
