@@ -71,7 +71,7 @@ DeepUnzip은 중첩되고, 암호가 걸리고, 분할되고, 이름이 위장�
 3. macOS / Linux: 터미널에서 실행합니다(macOS에서는 처음 실행하기 전에 마찬가지로 격리 속성을 지우세요).
 
    ```bash
-   tar -xzf deepunzip-v3.0.0-macos-arm64.tar.gz
+   tar -xzf deepunzip-v3.0.1-macos-arm64.tar.gz
    ./deepunzip ~/Downloads/archives
    ```
 
@@ -83,7 +83,7 @@ DeepUnzip은 중첩되고, 암호가 걸리고, 분할되고, 이름이 위장�
 
 - **대기열에 넣기**: "폴더 추가…", "파일 추가…"를 누르거나 폴더와 파일을 창의 아무 곳에나 끌어다 놓습니다. 폴더 하나가 대기열의 항목 하나입니다. 내용이 겹치는 경로(폴더와 그 안의 파일 등)는 한 항목으로 합치고, 창에서 그 사실을 알려 줍니다.
 - **미리 보기**: 대기 중인 항목을 선택하면 "개요"에 압축 파일 수, 분할 세트 수, 위장된 것 같은 파일 이름, 시도할 비밀번호 수, 결과를 둘 위치가 나옵니다. "시작"을 누르기 전에는 폴더의 파일을 전혀 건드리지 않습니다.
-- **실행**: "시작"은 대기 중인 항목을 차례로 처리합니다. "일시 중지"는 지금 푸는 압축 파일이 끝난 뒤에 적용되고, "계속"으로 이어서 처리합니다. "취소"는 바로 멈춥니다. 이미 풀어낸 파일은 평소처럼 출력 폴더로 옮기고, 끝나지 않은 부분의 원본 파일은 남겨 두므로 나중에 다시 처리할 수 있습니다.
+- **실행**: "시작"은 대기 중인 항목을 차례로 처리합니다. "일시 중지"는 지금 푸는 압축 파일이 끝난 뒤에 적용되고, "계속"으로 이어서 처리합니다. "취소"는 바로 멈춥니다. 이미 풀어낸 파일은 평소처럼 출력 폴더로 옮기고, 끝나지 않은 부분의 원본 파일은 남겨 두므로 나중에 다시 처리할 수 있습니다. 창 제목에 진행 상황이 표시되고, 비밀번호가 필요하거나 일괄 작업이 끝나면 작업 표시줄 버튼이 깜박입니다(macOS에서는 Dock 아이콘이 튀어 오릅니다).
 - **비밀번호**: 맞는 비밀번호가 없으면 창에 대화 상자가 열립니다. 비밀번호를 입력하고 "전역 비밀번호 목록에 저장"과 "이 폴더의 비밀번호 목록에 저장" 중 하나를 고르거나, 이 압축 파일을 건너뛰거나, 이번 작업이 끝날 때까지 더 묻지 않게 할 수 있습니다.
 - **결과**: 항목이 끝나면 결과가 표시되며, "출력 폴더 열기"나 "다시 대기열에 추가"를 쓸 수 있습니다.
 - **출력 위치**: 기본값은 각 입력 폴더 안의 `unzipped`입니다. "설정" 페이지에서 한 폴더에 모으도록 바꿀 수 있으며, 그러면 입력 폴더마다 그 안에 폴더가 하나씩 생깁니다. 항목마다 시작하기 전에 "변경…"으로 다른 폴더를 고를 수도 있습니다.
@@ -173,15 +173,15 @@ deepunzip [옵션] <파일 또는 폴더>...
 
 | 플랫폼 | 명령줄 프로그램 | 그래픽 프로그램 |
 | --- | --- | --- |
-| Windows x64 | `deepunzip-v3.0.0-windows-x64.zip` | `deepunzip-gui-v3.0.0-windows-x64.zip` |
-| macOS Intel | `deepunzip-v3.0.0-macos-x64.tar.gz` | `deepunzip-gui-v3.0.0-macos-x64.tar.gz` |
-| macOS Apple Silicon | `deepunzip-v3.0.0-macos-arm64.tar.gz` | `deepunzip-gui-v3.0.0-macos-arm64.tar.gz` |
-| Linux x64 | `deepunzip-v3.0.0-linux-x64.tar.gz` | `deepunzip-gui-v3.0.0-linux-x64.tar.gz` |
-| Linux ARM64 | `deepunzip-v3.0.0-linux-arm64.tar.gz` | `deepunzip-gui-v3.0.0-linux-arm64.tar.gz` |
+| Windows x64 | `deepunzip-v3.0.1-windows-x64.zip` | `deepunzip-gui-v3.0.1-windows-x64.zip` |
+| macOS Intel | `deepunzip-v3.0.1-macos-x64.tar.gz` | `deepunzip-gui-v3.0.1-macos-x64.tar.gz` |
+| macOS Apple Silicon | `deepunzip-v3.0.1-macos-arm64.tar.gz` | `deepunzip-gui-v3.0.1-macos-arm64.tar.gz` |
+| Linux x64 | `deepunzip-v3.0.1-linux-x64.tar.gz` | `deepunzip-gui-v3.0.1-linux-x64.tar.gz` |
+| Linux ARM64 | `deepunzip-v3.0.1-linux-arm64.tar.gz` | `deepunzip-gui-v3.0.1-linux-arm64.tar.gz` |
 
 모든 패키지에는 자체 7-Zip과 라이선스 파일이 들어 있고, 그래픽 프로그램 패키지에는 Qt for Python의 라이선스 전문(`licenses/pyside6/`)도 들어 있습니다. 릴리스 페이지의 `SHA256SUMS`에 열 개 모두의 체크섬이 있습니다. Linux 버전은 Ubuntu 24.04에서 빌드합니다. 7-Zip의 출처와 체크섬은 [7z/README.md](7z/README.md)를 참고하세요.
 
-이번 버전의 변경 사항은 [릴리스 노트](docs/releaseNotes/v3.0.0.md)를 참고하세요.
+이번 버전의 변경 사항은 [릴리스 노트](docs/releaseNotes/v3.0.1.md)를 참고하세요.
 
 ## 자주 묻는 질문
 

@@ -71,7 +71,7 @@ Every system has two release packages (see Release packages); use whichever you 
 3. macOS / Linux: run it in a terminal (on macOS, remove the quarantine attribute before the first run as well):
 
    ```bash
-   tar -xzf deepunzip-v3.0.0-macos-arm64.tar.gz
+   tar -xzf deepunzip-v3.0.1-macos-arm64.tar.gz
    ./deepunzip ~/Downloads/archives
    ```
 
@@ -83,7 +83,7 @@ By default, extracted files go to `unzipped/` inside the input folder.
 
 - **Queue**: click "Add folder…" or "Add files…", or drag folders and files anywhere onto the window. Each folder is one entry in the queue; paths whose contents overlap (a folder and a file inside it, say) are merged into one entry, and the window tells you so.
 - **Preview**: select a waiting entry, and its Overview lists how many archives and multipart sets the folder holds, which file names look disguised, how many passwords will be tried, and where the results will go. Nothing in the folder is touched before you press Start.
-- **Run**: Start processes the waiting entries one after another. Pause takes effect when the current archive is done, and Resume carries on. Cancel stops at once: files already extracted still go to the output folder, and the originals of anything unfinished are kept, so a later run can process them again.
+- **Run**: Start processes the waiting entries one after another. Pause takes effect when the current archive is done, and Resume carries on. Cancel stops at once: files already extracted still go to the output folder, and the originals of anything unfinished are kept, so a later run can process them again. The window title shows the progress, and when a password is needed or a batch ends, the taskbar button flashes (on macOS, the Dock icon bounces).
 - **Passwords**: when no password works, the window asks in a dialog. Type a password and choose "Save to the global password book" or "Save to this folder's password book"; or skip this archive, or stop asking until the batch ends.
 - **Results**: when an entry ends, its result is shown, with "Open output folder" and "Queue again".
 - **Output location**: by default, `unzipped` inside each input folder. On the Settings page you can collect the results in one folder instead, where each input folder gets a folder of its own; before an entry starts, "Change…" picks a folder for that entry alone.
@@ -173,15 +173,15 @@ If a run is interrupted (by Ctrl+C or a crash, for example), run DeepUnzip on th
 
 | Platform | Command-line program | Graphical program |
 | --- | --- | --- |
-| Windows x64 | `deepunzip-v3.0.0-windows-x64.zip` | `deepunzip-gui-v3.0.0-windows-x64.zip` |
-| macOS Intel | `deepunzip-v3.0.0-macos-x64.tar.gz` | `deepunzip-gui-v3.0.0-macos-x64.tar.gz` |
-| macOS Apple Silicon | `deepunzip-v3.0.0-macos-arm64.tar.gz` | `deepunzip-gui-v3.0.0-macos-arm64.tar.gz` |
-| Linux x64 | `deepunzip-v3.0.0-linux-x64.tar.gz` | `deepunzip-gui-v3.0.0-linux-x64.tar.gz` |
-| Linux ARM64 | `deepunzip-v3.0.0-linux-arm64.tar.gz` | `deepunzip-gui-v3.0.0-linux-arm64.tar.gz` |
+| Windows x64 | `deepunzip-v3.0.1-windows-x64.zip` | `deepunzip-gui-v3.0.1-windows-x64.zip` |
+| macOS Intel | `deepunzip-v3.0.1-macos-x64.tar.gz` | `deepunzip-gui-v3.0.1-macos-x64.tar.gz` |
+| macOS Apple Silicon | `deepunzip-v3.0.1-macos-arm64.tar.gz` | `deepunzip-gui-v3.0.1-macos-arm64.tar.gz` |
+| Linux x64 | `deepunzip-v3.0.1-linux-x64.tar.gz` | `deepunzip-gui-v3.0.1-linux-x64.tar.gz` |
+| Linux ARM64 | `deepunzip-v3.0.1-linux-arm64.tar.gz` | `deepunzip-gui-v3.0.1-linux-arm64.tar.gz` |
 
 Every package carries its own 7-Zip and license files; a graphical package also carries the license texts of Qt for Python (`licenses/pyside6/`). `SHA256SUMS` on the release page lists the checksums of all ten. The Linux packages are built on Ubuntu 24.04. See [7z/README.md](7z/README.md) for where 7-Zip comes from and its checksums.
 
-See the [release notes](docs/releaseNotes/v3.0.0.md) for what changed in this version.
+See the [release notes](docs/releaseNotes/v3.0.1.md) for what changed in this version.
 
 ## FAQ
 

@@ -72,7 +72,7 @@
 3. macOS / Linux：在终端运行（macOS 上第一次运行前同样要去掉隔离属性）：
 
    ```bash
-   tar -xzf deepunzip-v3.0.0-macos-arm64.tar.gz
+   tar -xzf deepunzip-v3.0.1-macos-arm64.tar.gz
    ./deepunzip ~/Downloads/资源
    ```
 
@@ -84,7 +84,7 @@
 
 - **排队**：点「添加文件夹…」「添加文件…」，或者把文件夹和文件拖到窗口的任意位置。每个文件夹是队列里的一个条目；内容有重叠的路径（比如一个文件夹和它里面的文件）会合并成一个条目，窗口会提示。
 - **预览**：选中一个等待中的条目，「概览」会列出文件夹里有多少压缩包、几组分卷、哪些文件名疑似被伪装、会依次尝试几个密码，以及结果放到哪里。按下「开始」之前，不会改动任何文件。
-- **运行**：「开始」依次处理等待中的条目。「暂停」在当前压缩包解完后生效，「继续」接着处理。「取消」立即停止：已经解好的文件照常放进输出文件夹，没做完的部分对应的原文件保留，下次可以重新处理。
+- **运行**：「开始」依次处理等待中的条目。「暂停」在当前压缩包解完后生效，「继续」接着处理。「取消」立即停止：已经解好的文件照常放进输出文件夹，没做完的部分对应的原文件保留，下次可以重新处理。窗口标题显示进度；需要输入密码或一批任务结束时，任务栏按钮会闪烁（macOS 上程序坞图标跳动）。
 - **密码**：所有密码都不对时，窗口会弹出对话框。可以输入密码，并选择「保存到全局密码本」或「保存到此文件夹的密码本」；也可以跳过这个压缩包，或者在这批任务结束前不再询问。
 - **结果**：条目结束后显示结果，可以「打开输出文件夹」，或者「重新加入队列」。
 - **输出位置**：默认是每个输入文件夹里的 `unzipped`。在「设置」页可以改成统一放到一个文件夹，每个输入文件夹在里面各有一个子文件夹；单个条目在开始前也可以点「更改…」另选。
@@ -174,15 +174,15 @@ deepunzip [选项] <文件或文件夹>...
 
 | 平台 | 命令行程序 | 图形界面程序 |
 | --- | --- | --- |
-| Windows x64 | `deepunzip-v3.0.0-windows-x64.zip` | `deepunzip-gui-v3.0.0-windows-x64.zip` |
-| macOS Intel | `deepunzip-v3.0.0-macos-x64.tar.gz` | `deepunzip-gui-v3.0.0-macos-x64.tar.gz` |
-| macOS Apple Silicon | `deepunzip-v3.0.0-macos-arm64.tar.gz` | `deepunzip-gui-v3.0.0-macos-arm64.tar.gz` |
-| Linux x64 | `deepunzip-v3.0.0-linux-x64.tar.gz` | `deepunzip-gui-v3.0.0-linux-x64.tar.gz` |
-| Linux ARM64 | `deepunzip-v3.0.0-linux-arm64.tar.gz` | `deepunzip-gui-v3.0.0-linux-arm64.tar.gz` |
+| Windows x64 | `deepunzip-v3.0.1-windows-x64.zip` | `deepunzip-gui-v3.0.1-windows-x64.zip` |
+| macOS Intel | `deepunzip-v3.0.1-macos-x64.tar.gz` | `deepunzip-gui-v3.0.1-macos-x64.tar.gz` |
+| macOS Apple Silicon | `deepunzip-v3.0.1-macos-arm64.tar.gz` | `deepunzip-gui-v3.0.1-macos-arm64.tar.gz` |
+| Linux x64 | `deepunzip-v3.0.1-linux-x64.tar.gz` | `deepunzip-gui-v3.0.1-linux-x64.tar.gz` |
+| Linux ARM64 | `deepunzip-v3.0.1-linux-arm64.tar.gz` | `deepunzip-gui-v3.0.1-linux-arm64.tar.gz` |
 
 每个包都带有自己的 7-Zip 和许可证文件，图形界面包另外带有 Qt for Python 的许可证文本（`licenses/pyside6/`）。Release 页面的 `SHA256SUMS` 列出全部十个包的校验值。Linux 版在 Ubuntu 24.04 上构建。7-Zip 的来源和校验值见 [7z/README.md](7z/README.md)。
 
-这一版的变化见[发布说明](docs/releaseNotes/v3.0.0.md)。
+这一版的变化见[发布说明](docs/releaseNotes/v3.0.1.md)。
 
 ## 常见问题
 

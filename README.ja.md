@@ -71,7 +71,7 @@ DeepUnzip は、入れ子になった、パスワード付きの、分割され�
 3. macOS / Linux：ターミナルで実行します（macOS では最初の実行前に同じく検疫属性を外してください）。
 
    ```bash
-   tar -xzf deepunzip-v3.0.0-macos-arm64.tar.gz
+   tar -xzf deepunzip-v3.0.1-macos-arm64.tar.gz
    ./deepunzip ~/Downloads/archives
    ```
 
@@ -83,7 +83,7 @@ DeepUnzip は、入れ子になった、パスワード付きの、分割され�
 
 - **キューに入れる**：「フォルダーを追加…」「ファイルを追加…」を押すか、フォルダーやファイルをウィンドウのどこかにドロップします。フォルダー 1 つがキューの 1 項目になります。中身が重なるパス（フォルダーとその中のファイルなど）は 1 つの項目にまとめ、ウィンドウでそのことを知らせます。
 - **確認する**：待機中の項目を選ぶと、「概要」に、アーカイブの数、分割セットの数、偽装されていそうなファイル名、試すパスワードの数、結果の置き場所が表示されます。「開始」を押すまで、フォルダー内のファイルには何も手を付けません。
-- **実行する**：「開始」で待機中の項目を順に処理します。「一時停止」は今のアーカイブの展開が終わってから効き、「再開」で続きを処理します。「キャンセル」はすぐに止めます。展開済みのファイルはいつもどおり出力フォルダーに移り、終わっていない部分の元ファイルは残るので、後で処理し直せます。
+- **実行する**：「開始」で待機中の項目を順に処理します。「一時停止」は今のアーカイブの展開が終わってから効き、「再開」で続きを処理します。「キャンセル」はすぐに止めます。展開済みのファイルはいつもどおり出力フォルダーに移り、終わっていない部分の元ファイルは残るので、後で処理し直せます。ウィンドウのタイトルに進み具合が表示され、パスワードが必要になったときやバッチが終わったときは、タスクバーのボタンが点滅します（macOS では Dock のアイコンが跳ねます）。
 - **パスワード**：どのパスワードも合わないと、ウィンドウにダイアログが表示されます。パスワードを入力して「全体のパスワード帳に保存」か「このフォルダーのパスワード帳に保存」を選ぶか、このアーカイブをスキップするか、このバッチが終わるまで質問をやめるかを選べます。
 - **結果**：項目が終わると結果が表示され、「出力フォルダーを開く」や「もう一度キューに追加」が使えます。
 - **出力先**：既定では各入力フォルダーの中の `unzipped` です。「設定」ページで 1 つのフォルダーにまとめるように変えられ、入力フォルダーごとにその中にフォルダーができます。項目ごとに、開始前に「変更…」で別のフォルダーを選ぶこともできます。
@@ -173,15 +173,15 @@ deepunzip [オプション] <ファイルまたはフォルダー>...
 
 | プラットフォーム | コマンドライン版 | グラフィカル版 |
 | --- | --- | --- |
-| Windows x64 | `deepunzip-v3.0.0-windows-x64.zip` | `deepunzip-gui-v3.0.0-windows-x64.zip` |
-| macOS Intel | `deepunzip-v3.0.0-macos-x64.tar.gz` | `deepunzip-gui-v3.0.0-macos-x64.tar.gz` |
-| macOS Apple Silicon | `deepunzip-v3.0.0-macos-arm64.tar.gz` | `deepunzip-gui-v3.0.0-macos-arm64.tar.gz` |
-| Linux x64 | `deepunzip-v3.0.0-linux-x64.tar.gz` | `deepunzip-gui-v3.0.0-linux-x64.tar.gz` |
-| Linux ARM64 | `deepunzip-v3.0.0-linux-arm64.tar.gz` | `deepunzip-gui-v3.0.0-linux-arm64.tar.gz` |
+| Windows x64 | `deepunzip-v3.0.1-windows-x64.zip` | `deepunzip-gui-v3.0.1-windows-x64.zip` |
+| macOS Intel | `deepunzip-v3.0.1-macos-x64.tar.gz` | `deepunzip-gui-v3.0.1-macos-x64.tar.gz` |
+| macOS Apple Silicon | `deepunzip-v3.0.1-macos-arm64.tar.gz` | `deepunzip-gui-v3.0.1-macos-arm64.tar.gz` |
+| Linux x64 | `deepunzip-v3.0.1-linux-x64.tar.gz` | `deepunzip-gui-v3.0.1-linux-x64.tar.gz` |
+| Linux ARM64 | `deepunzip-v3.0.1-linux-arm64.tar.gz` | `deepunzip-gui-v3.0.1-linux-arm64.tar.gz` |
 
 各パッケージには専用の 7-Zip とライセンスファイルが含まれ、グラフィカル版のパッケージには Qt for Python のライセンス全文（`licenses/pyside6/`）も入っています。リリースページの `SHA256SUMS` には 10 個すべてのチェックサムが載っています。Linux 版は Ubuntu 24.04 でビルドしています。7-Zip の入手元とチェックサムは [7z/README.md](7z/README.md) を参照してください。
 
-このバージョンの変更点は[リリースノート](docs/releaseNotes/v3.0.0.md)を参照してください。
+このバージョンの変更点は[リリースノート](docs/releaseNotes/v3.0.1.md)を参照してください。
 
 ## よくある質問
 

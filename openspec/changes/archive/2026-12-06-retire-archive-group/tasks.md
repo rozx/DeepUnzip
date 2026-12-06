@@ -16,4 +16,4 @@
 ## 4. Validation
 
 - [x] 4.1 `poetry run pytest -q`, `flake8`, `mypy`, `black`, `deepunzip --help`.
-- [ ] 4.2 `openspec validate retire-archive-group --strict` (the CLI was not available where this change was written).
+- [x] 4.2 `openspec validate retire-archive-group --strict` (the CLI was not available where this change was written).

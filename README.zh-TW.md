@@ -71,7 +71,7 @@
 3. macOS / Linux：在終端機執行（macOS 上第一次執行前同樣要移除隔離屬性）：
 
    ```bash
-   tar -xzf deepunzip-v3.0.0-macos-arm64.tar.gz
+   tar -xzf deepunzip-v3.0.1-macos-arm64.tar.gz
    ./deepunzip ~/Downloads/資源
    ```
 
@@ -83,7 +83,7 @@
 
 - **排隊**：按「加入資料夾…」「加入檔案…」，或把資料夾和檔案拖到視窗的任何位置。每個資料夾是佇列裡的一個項目；內容有重疊的路徑（例如一個資料夾和它裡面的檔案）會合併成一個項目，視窗會提示。
 - **預覽**：選取一個等待中的項目，「概覽」會列出資料夾裡有多少壓縮檔、幾組分卷、哪些檔名疑似被偽裝、會依序嘗試幾個密碼，以及結果放到哪裡。按下「開始」之前，不會變動任何檔案。
-- **執行**：「開始」依序處理等待中的項目。「暫停」在目前的壓縮檔解完後生效，「繼續」接著處理。「取消」立即停止：已經解好的檔案照常放進輸出資料夾，沒做完的部分對應的原始檔保留，之後可以重新處理。
+- **執行**：「開始」依序處理等待中的項目。「暫停」在目前的壓縮檔解完後生效，「繼續」接著處理。「取消」立即停止：已經解好的檔案照常放進輸出資料夾，沒做完的部分對應的原始檔保留，之後可以重新處理。視窗標題顯示進度；需要輸入密碼或一批工作結束時，工作列按鈕會閃爍（macOS 上 Dock 圖示會跳動）。
 - **密碼**：所有密碼都不對時，視窗會跳出對話框。可以輸入密碼，並選擇「儲存到全域密碼本」或「儲存到此資料夾的密碼本」；也可以略過這個壓縮檔，或在這批工作結束前不再詢問。
 - **結果**：項目結束後顯示結果，可以「開啟輸出資料夾」，或「重新加入佇列」。
 - **輸出位置**：預設是每個輸入資料夾裡的 `unzipped`。在「設定」頁可以改成統一放到一個資料夾，每個輸入資料夾在裡面各有一個子資料夾；單一項目在開始前也可以按「變更…」另選。
@@ -173,15 +173,15 @@ deepunzip [選項] <檔案或資料夾>...
 
 | 平台 | 命令列程式 | 圖形介面程式 |
 | --- | --- | --- |
-| Windows x64 | `deepunzip-v3.0.0-windows-x64.zip` | `deepunzip-gui-v3.0.0-windows-x64.zip` |
-| macOS Intel | `deepunzip-v3.0.0-macos-x64.tar.gz` | `deepunzip-gui-v3.0.0-macos-x64.tar.gz` |
-| macOS Apple Silicon | `deepunzip-v3.0.0-macos-arm64.tar.gz` | `deepunzip-gui-v3.0.0-macos-arm64.tar.gz` |
-| Linux x64 | `deepunzip-v3.0.0-linux-x64.tar.gz` | `deepunzip-gui-v3.0.0-linux-x64.tar.gz` |
-| Linux ARM64 | `deepunzip-v3.0.0-linux-arm64.tar.gz` | `deepunzip-gui-v3.0.0-linux-arm64.tar.gz` |
+| Windows x64 | `deepunzip-v3.0.1-windows-x64.zip` | `deepunzip-gui-v3.0.1-windows-x64.zip` |
+| macOS Intel | `deepunzip-v3.0.1-macos-x64.tar.gz` | `deepunzip-gui-v3.0.1-macos-x64.tar.gz` |
+| macOS Apple Silicon | `deepunzip-v3.0.1-macos-arm64.tar.gz` | `deepunzip-gui-v3.0.1-macos-arm64.tar.gz` |
+| Linux x64 | `deepunzip-v3.0.1-linux-x64.tar.gz` | `deepunzip-gui-v3.0.1-linux-x64.tar.gz` |
+| Linux ARM64 | `deepunzip-v3.0.1-linux-arm64.tar.gz` | `deepunzip-gui-v3.0.1-linux-arm64.tar.gz` |
 
 每個套件都附有自己的 7-Zip 和授權檔案，圖形介面套件另外附有 Qt for Python 的授權條款文字（`licenses/pyside6/`）。Release 頁面的 `SHA256SUMS` 列出全部十個套件的雜湊值。Linux 版在 Ubuntu 24.04 上建置。7-Zip 的來源和雜湊值見 [7z/README.md](7z/README.md)。
 
-這一版的變更見[發布說明](docs/releaseNotes/v3.0.0.md)。
+這一版的變更見[發布說明](docs/releaseNotes/v3.0.1.md)。
 
 ## 常見問題
 
