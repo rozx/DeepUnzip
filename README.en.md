@@ -71,7 +71,7 @@ Every system has two release packages (see Release packages); use whichever you 
 3. macOS / Linux: run it in a terminal (on macOS, remove the quarantine attribute before the first run as well):
 
    ```bash
-   tar -xzf deepunzip-v3.0.1-macos-arm64.tar.gz
+   tar -xzf deepunzip-v3.1.0-macos-arm64.tar.gz
    ./deepunzip ~/Downloads/archives
    ```
 
@@ -173,15 +173,15 @@ If a run is interrupted (by Ctrl+C or a crash, for example), run DeepUnzip on th
 
 | Platform | Command-line program | Graphical program |
 | --- | --- | --- |
-| Windows x64 | `deepunzip-v3.0.1-windows-x64.zip` | `deepunzip-gui-v3.0.1-windows-x64.zip` |
-| macOS Intel | `deepunzip-v3.0.1-macos-x64.tar.gz` | `deepunzip-gui-v3.0.1-macos-x64.tar.gz` |
-| macOS Apple Silicon | `deepunzip-v3.0.1-macos-arm64.tar.gz` | `deepunzip-gui-v3.0.1-macos-arm64.tar.gz` |
-| Linux x64 | `deepunzip-v3.0.1-linux-x64.tar.gz` | `deepunzip-gui-v3.0.1-linux-x64.tar.gz` |
-| Linux ARM64 | `deepunzip-v3.0.1-linux-arm64.tar.gz` | `deepunzip-gui-v3.0.1-linux-arm64.tar.gz` |
+| Windows x64 | `deepunzip-v3.1.0-windows-x64.zip` | `deepunzip-gui-v3.1.0-windows-x64.zip` |
+| macOS Intel | `deepunzip-v3.1.0-macos-x64.tar.gz` | `deepunzip-gui-v3.1.0-macos-x64.tar.gz` |
+| macOS Apple Silicon | `deepunzip-v3.1.0-macos-arm64.tar.gz` | `deepunzip-gui-v3.1.0-macos-arm64.tar.gz` |
+| Linux x64 | `deepunzip-v3.1.0-linux-x64.tar.gz` | `deepunzip-gui-v3.1.0-linux-x64.tar.gz` |
+| Linux ARM64 | `deepunzip-v3.1.0-linux-arm64.tar.gz` | `deepunzip-gui-v3.1.0-linux-arm64.tar.gz` |
 
 Every package carries its own 7-Zip and license files; a graphical package also carries the license texts of Qt for Python (`licenses/pyside6/`). On Windows and Linux the graphical program is a single file: at each start it first unpacks its libraries into the temporary folder, so it takes a second or two longer to start. On macOS it is `DeepUnzip.app`. `SHA256SUMS` on the release page lists the checksums of all ten. The Linux packages are built on Ubuntu 24.04. See [7z/README.md](7z/README.md) for where 7-Zip comes from and its checksums.
 
-See the [release notes](docs/releaseNotes/v3.0.1.md) for what changed in this version.
+See the [release notes](docs/releaseNotes/v3.1.0.md) for what changed in this version.
 
 ## FAQ
 

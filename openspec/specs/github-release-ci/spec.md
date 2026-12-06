@@ -53,7 +53,9 @@ The release SHALL use `vX.Y.Z` from the consistent project version declarations,
 - `<target>` is one of `windows-x64`, `macos-x64`, `macos-arm64`, `linux-x64`, `linux-arm64`;
 - `<ext>` is `.zip` for Windows and `.tar.gz` otherwise.
 
-Each console archive SHALL contain the `deepunzip` executable. Each graphical archive SHALL contain the folder `deepunzip-gui` with the `deepunzip-gui` executable on Windows and Linux, and `DeepUnzip.app` on macOS.
+Each console archive SHALL contain the `deepunzip` executable.
+
+Each graphical archive SHALL contain the one-file `deepunzip-gui` executable at its top level on Windows and Linux, and `DeepUnzip.app` on macOS.
 
 #### Scenario: All builds succeed
 - **WHEN** all five verified console archives and all five verified graphical archives are available for one version
@@ -70,7 +72,7 @@ Each console archive SHALL contain the `deepunzip` executable. Each graphical ar
 
 #### Scenario: Graphical asset names
 - **WHEN** a version `X.Y.Z` with the graphical program is released
-- **THEN** the Windows graphical asset SHALL be `deepunzip-gui-vX.Y.Z-windows-x64.zip` containing `deepunzip-gui/deepunzip-gui.exe`
+- **THEN** the Windows graphical asset SHALL be `deepunzip-gui-vX.Y.Z-windows-x64.zip` containing `deepunzip-gui.exe`
 - **AND** the macOS ARM64 graphical asset SHALL be `deepunzip-gui-vX.Y.Z-macos-arm64.tar.gz` containing `DeepUnzip.app`
 
 ### Requirement: Safe publication retries
@@ -94,3 +96,10 @@ The release body SHALL use the exact Markdown contents of `docs/releaseNotes/vX.
 #### Scenario: Release notes are missing or empty
 - **WHEN** the exact version's release notes file is missing or contains only whitespace
 - **THEN** the release workflow SHALL fail during prepare without building or creating a release
+
+### Requirement: Graphical packages carry the desktop's window plug-in
+Every graphical package SHALL carry the window plug-in of its system's desktop: in the app bundle on macOS, inside the one-file executable on Windows and Linux. The release build SHALL check this before uploading, because the self-check runs without a display and passes without the plug-in.
+
+#### Scenario: Window plug-in missing
+- **WHEN** the graphical program of a target does not carry its desktop's window plug-in
+- **THEN** the release build SHALL fail

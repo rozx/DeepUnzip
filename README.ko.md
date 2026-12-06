@@ -71,7 +71,7 @@ DeepUnzip은 중첩되고, 암호가 걸리고, 분할되고, 이름이 위장�
 3. macOS / Linux: 터미널에서 실행합니다(macOS에서는 처음 실행하기 전에 마찬가지로 격리 속성을 지우세요).
 
    ```bash
-   tar -xzf deepunzip-v3.0.1-macos-arm64.tar.gz
+   tar -xzf deepunzip-v3.1.0-macos-arm64.tar.gz
    ./deepunzip ~/Downloads/archives
    ```
 
@@ -173,15 +173,15 @@ deepunzip [옵션] <파일 또는 폴더>...
 
 | 플랫폼 | 명령줄 프로그램 | 그래픽 프로그램 |
 | --- | --- | --- |
-| Windows x64 | `deepunzip-v3.0.1-windows-x64.zip` | `deepunzip-gui-v3.0.1-windows-x64.zip` |
-| macOS Intel | `deepunzip-v3.0.1-macos-x64.tar.gz` | `deepunzip-gui-v3.0.1-macos-x64.tar.gz` |
-| macOS Apple Silicon | `deepunzip-v3.0.1-macos-arm64.tar.gz` | `deepunzip-gui-v3.0.1-macos-arm64.tar.gz` |
-| Linux x64 | `deepunzip-v3.0.1-linux-x64.tar.gz` | `deepunzip-gui-v3.0.1-linux-x64.tar.gz` |
-| Linux ARM64 | `deepunzip-v3.0.1-linux-arm64.tar.gz` | `deepunzip-gui-v3.0.1-linux-arm64.tar.gz` |
+| Windows x64 | `deepunzip-v3.1.0-windows-x64.zip` | `deepunzip-gui-v3.1.0-windows-x64.zip` |
+| macOS Intel | `deepunzip-v3.1.0-macos-x64.tar.gz` | `deepunzip-gui-v3.1.0-macos-x64.tar.gz` |
+| macOS Apple Silicon | `deepunzip-v3.1.0-macos-arm64.tar.gz` | `deepunzip-gui-v3.1.0-macos-arm64.tar.gz` |
+| Linux x64 | `deepunzip-v3.1.0-linux-x64.tar.gz` | `deepunzip-gui-v3.1.0-linux-x64.tar.gz` |
+| Linux ARM64 | `deepunzip-v3.1.0-linux-arm64.tar.gz` | `deepunzip-gui-v3.1.0-linux-arm64.tar.gz` |
 
 모든 패키지에는 자체 7-Zip과 라이선스 파일이 들어 있고, 그래픽 프로그램 패키지에는 Qt for Python의 라이선스 전문(`licenses/pyside6/`)도 들어 있습니다. Windows와 Linux의 그래픽 프로그램은 파일 하나로, 시작할 때마다 함께 든 라이브러리를 임시 폴더에 먼저 풀기 때문에 시작이 1~2초 더 걸립니다. macOS 버전은 `DeepUnzip.app`입니다. 릴리스 페이지의 `SHA256SUMS`에 열 개 모두의 체크섬이 있습니다. Linux 버전은 Ubuntu 24.04에서 빌드합니다. 7-Zip의 출처와 체크섬은 [7z/README.md](7z/README.md)를 참고하세요.
 
-이번 버전의 변경 사항은 [릴리스 노트](docs/releaseNotes/v3.0.1.md)를 참고하세요.
+이번 버전의 변경 사항은 [릴리스 노트](docs/releaseNotes/v3.1.0.md)를 참고하세요.
 
 ## 자주 묻는 질문
 
