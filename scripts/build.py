@@ -4,9 +4,10 @@ Build script for the standalone programs of DeepUnzip.
 
 - `poetry run build`: the console program, one file: `dist/deepunzip`
   (`dist\\deepunzip.exe` on Windows). It never contains the graphical toolkit.
-- `poetry run build --gui`: the graphical program, windowed, as a folder:
-  `dist/deepunzip-gui/` with the executable `deepunzip-gui` and its libraries
-  in `_internal/`, and on macOS `dist/DeepUnzip.app`.
+- `poetry run build --gui`: the graphical program, windowed. On Windows and
+  Linux one file, `dist/deepunzip-gui[.exe]`, that unpacks its libraries into
+  a temporary folder at each start; on macOS `dist/DeepUnzip.app`, which keeps
+  them as separate files in the bundle.
 
 Everything a target needs is checked before anything is removed, and each
 target removes only its own earlier output and its own PyInstaller work
@@ -240,8 +241,8 @@ def _icon(project_root: Path, name: str) -> Optional[str]:
 
 
 def generate_gui_spec_content(project_root: Path, scripts_dir: Path) -> str:
-    """Generate the PyInstaller spec of the graphical program: windowed, one
-    folder, and on macOS an app bundle around that folder."""
+    """Generate the PyInstaller spec of the graphical program: windowed; one
+    file on Windows and Linux, an app bundle around a folder on macOS."""
     system = platform.system()
     main_script = scripts_dir / "standalone_gui.py"
 
@@ -254,7 +255,15 @@ def generate_gui_spec_content(project_root: Path, scripts_dir: Path) -> str:
     exe_icon = _icon(project_root, "app_icon.ico") if system == "Windows" else None
 
     # UPX stays off for this target: it is known to damage Qt's libraries and
-    # plug-ins, and the toolkit's libraries are meant to stay replaceable files.
+    # plug-ins.
+    if system == "Darwin":
+        # A folder, wrapped in the app bundle below: PyInstaller deprecates a
+        # one-file program inside a bundle, and the bundle is one item anyway.
+        inside, exclude = "", "exclude_binaries=True,"
+        layout = "One folder: the libraries stay separate files beside the executable."
+    else:
+        inside, exclude = "a.binaries,\n    a.datas,", ""
+        layout = "One file: the libraries and data are inside the executable."
     spec_content = f"""# -*- mode: python ; coding: utf-8 -*-
 # This file is generated automatically by the build script
 
@@ -274,12 +283,13 @@ a = Analysis(
 
 pyz = PYZ(a.pure)
 
-# One folder: the libraries stay separate files beside the executable.
+# {layout}
 exe = EXE(
     pyz,
     a.scripts,
+    {inside}
     [('X utf8', None, 'OPTION')],  # The same text decoding as the console program.
-    exclude_binaries=True,
+    {exclude}
     name={GUI_NAME!r},
     debug=False,
     bootloader_ignore_signals=False,
@@ -293,7 +303,10 @@ exe = EXE(
     entitlements_file=None,
     icon={exe_icon!r},
 )
-
+"""
+    if system == "Darwin":
+        info_plist = {"CFBundleDocumentTypes": BUNDLE_DOCUMENT_TYPES}
+        spec_content += f"""
 coll = COLLECT(
     exe,
     a.binaries,
@@ -303,10 +316,7 @@ coll = COLLECT(
     upx_exclude=[],
     name={GUI_NAME!r},
 )
-"""
-    if system == "Darwin":
-        info_plist = {"CFBundleDocumentTypes": BUNDLE_DOCUMENT_TYPES}
-        spec_content += f"""
+
 app = BUNDLE(
     coll,
     name={APP_BUNDLE_NAME!r},
@@ -322,7 +332,14 @@ app = BUNDLE(
 def _own_outputs(dist_dir: Path, gui: bool) -> List[Path]:
     """What a target may remove from `dist`: its own earlier output."""
     if gui:
-        return [dist_dir / GUI_NAME, dist_dir / APP_BUNDLE_NAME]
+        # The folder of an earlier one-folder build (or the Linux one-file
+        # program, which has the same name), the Windows one-file program,
+        # the app bundle.
+        return [
+            dist_dir / GUI_NAME,
+            dist_dir / f"{GUI_NAME}.exe",
+            dist_dir / APP_BUNDLE_NAME,
+        ]
     return [_built_program(dist_dir, gui=False)]
 
 
@@ -333,7 +350,7 @@ def _built_program(dist_dir: Path, gui: bool) -> Path:
         return dist_dir / f"{CONSOLE_NAME}{suffix}"
     if platform.system() == "Darwin":
         return dist_dir / APP_BUNDLE_NAME / "Contents" / "MacOS" / GUI_NAME
-    return dist_dir / GUI_NAME / f"{GUI_NAME}{suffix}"
+    return dist_dir / f"{GUI_NAME}{suffix}"
 
 
 def _remove(path: Path) -> None:
@@ -361,18 +378,16 @@ def _report_console(exe_path: Path) -> None:
 
 def _finish_gui(dist_dir: Path) -> None:
     """Leave one package of the graphical program in `dist` and report it."""
-    folder = dist_dir / GUI_NAME
     if platform.system() == "Darwin":
         # The app bundle is the package; the folder it was made from is not.
-        _remove(folder)
+        _remove(dist_dir / GUI_NAME)
         package = dist_dir / APP_BUNDLE_NAME
         print(f"📦 Application created: {package}")
+        size_mb = _tree_size(package) / (1024 * 1024)
+        print(f"📏 Size: {size_mb:.1f} MB")
+        print("🎯 Distribute it whole: the program needs every file in it!")
     else:
-        package = folder
-        print(f"📦 Program folder created: {package}")
-    size_mb = _tree_size(package) / (1024 * 1024)
-    print(f"📏 Size: {size_mb:.1f} MB")
-    print("🎯 Distribute it whole: the program needs every file in it!")
+        _report_console(_built_program(dist_dir, gui=True))
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:

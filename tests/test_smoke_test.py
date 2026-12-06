@@ -43,10 +43,11 @@ class FakeProgram:
 
 
 def built_folder(tmp_path, name="deepunzip-gui"):
-    folder = tmp_path / "dist" / "deepunzip-gui"
-    (folder / "_internal").mkdir(parents=True)
-    (folder / "_internal" / "library").write_text("library")
-    executable = folder / name
+    """The one-file program in `dist`, beside what other builds left there."""
+    dist = tmp_path / "dist"
+    dist.mkdir(parents=True)
+    (dist / "deepunzip").write_text("console program")
+    executable = dist / name
     executable.write_text("graphical program")
     executable.chmod(0o755)
     return executable
@@ -67,7 +68,7 @@ def test_self_check_passes_on_exit_0_and_a_report_that_says_ok(tmp_path, monkeyp
     assert options["env"]["PATH"] == os.environ["PATH"]
 
 
-def test_self_check_runs_a_copy_and_leaves_the_built_folder_alone(
+def test_self_check_runs_a_copy_and_leaves_the_built_program_alone(
     tmp_path, monkeypatch
 ):
     executable = built_folder(tmp_path)
@@ -77,8 +78,8 @@ def test_self_check_runs_a_copy_and_leaves_the_built_folder_alone(
     assert fake.program_existed
     assert fake.program.name == "deepunzip-gui"
     assert tmp_path not in fake.program.parents
-    # The whole folder came along: the program cannot start without it.
-    assert fake.beside == ["_internal", "deepunzip-gui"]
+    # The one file is the whole program: nothing else of `dist` came along.
+    assert fake.beside == ["deepunzip-gui"]
     # The report is not written into the program's folder either.
     assert Path(fake.calls[0][0][3]).parent != fake.program.parent
     assert sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*")) == before
@@ -160,26 +161,36 @@ def test_self_check_that_hangs_is_a_failure(tmp_path, monkeypatch):
 def test_self_check_needs_the_built_program(tmp_path, monkeypatch):
     fake = FakeProgram(monkeypatch)
     with pytest.raises(FileNotFoundError, match="deepunzip-gui"):
-        smoke_test.gui_self_check(tmp_path / "dist" / "deepunzip-gui" / "deepunzip-gui")
+        smoke_test.gui_self_check(tmp_path / "dist" / "deepunzip-gui")
     assert fake.calls == []
 
 
-# Where each system's window plug-in lies in a real package.
+# Where each system's window plug-in lies in a real package: in the app
+# bundle on macOS, inside the one-file program elsewhere.
 PLUGINS = {
-    "windows": "deepunzip-gui/_internal/PySide6/plugins/platforms/qwindows.dll",
+    "windows": "PySide6/plugins/platforms/qwindows.dll",
     "macos": (
         "DeepUnzip.app/Contents/Frameworks/PySide6/Qt/plugins/platforms/"
         "libqcocoa.dylib"
     ),
-    "linux": "deepunzip-gui/_internal/PySide6/Qt/plugins/platforms/libqxcb.so",
+    "linux": "PySide6/Qt/plugins/platforms/libqxcb.so",
 }
 
 
+@pytest.fixture(autouse=True)
+def embedded(monkeypatch):
+    """What the fake one-file programs hold: the plug-in, unless a test
+    empties this list. A fake program is no real executable to read."""
+    held = list(PLUGINS.values())
+    monkeypatch.setattr(smoke_test, "embedded_files", lambda program: held)
+    return held
+
+
 def _archive(directory, target, members, plugin=True):
-    """A graphical release archive with these members (name -> mode), and
-    the window plug-in of the target's system unless `plugin` is False."""
-    if plugin:
-        members = {**members, PLUGINS[target.split("-")[0]]: 0o644}
+    """A graphical release archive with these members (name -> mode); on
+    macOS also the window plug-in, unless `plugin` is False."""
+    if plugin and target.startswith("macos"):
+        members = {**members, PLUGINS["macos"]: 0o644}
     directory.mkdir(parents=True, exist_ok=True)
     archive = directory / release.archive_name(release.read_version(), target, True)
     source = directory / "member"
@@ -200,28 +211,28 @@ def _archive(directory, target, members, plugin=True):
 @pytest.mark.parametrize(
     "target,program",
     [
-        ("windows-x64", "deepunzip-gui/deepunzip-gui.exe"),
-        ("linux-arm64", "deepunzip-gui/deepunzip-gui"),
+        ("windows-x64", "deepunzip-gui.exe"),
+        ("linux-arm64", "deepunzip-gui"),
         ("macos-x64", "DeepUnzip.app/Contents/MacOS/deepunzip-gui"),
     ],
 )
 def test_package_check_unpacks_the_archive_and_checks_what_came_out(
     tmp_path, monkeypatch, target, program
 ):
-    libraries = str(Path(program).parent / "library")
-    _archive(tmp_path / "artifacts", target, {program: 0o755, libraries: 0o644})
+    beside = str(Path(program).parent / "LICENSE")
+    _archive(tmp_path / "artifacts", target, {program: 0o755, beside: 0o644})
     fake = FakeProgram(monkeypatch)
     smoke_test.gui_package_self_check(target, tmp_path / "artifacts")
     assert fake.program_existed
     assert fake.program.as_posix().endswith("/" + program)
     assert tmp_path not in fake.program.parents
-    assert "library" in fake.beside
+    assert "LICENSE" in fake.beside
     assert not fake.program.exists()
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows has no execute bit")
 def test_package_check_keeps_the_execute_bit_of_the_archive(tmp_path, monkeypatch):
-    program = "deepunzip-gui/deepunzip-gui"
+    program = "deepunzip-gui"
     _archive(tmp_path / "artifacts", "linux-x64", {program: 0o755})
     fake = FakeProgram(monkeypatch)
 
@@ -243,25 +254,27 @@ def test_package_check_fails_when_the_archive_is_missing(tmp_path, monkeypatch):
 
 
 def test_package_check_fails_when_the_archive_holds_no_program(tmp_path, monkeypatch):
-    _archive(tmp_path / "artifacts", "linux-x64", {"deepunzip-gui/LICENSE": 0o644})
+    _archive(tmp_path / "artifacts", "linux-x64", {"LICENSE": 0o644})
     fake = FakeProgram(monkeypatch)
-    with pytest.raises(RuntimeError, match="deepunzip-gui/deepunzip-gui"):
+    with pytest.raises(RuntimeError, match="deepunzip-gui"):
         smoke_test.gui_package_self_check("linux-x64", tmp_path / "artifacts")
     assert fake.calls == []
 
 
 @pytest.mark.parametrize("target", ["windows-x64", "macos-arm64", "linux-x64"])
 def test_package_check_fails_without_the_native_window_plugin(
-    tmp_path, monkeypatch, target
+    tmp_path, monkeypatch, embedded, target
 ):
     """The self-check runs on the offscreen platform, so it passes without
-    the plug-in a desktop needs: the archive itself must hold it."""
+    the plug-in a desktop needs: the package itself must hold it."""
     program = {
-        "windows": "deepunzip-gui/deepunzip-gui.exe",
+        "windows": "deepunzip-gui.exe",
         "macos": "DeepUnzip.app/Contents/MacOS/deepunzip-gui",
-        "linux": "deepunzip-gui/deepunzip-gui",
+        "linux": "deepunzip-gui",
     }[target.split("-")[0]]
     _archive(tmp_path / "artifacts", target, {program: 0o755}, plugin=False)
+    # Elsewhere the plug-in in the program is what counts.
+    embedded[:] = [PLUGINS["macos"]] if not target.startswith("macos") else []
     fake = FakeProgram(monkeypatch)
     name = PLUGINS[target.split("-")[0]].rsplit("/", 1)[1]
     with pytest.raises(RuntimeError, match=name):
@@ -270,9 +283,7 @@ def test_package_check_fails_without_the_native_window_plugin(
 
 
 def test_package_check_reports_a_failed_self_check(tmp_path, monkeypatch):
-    _archive(
-        tmp_path / "artifacts", "linux-x64", {"deepunzip-gui/deepunzip-gui": 0o755}
-    )
+    _archive(tmp_path / "artifacts", "linux-x64", {"deepunzip-gui": 0o755})
     FakeProgram(monkeypatch, returncode=2, report="no engine\n")
     with pytest.raises(RuntimeError, match="no engine"):
         smoke_test.gui_package_self_check("linux-x64", tmp_path / "artifacts")
@@ -281,7 +292,7 @@ def test_package_check_reports_a_failed_self_check(tmp_path, monkeypatch):
 @pytest.mark.parametrize(
     "arguments,called",
     [
-        (["--gui-executable", "dist/deepunzip-gui/deepunzip-gui"], "gui_self_check"),
+        (["--gui-executable", "dist/deepunzip-gui"], "gui_self_check"),
         (["--gui-package", "linux-x64"], "gui_package_self_check"),
         (["--executable", "dist/deepunzip"], "smoke"),
         ([], "smoke"),
@@ -298,7 +309,7 @@ def test_command_line_chooses_one_check(monkeypatch, arguments, called):
     ((name, given),) = calls
     assert name == called
     if called == "gui_self_check":
-        assert given == (Path("dist/deepunzip-gui/deepunzip-gui"),)
+        assert given == (Path("dist/deepunzip-gui"),)
     elif called == "gui_package_self_check":
         assert given == ("linux-x64", release.ROOT / "artifacts")
     elif arguments:
@@ -316,3 +327,11 @@ def test_command_line_refuses_two_checks_at_once(monkeypatch):
     with pytest.raises(SystemExit) as stopped:
         smoke_test.main()
     assert stopped.value.code == 2
+
+
+def test_embedded_files_of_a_file_that_is_no_one_file_program(tmp_path, monkeypatch):
+    monkeypatch.undo()  # the real reader, not the fixture's list
+    program = tmp_path / "deepunzip-gui"
+    program.write_bytes(b"not a program")
+    with pytest.raises(RuntimeError, match="deepunzip-gui"):
+        smoke_test.embedded_files(program)

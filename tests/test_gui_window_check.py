@@ -65,7 +65,7 @@ def _checker(tmp_path):
         stub.write_text("#!/bin/sh\n" + body)
         stub.chmod(0o755)
 
-    def run(program, mode=0o755, member="deepunzip-gui/deepunzip-gui", **settings):
+    def run(program, mode=0o755, member="deepunzip-gui", **settings):
         source = tmp_path / "program"
         source.write_text("#!/bin/sh\n" + program)
         source.chmod(mode)
@@ -183,9 +183,9 @@ def test_a_program_without_its_execute_permission_fails(check):
 
 
 def test_an_archive_without_the_program_fails(check):
-    result = check(MAIN_WINDOW, member="deepunzip-gui/LICENSE")
+    result = check(MAIN_WINDOW, member="LICENSE")
     assert result.returncode == 1
-    assert "has no deepunzip-gui/deepunzip-gui" in result.stdout
+    assert "has no deepunzip-gui program" in result.stdout
 
 
 def test_the_script_is_committed_without_the_execute_bit_being_needed():

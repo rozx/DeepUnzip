@@ -156,9 +156,8 @@ def smoke(executable: Path | None = None) -> None:
         )
 
 
-def _program_tree(executable: Path) -> Path:
-    """What a one-folder graphical program cannot run without: its app bundle
-    on macOS (`X.app/Contents/MacOS/x`), otherwise the executable's folder."""
+def _app_bundle(executable: Path) -> Path | None:
+    """The app bundle of a macOS program (`X.app/Contents/MacOS/x`)."""
     macos_dir = executable.parent
     bundle = macos_dir.parent.parent
     if (
@@ -167,7 +166,7 @@ def _program_tree(executable: Path) -> Path:
         and bundle.suffix == ".app"
     ):
         return bundle
-    return macos_dir
+    return None
 
 
 def _work_folder(prefix: str) -> "tempfile.TemporaryDirectory[str]":
@@ -219,22 +218,27 @@ def _run_self_check(program: Path, report: Path) -> None:
 
 
 def gui_self_check(executable: Path) -> None:
-    """Self-check the built graphical program, in a copy of its folder.
+    """Self-check the built graphical program, in a copy: of the app bundle
+    on macOS, of the one file elsewhere.
 
-    A copy, as for the console program: the built folder is packaged next,
+    A copy, as for the console program: the built program is packaged next,
     and nothing a start might write may end up in the release archive. It
-    also shows that the program runs from another place than `dist/`.
+    also shows that the program runs from another place than `dist/`, by
+    itself.
     """
     executable = executable.absolute()
     if not executable.is_file():
         raise FileNotFoundError(executable)
-    tree = _program_tree(executable)
+    bundle = _app_bundle(executable)
     with _work_folder("deepunzip-gui-check-") as temporary:
-        copy = Path(temporary) / "portable program" / tree.name
-        shutil.copytree(tree, copy, symlinks=True)
-        _run_self_check(
-            copy / executable.relative_to(tree), Path(temporary) / "report.txt"
-        )
+        place = Path(temporary) / "portable program"
+        if bundle is not None:
+            shutil.copytree(bundle, place / bundle.name, symlinks=True)
+            copy = place / bundle.name / executable.relative_to(bundle)
+        else:
+            place.mkdir()
+            copy = Path(shutil.copy2(executable, place / executable.name))
+        _run_self_check(copy, Path(temporary) / "report.txt")
     print("Passed: graphical program self-check")
 
 
@@ -247,9 +251,30 @@ NATIVE_PLUGINS = {
 }
 
 
-def _check_native_plugin(target: str, unpacked: Path) -> None:
+def embedded_files(program: Path) -> list[str]:
+    """The names of the files a one-file program unpacks at its start (the
+    table of contents PyInstaller writes into the executable)."""
+    from PyInstaller.archive.readers import CArchiveReader
+
+    try:
+        return list(CArchiveReader(str(program)).toc)
+    except Exception as error:
+        raise RuntimeError(f"Not a one-file program: {program}: {error}") from error
+
+
+def _check_native_plugin(target: str, unpacked: Path, program: Path) -> None:
+    """The app bundle holds the plug-in as a file; a one-file program holds
+    it inside the executable."""
     name = NATIVE_PLUGINS[target.split("-")[0]]
-    if not any(path.parent.name == "platforms" for path in unpacked.rglob(name)):
+    if target.startswith("macos"):
+        held = [path.parent.name for path in unpacked.rglob(name)]
+    else:
+        held = [
+            Path(entry).parent.name
+            for entry in embedded_files(program)
+            if Path(entry).name == name
+        ]
+    if "platforms" not in held:
         raise RuntimeError(f"The graphical package holds no platforms/{name}")
 
 
@@ -261,8 +286,8 @@ def gui_package_self_check(target: str, artifacts: Path) -> None:
         raise FileNotFoundError(archive)
     programs = [
         f"{release.APP_BUNDLE}/Contents/MacOS/{release.GUI_NAME}",
-        f"{release.GUI_NAME}/{release.GUI_NAME}.exe",
-        f"{release.GUI_NAME}/{release.GUI_NAME}",
+        f"{release.GUI_NAME}.exe",
+        release.GUI_NAME,
     ]
     with _work_folder("deepunzip-gui-package-") as temporary:
         unpacked = Path(temporary) / "unpacked package"
@@ -279,7 +304,7 @@ def gui_package_self_check(target: str, artifacts: Path) -> None:
             raise RuntimeError(
                 f"{archive.name} holds no graphical program: " + ", ".join(programs)
             )
-        _check_native_plugin(target, unpacked)
+        _check_native_plugin(target, unpacked, found[0])
         _run_self_check(found[0], Path(temporary) / "report.txt")
     print(f"Passed: self-check of the program unpacked from {archive.name}")
 

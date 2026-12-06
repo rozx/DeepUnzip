@@ -97,7 +97,7 @@ jobs:
             runner: windows-2025
             architecture: x64
             executable: dist/deepunzip.exe
-            gui_executable: dist/deepunzip-gui/deepunzip-gui.exe
+            gui_executable: dist/deepunzip-gui.exe
           - target: macos-x64
             runner: macos-15-intel
             architecture: x64
@@ -112,12 +112,12 @@ jobs:
             runner: ubuntu-24.04
             architecture: x64
             executable: dist/deepunzip
-            gui_executable: dist/deepunzip-gui/deepunzip-gui
+            gui_executable: dist/deepunzip-gui
           - target: linux-arm64
             runner: ubuntu-24.04-arm
             architecture: arm64
             executable: dist/deepunzip
-            gui_executable: dist/deepunzip-gui/deepunzip-gui
+            gui_executable: dist/deepunzip-gui
     env:
       PYTHONUTF8: '1'
       POETRY_NO_INTERACTION: '1'
