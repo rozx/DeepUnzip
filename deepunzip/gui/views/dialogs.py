@@ -10,6 +10,7 @@ only reports what was pressed; the window passes it to the controller.
 """
 
 from PySide6.QtCore import Qt, Signal, SignalInstance
+from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import (
     QButtonGroup,
     QDialog,
@@ -43,6 +44,15 @@ class _Dialog(QDialog):
             theme.MARGIN, theme.MARGIN, theme.MARGIN, theme.SPACING_LARGE
         )
         self.column.setSpacing(theme.SPACING)
+
+    def showEvent(self, event: QShowEvent) -> None:
+        # A widget given a minimum width of its own no longer takes the
+        # minimum of its layout, so the buttons could be cut off. The width
+        # is set once the content is in: never below DIALOG_WIDTH, and never
+        # below what the content needs in the language of the run.
+        needed = self.column.minimumSize().width()
+        self.setMinimumWidth(max(DIALOG_WIDTH, needed))
+        super().showEvent(event)
 
     def add_buttons(self) -> QHBoxLayout:
         self.column.addSpacing(4)

@@ -317,8 +317,8 @@ class FinishedView(_EntryView):
         banner.addWidget(self.headline)
         self.column.addWidget(self.banner)
 
-        actions = QHBoxLayout()
-        actions.setSpacing(8)
+        # Goes on in a second line when the pane is narrow.
+        actions = widgets.FlowRow(8)
         self.open_button = widgets.button(t("gui.result.open_output"), "primary")
         self.open_button.clicked.connect(self.open_output)
         actions.addWidget(self.open_button)
@@ -329,7 +329,6 @@ class FinishedView(_EntryView):
         self.remove_button = widgets.button(t("gui.entry.remove"))
         self.remove_button.clicked.connect(self.remove)
         actions.addWidget(self.remove_button)
-        actions.addStretch(1)
         self.column.addLayout(actions)
         # Why the output folder could not be opened.
         self.note = widgets.label(tone="warning", wrap=True)
