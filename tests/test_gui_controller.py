@@ -12,6 +12,7 @@ from deepunzip.gui.controller import Controller
 from deepunzip.gui.view_model import BatchState, EntryState
 from deepunzip.modules import events as ev
 from deepunzip.modules import output_location
+from deepunzip.modules import work_dirs
 from deepunzip.modules import work_pool as wp
 
 from gui_support import entry_of, make_root, pool_result, states, when
@@ -180,7 +181,7 @@ def test_root_with_another_processs_work_directory_fails(
     leftover = a / "temp.deepunzip-other"
     leftover.mkdir()
     wp.mark_work_dir(str(leftover), pid=os.getpid() + 1)
-    monkeypatch.setattr(wp, "_process_running", lambda pid: True)
+    monkeypatch.setattr(work_dirs, "_process_running", lambda pid: True)
     controller = Controller()
     controller.add_paths([str(a)])
 

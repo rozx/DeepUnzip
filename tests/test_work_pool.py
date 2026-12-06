@@ -8,6 +8,7 @@ import sys
 import pytest
 
 from deepunzip.modules import multipart_assembly as ma
+from deepunzip.modules import output_move
 from deepunzip.modules import work_pool as wp
 
 from fake_archives import (
@@ -515,11 +516,11 @@ def test_publishing_without_hard_links_reserves_the_name_with_no_marker(
         seen.append(sorted(os.listdir(destination.parent)))
         real_replace(src, dst)
 
-    monkeypatch.setattr(wp.sys, "platform", "linux")
-    monkeypatch.setattr(wp.os, "link", no_links)
-    monkeypatch.setattr(wp.os, "replace", replace)
+    monkeypatch.setattr(output_move.sys, "platform", "linux")
+    monkeypatch.setattr(output_move.os, "link", no_links)
+    monkeypatch.setattr(output_move.os, "replace", replace)
 
-    wp._publish(str(source), str(destination))
+    output_move._publish(str(source), str(destination))
 
     assert seen == [["a.txt"]]  # only the placeholder holds the name
     assert destination.read_text(encoding="utf-8") == "content"

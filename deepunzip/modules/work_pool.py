@@ -16,214 +16,78 @@ With a `RunControl` a caller can pause the pool between two archives and
 cancel it at any time; a cancelled root is still finalized in an orderly
 state (see `WorkPool.run` and
 openspec/changes/archive/2026-11-29-add-run-control/design.md).
+
+The pool is split over modules: `pool_types` (items, result, engine
+interface), `work_dirs` (input roots, work directories), `output_move`
+(publishing files to the output) and `pool_assembly` (multipart sets, a part
+of `WorkPool`). Their public names are re-exported here for callers.
 """
 
 import contextlib
-import errno
-import hashlib
-import json
 import os
 import re
 import shutil
-import socket
-import sys
 import uuid
-from dataclasses import dataclass, field
-from enum import Enum
-from typing import Callable, Optional, Protocol, Sequence, Union
+from typing import Callable, Optional, Sequence
 
 from deepunzip.modules import multipart_assembly as ma
-from deepunzip.modules.events import (  # re-exported for callers
+from deepunzip.modules.const import OUTPUT_FOLDER, WORK_DIR_PREFIX
+from deepunzip.modules.events import (
     Event,
     ItemOpened,
     ItemStarted,
     ItemUnresolved,
-    Notice,
     PromptNeeded,
     RootFinished,
     RoundStarted,
     RunCancelled,
     RunPaused,
     RunResumed,
-    SetAssembled,
 )
-from deepunzip.modules.const import OUTPUT_FOLDER, WORK_DIR_PREFIX
 from deepunzip.modules.file_utils import normalize_output_relative_path
 from deepunzip.modules.output_location import inside_work_dir
+from deepunzip.modules.output_move import (
+    MAX_NAME_ATTEMPTS,
+    NumberedCopies,
+    same_content,
+)
+from deepunzip.modules.pool_assembly import SetAssembly, SetState
+from deepunzip.modules.pool_types import (
+    CANCELLED,
+    Engine,
+    Kind,
+    MemoryRelocationLog,
+    Origin,
+    Outcome,
+    PromptAnswer,
+    RelocationLog,
+    SkipAll,
+    State,
+    WorkItem,
+    PoolResult,
+)
 from deepunzip.modules.run_control import ExtractionCancelled, RunControl
-from deepunzip.modules.utils import sanitize_filename, write_text_atomic
+from deepunzip.modules.utils import sanitize_filename
+from deepunzip.modules.work_dirs import list_files, mark_work_dir, norm_path
 
-ASSEMBLY_DIR_NAME = ".assemble"
+# Re-exported for callers: the names that moved out of this module, and the
+# events the pool emits.
+from deepunzip.modules.events import Notice, SetAssembled  # noqa: F401
+from deepunzip.modules.output_move import PARTIAL_PREFIX, move_file  # noqa: F401
+from deepunzip.modules.pool_assembly import ASSEMBLY_DIR_NAME  # noqa: F401
+from deepunzip.modules.pool_types import (  # noqa: F401
+    SKIP_ALL,
+    PasswordRef,
+)
+from deepunzip.modules.work_dirs import (  # noqa: F401
+    OWNER_FILE,
+    group_input_roots,
+    leftover_work_dirs,
+    live_work_dir_overlapping,
+    work_dir_in_use,
+)
+
 DEFAULT_MAX_DEPTH = 10
-# Reason of an item that a cancel left unfinished (see WorkPool._mark_cancelled).
-CANCELLED = "cancelled"
-
-
-class Origin(Enum):
-    SOURCE = "source"
-    DERIVED = "derived"
-
-
-class Kind(Enum):
-    CONTAINER = "container"
-    VOLUME = "volume"
-    REGULAR = "regular"
-
-
-class State(Enum):
-    PENDING = "pending"
-    CONSUMED = "consumed"
-    FINAL = "final"
-    KEPT = "kept"
-    UNRESOLVED = "unresolved"
-
-
-# 0 = empty password, N = 1-based password-book index, "entered" = typed by
-# the user, None = not encrypted. Raw passwords never leave the engine/pool.
-PasswordRef = Union[int, str, None]
-
-
-@dataclass(frozen=True)
-class Outcome:
-    """Result of an engine call. `status` is one of ok, password,
-    missing_volume, unsupported or failed."""
-
-    status: str
-    password: Optional[str] = None
-    password_ref: PasswordRef = None
-    detail: str = ""
-    # Volumes 7-Zip actually used, when it reports them (probe only).
-    volumes: Optional[int] = None
-
-    @property
-    def ok(self) -> bool:
-        return self.status == "ok"
-
-
-class Engine(Protocol):
-    def classify(self, path: str) -> str:
-        """Return "container", "regular" or "broken"."""
-
-    def extract(
-        self, archive: str, dest: str, password: Optional[str] = None
-    ) -> Outcome:
-        """Extract one level. Without `password`, try the password book."""
-
-    def probe(self, archive: str, password: Optional[str] = None) -> Outcome:
-        """List headers only. Without `password`, try the password book."""
-
-    def remember(self, password: str) -> None:
-        """Add a user-entered password to the password book."""
-
-
-class RelocationLog(Protocol):
-    def record(self, original: str, renamed: str) -> None: ...
-
-    def clear(self, renamed: str) -> None: ...
-
-
-class MemoryRelocationLog:
-    """In-memory relocation log (the real one is persisted with RenameHistory)."""
-
-    def __init__(self) -> None:
-        self.entries: dict[str, str] = {}
-        self.recorded: list[tuple[str, str]] = []
-
-    def record(self, original: str, renamed: str) -> None:
-        self.entries[renamed] = original
-        self.recorded.append((original, renamed))
-
-    def clear(self, renamed: str) -> None:
-        self.entries.pop(renamed, None)
-
-
-class _SkipAll:
-    def __repr__(self) -> str:
-        return "SKIP_ALL"
-
-
-# Returned by a prompt to skip every further password prompt in the run.
-SKIP_ALL = _SkipAll()
-PromptAnswer = Union[str, None, _SkipAll]
-
-
-@dataclass(eq=False)
-class WorkItem:
-    id: int
-    path: str
-    origin: Origin
-    lineage: frozenset[int]
-    depth: int
-    # Folder that output paths of this item are computed relative to.
-    rel_base: str
-    kind: Kind = Kind.REGULAR
-    state: State = State.PENDING
-    reason: str = ""
-    volume: Optional[ma.VolumeName] = None
-    original_name: Optional[str] = None
-    parents: tuple[int, ...] = ()
-    password_ref: PasswordRef = None
-    output_path: Optional[str] = None
-    # A consumed derived archive that could not be removed is kept as output.
-    keep_in_output: bool = False
-    # Not moved: an identical file was already at its output path.
-    duplicate_in_output: bool = False
-    tried_as_container: bool = False
-
-    @property
-    def is_source(self) -> bool:
-        return self.origin is Origin.SOURCE
-
-    @property
-    def name(self) -> str:
-        return os.path.basename(self.path)
-
-
-@dataclass
-class PoolResult:
-    root: str
-    items: list[WorkItem]
-    output_dir: str
-    work_dir: str
-    work_dir_kept: bool
-    deleted_sources: list[str] = field(default_factory=list)
-    kept_sources: list[str] = field(default_factory=list)
-    # The extraction loop was left early because of a cancel. A request that
-    # arrived after the loop had ended does not set it.
-    cancelled: bool = False
-
-    @property
-    def unresolved(self) -> list[WorkItem]:
-        return [i for i in self.items if i.state is State.UNRESOLVED]
-
-    @property
-    def output_files(self) -> list[str]:
-        paths = (i.output_path for i in self.items if i.output_path)
-        return list(dict.fromkeys(paths))
-
-    @property
-    def duplicates_skipped(self) -> list[WorkItem]:
-        return [i for i in self.items if i.duplicate_in_output]
-
-    def item(self, item_id: int) -> WorkItem:
-        return next(i for i in self.items if i.id == item_id)
-
-    def sources_of(self, item: WorkItem) -> list[WorkItem]:
-        """The sources `item` descends from: extracting them produces it again
-        (an item discarded after a cancel is listed with these)."""
-        return [i for i in self.items if i.is_source and i.id in item.lineage]
-
-
-@dataclass
-class _SetState:
-    version: int = -1
-    probes: int = 0
-    password_failures: int = 0
-    other_failures: int = 0
-    last_status: str = ""
-    prompted: bool = False
-    # Learned-password count at the last attempt (see WorkPool._learn).
-    password_epoch: int = -1
 
 
 # ------------------------------
@@ -280,98 +144,6 @@ def _unique_dir(base: str) -> str:
     return candidate
 
 
-def _md5(path: str, cache: dict[str, str]) -> str:
-    if path not in cache:
-        with open(path, "rb") as handle:
-            digest = hashlib.file_digest(
-                handle, lambda: hashlib.md5(usedforsecurity=False)
-            )
-        cache[path] = digest.hexdigest()
-    return cache[path]
-
-
-def _same_content(path: str, existing: str, cache: dict[str, str]) -> bool:
-    """True if `existing` is a file with the same size and MD5 as `path`.
-
-    An empty file is never the same: it may be another run's placeholder of
-    the name (`_publish` where hard links are not possible), not yet filled.
-    A run tried again may therefore add a numbered copy of an empty file.
-    """
-    try:
-        size = os.path.getsize(path)
-        if size == 0:
-            return False
-        if not (os.path.isfile(existing) and os.path.getsize(existing) == size):
-            return False
-        return _md5(existing, cache) == _md5(path, cache)
-    except OSError:
-        return False
-
-
-_NUMBERED_STEM = re.compile(r"(.+)_([1-9][0-9]*)")
-
-
-class _NumberedCopies:
-    """The numbered copies (`a_1.txt`, ...) in each output folder.
-
-    A folder is listed once, at its first name collision, and kept up to date
-    as files are moved in, so finalization stays linear in the number of files.
-    """
-
-    def __init__(self) -> None:
-        self._folders: dict[str, dict[tuple[str, str], list[tuple[int, str]]]] = {}
-
-    def of(self, destination: str) -> list[str]:
-        """`destination` and every numbered copy of it, also past a gap."""
-        folder, name = os.path.split(destination)
-        stem, ext = os.path.splitext(name)
-        index = self._index(folder)
-        key = (os.path.normcase(stem), os.path.normcase(ext))
-        return [destination] + [path for _, path in sorted(index.get(key, []))]
-
-    def added(self, path: str) -> None:
-        folder, name = os.path.split(path)
-        if folder in self._folders:
-            self._add(self._folders[folder], folder, name)
-
-    def _index(self, folder: str) -> dict[tuple[str, str], list[tuple[int, str]]]:
-        if folder not in self._folders:
-            index: dict[tuple[str, str], list[tuple[int, str]]] = {}
-            try:
-                names = os.listdir(folder)
-            except OSError:
-                names = []
-            for name in names:
-                self._add(index, folder, name)
-            self._folders[folder] = index
-        return self._folders[folder]
-
-    @staticmethod
-    def _add(
-        index: dict[tuple[str, str], list[tuple[int, str]]], folder: str, name: str
-    ) -> None:
-        stem, ext = os.path.splitext(name)
-        match = _NUMBERED_STEM.fullmatch(stem)
-        if match is not None:
-            key = (os.path.normcase(match.group(1)), os.path.normcase(ext))
-            copy = (int(match.group(2)), os.path.join(folder, name))
-            index.setdefault(key, []).append(copy)
-
-
-def _volumes_used(primary: WorkItem, reported: Optional[int], chosen: int) -> int:
-    """Return how many of the chosen volumes 7-Zip actually used.
-
-    7-Zip reports no volume count for a plain archive, so an ambiguous primary
-    (.zip, .rar, ...) without one used only itself: a continuation found
-    elsewhere was not read and must not be consumed.
-    """
-    if reported is not None:
-        return reported
-    if primary.volume is not None and primary.volume.ambiguous:
-        return 1
-    return chosen
-
-
 def _inside_output(relative: str, name: str) -> str:
     """Return `relative`, or just `name` if it would leave the output folder.
 
@@ -384,166 +156,6 @@ def _inside_output(relative: str, name: str) -> str:
     return relative
 
 
-def _list_files(folder: str) -> list[str]:
-    found = []
-    for current, _dirs, names in os.walk(folder):
-        for name in names:
-            found.append(os.path.join(current, name))
-    return sorted(found)
-
-
-def _norm(path: str) -> str:
-    return os.path.normcase(os.path.normpath(os.path.abspath(path)))
-
-
-def group_input_roots(paths: Sequence[str]) -> list[tuple[str, list[str]]]:
-    """Map CLI paths to input roots (a folder, or a file's folder).
-
-    A root nested inside another root is merged into the outer one. Roots
-    keep the order in which they first appear.
-    """
-    roots = []
-    for path in paths:
-        absolute = os.path.abspath(path)
-        root = absolute if os.path.isdir(absolute) else os.path.dirname(absolute)
-        roots.append((path, root))
-
-    def outermost(root: str) -> str:
-        best = root
-        for _path, other in roots:
-            other_n, best_n = _norm(other), _norm(best)
-            if other_n != best_n and best_n.startswith(other_n.rstrip(os.sep) + os.sep):
-                best = other
-        return best
-
-    grouped: dict[str, tuple[str, list[str]]] = {}
-    for path, root in roots:
-        outer = outermost(root)
-        grouped.setdefault(_norm(outer), (outer, []))[1].append(path)
-    return list(grouped.values())
-
-
-def leftover_work_dirs(root: str) -> list[str]:
-    """Run work directories left in `root` by an interrupted run."""
-    try:
-        names = sorted(os.listdir(root))
-    except OSError:
-        return []
-    return [
-        os.path.join(root, name)
-        for name in names
-        if name.startswith(WORK_DIR_PREFIX) and os.path.isdir(os.path.join(root, name))
-    ]
-
-
-# Written into each run's work directory: which process on which computer owns it.
-OWNER_FILE = ".owner"
-
-
-def mark_work_dir(work_dir: str, pid: Optional[int] = None) -> None:
-    """Record that this process (or `pid`) owns `work_dir`."""
-    owner = {"pid": os.getpid() if pid is None else pid, "host": socket.gethostname()}
-    path = os.path.join(work_dir, OWNER_FILE)
-    with contextlib.suppress(OSError):
-        # Own exclusive staging file; a link at either name is replaced,
-        # never written through.
-        write_text_atomic(path, json.dumps(owner), follow_link=False)
-
-
-def work_dir_in_use(work_dir: str) -> bool:
-    """True if the run that owns `work_dir` may still be running.
-
-    A directory without an owner marker, or with a damaged one (an older
-    version, or a run that died before marking it), is a leftover; a marker
-    that exists but cannot be read counts as running. An owner on another
-    computer cannot be checked, so it counts as running. This process never
-    owns a leftover: its PID belonged to an earlier process.
-    """
-    try:
-        with open(os.path.join(work_dir, OWNER_FILE), encoding="utf-8") as handle:
-            owner = json.load(handle)
-        pid, host = int(owner["pid"]), str(owner["host"])
-    except FileNotFoundError:
-        return False
-    except OSError:
-        # A marker that exists but cannot be read (another account's private
-        # marker on a shared root): its run may be live, so keep its files.
-        return True
-    except (ValueError, TypeError, KeyError):
-        return False
-    if host != socket.gethostname():
-        return True
-    return pid != os.getpid() and _process_running(pid)
-
-
-def live_work_dir_overlapping(root: str) -> Optional[str]:
-    """A work directory of another running process whose run overlaps a run
-    on `root`, or None.
-
-    That is one anywhere in what a scan of `root` takes in (below `root`,
-    skipping the output folders and work directories as `read_dir` does,
-    following no links): that run is working on part of this input. And
-    one directly in an ancestor of `root`: a run there scans `root` too.
-    The search stops at the first one found.
-    """
-    for folder, dirs, _files in os.walk(root):
-        keep = []
-        for name in dirs:
-            path = os.path.join(folder, name)
-            if name.startswith(WORK_DIR_PREFIX):
-                if work_dir_in_use(path):
-                    return path
-            elif name != OUTPUT_FOLDER:
-                keep.append(name)
-        dirs[:] = keep
-    current = os.path.abspath(root)
-    while True:
-        parent = os.path.dirname(current)
-        if parent == current:
-            return None
-        for leftover in leftover_work_dirs(parent):
-            if work_dir_in_use(leftover):
-                return leftover
-        current = parent
-
-
-def _process_running(pid: int) -> bool:
-    if pid <= 0:
-        return False
-    if sys.platform == "win32":
-        # os.kill(pid, 0) would terminate the process on Windows.
-        import ctypes
-        from ctypes import wintypes
-
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
-        kernel32.OpenProcess.restype = wintypes.HANDLE
-        kernel32.GetExitCodeProcess.argtypes = (
-            wintypes.HANDLE,
-            ctypes.POINTER(wintypes.DWORD),
-        )
-        kernel32.GetExitCodeProcess.restype = wintypes.BOOL
-        kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
-        query_limited_information, still_active, access_denied = 0x1000, 259, 5
-        handle = kernel32.OpenProcess(query_limited_information, False, pid)
-        if not handle:
-            return ctypes.get_last_error() == access_denied
-        try:
-            code = wintypes.DWORD()
-            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
-                return True
-            return code.value == still_active
-        finally:
-            kernel32.CloseHandle(handle)
-    try:
-        os.kill(pid, 0)
-    except PermissionError:
-        return True  # exists, owned by another user
-    except OSError:
-        return False
-    return True
-
-
 def _default_remove(path: str) -> bool:
     try:
         os.remove(path)
@@ -552,99 +164,12 @@ def _default_remove(path: str) -> bool:
         return False
 
 
-# A file being copied to an output folder on another volume has this name
-# prefix until it is complete.
-PARTIAL_PREFIX = ".deepunzip-part-"
-# How many numbered names a move tries when other writers keep taking them.
-_MAX_NAME_ATTEMPTS = 100
-
-
-def _publish(source: str, destination: str) -> None:
-    """Rename `source` to `destination`, never replacing a file already there.
-
-    Another run may publish a file of the same name between the check for a
-    free name and the move; it then keeps its file and this one raises
-    FileExistsError. On Windows a rename refuses an existing destination. On
-    other systems a rename would replace it, so the file is hard-linked under
-    the new name, which fails if the name is taken, and the old name removed.
-    Where hard links are not possible (some file systems, a symbolic link)
-    the name is first reserved with an empty file created exclusively, which
-    only this writer can then replace.
-    """
-    if sys.platform == "win32":
-        os.rename(source, destination)
-        return
-    if not os.path.islink(source):
-        try:
-            os.link(source, destination, follow_symlinks=False)
-        except FileExistsError:
-            raise
-        except OSError as error:
-            if error.errno == errno.EXDEV:
-                raise
-        else:
-            try:
-                os.unlink(source)
-            except OSError:
-                with contextlib.suppress(OSError):
-                    os.unlink(destination)
-                raise
-            return
-    # The empty placeholder reserves the name: FileExistsError if it is
-    # taken; only this writer then replaces it.
-    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0)
-    os.close(os.open(destination, flags, 0o600))
-    try:
-        os.replace(source, destination)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            os.unlink(destination)
-        raise
-
-
-def _copy_complete(source: str, destination: str) -> None:
-    """Copy a file so that `destination` exists only once it is complete."""
-    folder = os.path.dirname(destination)
-    partial = os.path.join(folder, PARTIAL_PREFIX + uuid.uuid4().hex[:8])
-    try:
-        if os.path.islink(source):
-            os.symlink(os.readlink(source), partial)
-        else:
-            shutil.copy2(source, partial)
-        _publish(partial, destination)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            os.remove(partial)
-        raise
-
-
-def move_file(source: str, destination: str) -> None:
-    """Move a file to the output; it is under its final name only when complete.
-
-    On the same volume the move is a rename. A rename cannot reach another
-    volume: the file is then copied under a temporary name in the destination
-    folder and renamed when the copy is complete, and a failed copy removes
-    the temporary file. A partial file under the final name would pass for a
-    different file of that name in the next run. Neither way replaces a file
-    that is already under `destination`: FileExistsError, nothing moved.
-    """
-    try:
-        _publish(source, destination)
-        return
-    except FileExistsError:
-        raise
-    except OSError:
-        pass  # another volume, most likely; a copy tells the real reason
-    _copy_complete(source, destination)
-    os.unlink(source)
-
-
 # ------------------------------
 # The pool
 # ------------------------------
 
 
-class WorkPool:
+class WorkPool(SetAssembly):
     """Extract every source of one input root (see module docstring)."""
 
     def __init__(
@@ -686,7 +211,7 @@ class WorkPool:
         self._by_id: dict[int, WorkItem] = {}
         self._next_id = 1
         self._key_versions: dict[tuple[str, str], int] = {}
-        self._sets: dict[int, _SetState] = {}
+        self._sets: dict[int, SetState] = {}
         self._skip_all = False
         self._assembly_count = 0
         # Set when a relocated volume could not be moved back (see _restore).
@@ -988,7 +513,7 @@ class WorkPool:
             # A set primary falling back to a container was already asked once.
             outcome = self._with_prompt(item.path, outcome, attempt)
         if outcome.ok:
-            files = _list_files(dest)
+            files = list_files(dest)
             if not files:
                 shutil.rmtree(dest, ignore_errors=True)
                 self._unresolve(item, "empty")
@@ -1040,7 +565,7 @@ class WorkPool:
             # A caller that cancels also ends its prompt; whatever that
             # prompt returned is not tried.
             self._stop_if_cancelled()
-            if isinstance(answer, _SkipAll):
+            if isinstance(answer, SkipAll):
                 self._skip_all = True
                 break
             if answer is None:
@@ -1078,334 +603,7 @@ class WorkPool:
         if os.path.exists(item.path) and not self.remove(item.path):
             item.keep_in_output = True
 
-    # ---------- multipart sets ----------
-
-    def _primaries(self) -> list[WorkItem]:
-        return sorted(
-            (
-                i
-                for i in self._pending(Kind.VOLUME)
-                if i.volume is not None and i.volume.is_primary
-            ),
-            key=lambda i: i.path,
-        )
-
-    def _assemble_ready_sets(self) -> bool:
-        attempted = False
-        for primary in self._primaries():
-            if primary.state is not State.PENDING or primary.volume is None:
-                continue
-            state = self._sets.setdefault(primary.id, _SetState())
-            version = self._key_versions.get(primary.volume.key, 0)
-            retry_password = (
-                state.password_failures > 0
-                and state.password_epoch != self._password_epoch
-            )
-            if state.version == version and not retry_password:
-                continue
-            self._checkpoint()
-            state.version = version
-            state.password_epoch = self._password_epoch
-            attempted = True
-            if primary.depth > self.max_depth:
-                self._unresolve(primary, "max depth")
-                continue
-            self._attempt_set(primary, state, None)
-        return attempted
-
-    def _attempt_set(
-        self, primary: WorkItem, state: _SetState, password: Optional[str]
-    ) -> bool:
-        assert primary.volume is not None
-        self.emit(ItemStarted(primary))
-        key = primary.volume.key
-        members = {
-            os.path.abspath(i.path): i
-            for i in self._pending(Kind.VOLUME)
-            if i.volume is not None and i.volume.key == key
-        }
-        candidates = [
-            c
-            for c in (ma.Candidate.from_path(p, i.volume) for p, i in members.items())
-            if c is not None
-        ]
-        primary_candidate = ma.Candidate.from_path(primary.path, primary.volume)
-        if primary_candidate is None:
-            return False
-        combinations = ma.iter_combinations(primary_candidate, candidates, self.root)
-        for examined, (_scope, combo) in enumerate(combinations):
-            if examined >= ma.MAX_COMBINATIONS_PER_ATTEMPT:
-                self._unresolve(primary, "too many combinations")
-                return False
-            if ma.prefilter(combo) is not None:
-                continue
-            volumes = [members[c.path] for c in combo]
-            if self._try_volumes(primary, volumes, state, password):
-                return True
-            if primary.state is State.UNRESOLVED:
-                return False
-        return False
-
-    def _probe_budget_left(self, primary: WorkItem, state: _SetState) -> bool:
-        if state.probes >= self.max_attempts:
-            self._unresolve(primary, "too many combinations")
-            return False
-        state.probes += 1
-        return True
-
-    def _try_volumes(
-        self,
-        primary: WorkItem,
-        volumes: list[WorkItem],
-        state: _SetState,
-        password: Optional[str],
-    ) -> bool:
-        self._stop_if_cancelled()  # before any volume moves
-        if not self._probe_budget_left(primary, state):
-            return False
-        # Create the destination before any volume moves away, so it can never
-        # take a path that a temporarily relocated volume must return to.
-        dest = self._container_dest(primary)
-        moved: list[tuple[WorkItem, str]] = []
-        success = False
-        # 7-Zip used fewer volumes than chosen: retry with only those, once this
-        # attempt is fully undone (never consume a volume 7-Zip did not use).
-        retry_with: Optional[list[WorkItem]] = None
-        files: list[str] = []
-        extracted_ref: PasswordRef = None
-        try:
-            try:
-                self._assemble(volumes, moved)
-            except OSError as error:
-                # A locked volume: undo the moves made so far (finally) and
-                # treat the combination as failed instead of aborting the run.
-                state.other_failures += 1
-                state.last_status = "failed"
-                self.emit(
-                    Notice(
-                        "warning",
-                        "notice.move_failed",
-                        {"name": primary.name, "error": error},
-                    )
-                )
-                return False
-            probe = self.engine.probe(primary.path, password)
-            state.last_status = probe.status
-            used_count = _volumes_used(primary, probe.volumes, len(volumes))
-            if not probe.ok:
-                if probe.status == "password":
-                    state.password_failures += 1
-                elif probe.status != "missing_volume":
-                    state.other_failures += 1
-            elif used_count < len(volumes):
-                used = volumes[:used_count]
-                if len(used) == 1 and primary.volume and primary.volume.ambiguous:
-                    state.other_failures += 1
-                else:
-                    retry_with = used
-            else:
-                extracted = self.engine.extract(primary.path, dest, probe.password)
-                extracted_ref = extracted.password_ref
-                files = _list_files(dest) if extracted.ok else []
-                if files:
-                    success = True
-                elif extracted.status == "password":
-                    state.password_failures += 1
-                else:
-                    state.other_failures += 1
-                    state.last_status = (
-                        extracted.status if not extracted.ok else "empty"
-                    )
-        finally:
-            self._restore(moved, success)
-            if not success:
-                shutil.rmtree(dest, ignore_errors=True)
-        if retry_with is not None:
-            return self._try_volumes(primary, retry_with, state, password)
-        if not success:
-            return False
-
-        ref: PasswordRef = "entered" if password is not None else None
-        if ref is None:
-            # The probe may not know the password (readable headers).
-            ref = extracted_ref if extracted_ref is not None else probe.password_ref
-        for volume in volumes:
-            volume.state = State.CONSUMED
-            volume.password_ref = ref
-        # Compare leftovers against the used volumes before those are removed.
-        duplicates = self._mark_duplicates(volumes)
-        for volume in volumes:
-            if not volume.is_source:
-                self._discard_derived(volume)
-        rel_base = dest if primary.is_source else primary.rel_base
-        depth = max(v.depth for v in volumes) + 1
-        # Duplicates stand in for the used volumes: their sources must outlive
-        # an unresolved output just the same.
-        parents = tuple(v.id for v in volumes + duplicates)
-        self._take_in(files, Origin.DERIVED, parents, depth, rel_base)
-        assert primary.volume is not None
-        self._bump(primary.volume.key)
-        self.emit(SetAssembled(primary, tuple(volumes), len(files)))
-        return True
-
-    def _assemble(
-        self, volumes: list[WorkItem], moves: list[tuple[WorkItem, str]]
-    ) -> None:
-        """Bring the chosen volumes together so 7-Zip sees exactly them.
-
-        Each move made is appended to `moves` as soon as it happens, so
-        `_restore` can undo them even if a later move fails. When the volumes
-        already share a folder with no other same-set file in it, nothing moves.
-        """
-        if self._in_place(volumes):
-            return
-        self._assembly_count += 1
-        folder = os.path.join(
-            self.work_dir, ASSEMBLY_DIR_NAME, str(self._assembly_count)
-        )
-        os.makedirs(folder, exist_ok=True)
-        for volume in volumes:
-            original = volume.path
-            target = os.path.join(folder, os.path.basename(original))
-            if volume.is_source:
-                self.relocations.record(original, target)
-            try:
-                shutil.move(original, target)
-            except OSError:
-                if volume.is_source:
-                    self.relocations.clear(target)
-                raise
-            volume.path = target
-            moves.append((volume, original))
-
-    def _restore(self, moves: list[tuple[WorkItem, str]], success: bool) -> None:
-        """Move every relocated volume back where it came from.
-
-        A volume that cannot be moved back stays where it is, with its
-        relocation entry kept for recovery; the work directory is then kept
-        so it is never removed along with that volume.
-        """
-        folders = set()
-        for volume, original in moves:
-            folders.add(os.path.dirname(volume.path))
-            try:
-                shutil.move(volume.path, original)
-            except OSError:
-                self._keep_work_dir = True
-                continue
-            if volume.is_source:
-                self.relocations.clear(volume.path)
-            volume.path = original
-        for folder in folders:
-            try:
-                os.rmdir(folder)
-            except OSError:
-                pass
-
-    def _in_place(self, volumes: list[WorkItem]) -> bool:
-        folders = {_norm(os.path.dirname(v.path)) for v in volumes}
-        if len(folders) != 1:
-            return False
-        folder = os.path.dirname(volumes[0].path)
-        chosen = {_norm(v.path) for v in volumes}
-        key = volumes[0].volume.key if volumes[0].volume else None
-        for name in os.listdir(folder):
-            parsed = ma.parse_volume_name(name)
-            if (
-                parsed is not None
-                and parsed.key == key
-                and _norm(os.path.join(folder, name)) not in chosen
-            ):
-                return False
-        return True
-
-    def _mark_duplicates(self, consumed: list[WorkItem]) -> list[WorkItem]:
-        key = consumed[0].volume.key if consumed[0].volume else None
-        leftovers = {
-            os.path.abspath(i.path): i
-            for i in self._pending(Kind.VOLUME)
-            if i.volume is not None and i.volume.key == key
-        }
-        used = [
-            c
-            for c in (ma.Candidate.from_path(v.path, v.volume) for v in consumed)
-            if c is not None
-        ]
-        rest = [
-            c
-            for c in (ma.Candidate.from_path(p, i.volume) for p, i in leftovers.items())
-            if c is not None
-        ]
-        duplicates = [leftovers[d.path] for d in ma.find_duplicates(used, rest)]
-        for item in duplicates:
-            item.state = State.CONSUMED
-            item.reason = "duplicate"
-            if not item.is_source:
-                self._discard_derived(item)
-        return duplicates
-
-    # ---------- quiescence ----------
-
-    def _prompt_deferred_sets(self) -> bool:
-        if self.prompt is None or self._skip_all:
-            return False
-        for primary in self._primaries():
-            state = self._sets.get(primary.id)
-            if state is None or state.prompted:
-                continue
-            if state.password_failures == 0 or state.other_failures:
-                continue
-            if self._sync_passwords():
-                return True  # the list grew: retry the sets before asking
-            self._checkpoint()
-            state.prompted = True
-            self.emit(PromptNeeded(primary.path))
-            answer = self.prompt(primary.path)
-            self._stop_if_cancelled()  # the answer is not tried (see _with_prompt)
-            if isinstance(answer, _SkipAll):
-                self._skip_all = True
-                return self._sync_passwords()
-            if answer is None:
-                if self._sync_passwords():
-                    return True  # added while the prompt was open
-                continue
-            if self._attempt_set(primary, state, answer):
-                self._learn(answer)
-                return True
-        return False
-
-    def _fall_back_to_containers(self) -> bool:
-        """Open ambiguous primaries whose set failed as single containers."""
-        fell_back = False
-        for primary in self._primaries():
-            if (
-                primary.volume is not None
-                and primary.volume.ambiguous
-                and not primary.tried_as_container
-            ):
-                primary.kind = Kind.CONTAINER
-                fell_back = True
-        return fell_back
-
-    def _fail_remaining(self) -> None:
-        for item in self.items:
-            if item.state is not State.PENDING:
-                continue
-            if item.kind is not Kind.VOLUME or item.volume is None:
-                self._unresolve(item, "error")
-                continue
-            if not item.volume.is_primary:
-                self._unresolve(item, "unmatched volume")
-                continue
-            state = self._sets.get(item.id)
-            if state is None or state.probes == 0:
-                self._unresolve(item, "missing volume")
-            elif state.password_failures and not state.other_failures:
-                self._unresolve(item, "password")
-            elif state.last_status == "missing_volume":
-                self._unresolve(item, "missing volume")
-            else:
-                self._unresolve(item, "assembly failed")
+    # ---------- multipart sets: pool_assembly.SetAssembly ----------
 
     # ---------- finalization ----------
 
@@ -1440,7 +638,7 @@ class WorkPool:
         )
 
     def _move_to_output(
-        self, item: WorkItem, digests: dict[str, str], copies: _NumberedCopies
+        self, item: WorkItem, digests: dict[str, str], copies: NumberedCopies
     ) -> bool:
         """Move `item` to the output, or skip it if an identical file is there.
 
@@ -1453,7 +651,7 @@ class WorkPool:
             for existing in copies.of(destination):
                 if inside_work_dir(existing) or self._leaves_output(existing):
                     continue  # not a lasting file of this output folder
-                if _same_content(item.path, existing, digests):
+                if same_content(item.path, existing, digests):
                     with contextlib.suppress(OSError):
                         os.remove(item.path)
                     item.output_path = existing
@@ -1468,7 +666,7 @@ class WorkPool:
             os.makedirs(os.path.dirname(destination), exist_ok=True)
         except OSError:
             return False
-        for _attempt in range(_MAX_NAME_ATTEMPTS):
+        for _attempt in range(MAX_NAME_ATTEMPTS):
             try:
                 self.mover(item.path, destination)
                 break
@@ -1533,7 +731,7 @@ class WorkPool:
         """Move outputs and unresolved derived items out; True if work dir kept."""
         failed = False
         digests: dict[str, str] = {}
-        copies = _NumberedCopies()
+        copies = NumberedCopies()
         for item in self.items:
             if item.is_source or not os.path.exists(item.path):
                 continue
@@ -1576,10 +774,14 @@ class WorkPool:
                 result.kept_sources.append(source.path)
 
     def _remove_empty_parents(self, folder: str) -> None:
-        protected = {_norm(self.root), _norm(self.output_dir), _norm(self.work_dir)}
+        protected = {
+            norm_path(self.root),
+            norm_path(self.output_dir),
+            norm_path(self.work_dir),
+        }
         current = folder
-        while _norm(current) not in protected and _norm(current).startswith(
-            _norm(self.root)
+        while norm_path(current) not in protected and norm_path(current).startswith(
+            norm_path(self.root)
         ):
             try:
                 os.rmdir(current)
