@@ -2,15 +2,11 @@
 
 import re
 
-from deepunzip.modules.regex import multipart_regex, first_part_regex
+from deepunzip.modules.regex import multipart_regex
 
 
 def _is_multipart(name: str) -> bool:
     return bool(re.search(multipart_regex, name, re.IGNORECASE))
-
-
-def _is_first_part(name: str) -> bool:
-    return bool(re.search(first_part_regex, name, re.IGNORECASE))
 
 
 class TestMultipartRegex:
@@ -62,19 +58,3 @@ class TestMultipartRegex:
         # Only zero-padded 3+ digit volume suffixes count (what 7-Zip emits).
         for name in ["a.zip.1", "a.zip.01", "a.iso.1"]:
             assert not _is_multipart(name), name
-
-
-class TestFirstPartRegex:
-    """first_part_regex marks only the unambiguous numbered entry point."""
-
-    def test_existing_first_parts_match(self):
-        for name in ["a.7z.001", "a.tar.gz.001", "a.part1.rar"]:
-            assert _is_first_part(name), name
-
-    def test_generic_numbered_first_part_matches(self):
-        for name in ["a.zip.001", "a.rar.001", "a.iso.001"]:
-            assert _is_first_part(name), name
-
-    def test_continuations_are_not_first_parts(self):
-        for name in ["a.zip.002", "a.7z.002", "a.z01", "a.r00", "a.part2.rar"]:
-            assert not _is_first_part(name), name

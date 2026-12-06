@@ -48,18 +48,3 @@ multipart_regex = (
     r"|part\d+\.rar"
     r")$"
 )
-
-# Check if it's an unambiguous extraction entry point of a multipart archive.
-# These patterns match the file 7-Zip needs to be invoked on to extract the set:
-# - .7z.001, .tar.gz.001, etc. (first split-volume of .7z/.tar.*)
-# - .part1.rar (first volume of standard RAR multi-volume)
-# Note: .rar and .zip are NOT included here because they are ambiguous (could
-# be standalone or the entry point of a spanned set). They are still treated
-# as the highest-priority main archive for spanned ZIP / volume RAR sets via
-# explicit handling in ArchiveGroup.add_file (which knows the full file list).
-# - .<ext>.001 (first volume of a 7-Zip generic numbered split, 3+ digits)
-# IMPORTANT: .r00 and .z01 are intentionally excluded — they are continuation
-# parts, not extraction entry points; 7-Zip must be invoked on .rar / .zip.
-first_part_regex = (
-    r"\.(?:7z\.0*1|tar\.(?:gz|bz2|xz)\.0*1|[A-Za-z0-9]+\.0{2,}1|part0*1\.rar)$"
-)
