@@ -72,7 +72,7 @@
 3. macOS / Linux：在终端运行（macOS 上第一次运行前同样要去掉隔离属性）：
 
    ```bash
-   tar -xzf deepunzip-v3.0.1-macos-arm64.tar.gz
+   tar -xzf deepunzip-v3.1.0-macos-arm64.tar.gz
    ./deepunzip ~/Downloads/资源
    ```
 
@@ -174,15 +174,15 @@ deepunzip [选项] <文件或文件夹>...
 
 | 平台 | 命令行程序 | 图形界面程序 |
 | --- | --- | --- |
-| Windows x64 | `deepunzip-v3.0.1-windows-x64.zip` | `deepunzip-gui-v3.0.1-windows-x64.zip` |
-| macOS Intel | `deepunzip-v3.0.1-macos-x64.tar.gz` | `deepunzip-gui-v3.0.1-macos-x64.tar.gz` |
-| macOS Apple Silicon | `deepunzip-v3.0.1-macos-arm64.tar.gz` | `deepunzip-gui-v3.0.1-macos-arm64.tar.gz` |
-| Linux x64 | `deepunzip-v3.0.1-linux-x64.tar.gz` | `deepunzip-gui-v3.0.1-linux-x64.tar.gz` |
-| Linux ARM64 | `deepunzip-v3.0.1-linux-arm64.tar.gz` | `deepunzip-gui-v3.0.1-linux-arm64.tar.gz` |
+| Windows x64 | `deepunzip-v3.1.0-windows-x64.zip` | `deepunzip-gui-v3.1.0-windows-x64.zip` |
+| macOS Intel | `deepunzip-v3.1.0-macos-x64.tar.gz` | `deepunzip-gui-v3.1.0-macos-x64.tar.gz` |
+| macOS Apple Silicon | `deepunzip-v3.1.0-macos-arm64.tar.gz` | `deepunzip-gui-v3.1.0-macos-arm64.tar.gz` |
+| Linux x64 | `deepunzip-v3.1.0-linux-x64.tar.gz` | `deepunzip-gui-v3.1.0-linux-x64.tar.gz` |
+| Linux ARM64 | `deepunzip-v3.1.0-linux-arm64.tar.gz` | `deepunzip-gui-v3.1.0-linux-arm64.tar.gz` |
 
 每个包都带有自己的 7-Zip 和许可证文件，图形界面包另外带有 Qt for Python 的许可证文本（`licenses/pyside6/`）。Windows 和 Linux 的图形界面程序是单个文件，每次启动时先把自带的库解到临时文件夹，所以启动比直接运行慢一两秒；macOS 版是 `DeepUnzip.app`。Release 页面的 `SHA256SUMS` 列出全部十个包的校验值。Linux 版在 Ubuntu 24.04 上构建。7-Zip 的来源和校验值见 [7z/README.md](7z/README.md)。
 
-这一版的变化见[发布说明](docs/releaseNotes/v3.0.1.md)。
+这一版的变化见[发布说明](docs/releaseNotes/v3.1.0.md)。
 
 ## 常见问题
 
