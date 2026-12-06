@@ -4,15 +4,15 @@
 
 The tool MUST recognize files named `name.{ext}.NNN` (a zero-padded numeric suffix of 3 or more digits) as one 7-Zip generic volume split, for any base extension `{ext}` (e.g. `zip`, `rar`, `iso`, `bin`). `parse_volume_name` MUST give all parts of the set the same volume key, and the `.001` part (the lowest numbered volume) MUST be the only primary, regardless of the order the files are seen. The existing behavior for `name.7z.NNN` and `name.tar.{gz,bz2,xz}.NNN` MUST be preserved unchanged.
 
-#### Scenario: Split ZIP volumes form one set with the .001 as primary
+#### Scenario: Split ZIP volumes group with the .001 as primary
 - **WHEN** `parse_volume_name` parses `a.zip.001` and `a.zip.002`
 - **THEN** both have the same key, and only `a.zip.001` is primary
 
-#### Scenario: Split RAR volumes form one set with the .001 as primary
+#### Scenario: Split RAR volumes group with the .001 as primary
 - **WHEN** `parse_volume_name` parses `a.rar.001` and `a.rar.002`
 - **THEN** both have the same key, and only `a.rar.001` is primary
 
-#### Scenario: Split ISO (arbitrary extension) volumes form one set with the .001 as primary
+#### Scenario: Split ISO (arbitrary extension) volumes group with the .001 as primary
 - **WHEN** `parse_volume_name` parses `a.iso.001` and `a.iso.002`
 - **THEN** both have the same key, and only `a.iso.001` is primary
 
@@ -20,7 +20,7 @@ The tool MUST recognize files named `name.{ext}.NNN` (a zero-padded numeric suff
 - **WHEN** `parse_volume_name` parses `a.7z.001` and `a.tar.gz.001`
 - **THEN** `a.7z.001` yields base `a` and family `7z`, and `a.tar.gz.001` yields base `a` and family `tar.gz`
 
-#### Scenario: Primary selection is independent of order
+#### Scenario: Primary selection is independent of insertion order
 - **WHEN** `a.zip.002` is seen before `a.zip.001`
 - **THEN** `a.zip.001` is still the primary of the set
 
@@ -35,7 +35,7 @@ the output like other multipart continuations.
 - **WHEN** recursive extraction encounters `name.zip.002` among extracted files
 - **THEN** it joins its multipart set or is preserved as an unmatched volume, and is not extracted as a nested archive
 
-#### Scenario: Continuation is never a primary
+#### Scenario: Continuation cannot win primary selection
 - **WHEN** `parse_volume_name` parses `a.iso.002`
 - **THEN** it is not primary, and its index is 2
 
@@ -45,7 +45,7 @@ A set named `name.zipx` plus `name.zx01`, `name.zx02`, … MUST be recognized as
 single multipart set: `parse_volume_name` gives every part the same key,
 `name.zipx` is the primary, and the `.zxNN` files are continuations.
 
-#### Scenario: ZIPX split set has .zipx as primary
+#### Scenario: ZIPX split set groups with .zipx as primary
 - **WHEN** `parse_volume_name` parses `a.zipx`, `a.zx01` and `a.zx02`
 - **THEN** all three have the same key, and only `a.zipx` is primary
 
@@ -55,7 +55,7 @@ A set named `name.arj` plus `name.a01`, `name.a02`, … MUST be recognized as a
 single multipart set: `parse_volume_name` gives every part the same key,
 `name.arj` is the primary, and the `.aNN` files are continuations.
 
-#### Scenario: ARJ multi-volume set has .arj as primary
+#### Scenario: ARJ multi-volume set groups with .arj as primary
 - **WHEN** `parse_volume_name` parses `a.arj`, `a.a01` and `a.a02`
 - **THEN** all three have the same key, and only `a.arj` is primary
 
@@ -68,7 +68,7 @@ bundled 7-Zip engine cannot decode ACE, extraction of such a set MUST fail
 through the normal failure path and the source parts MUST be retained (no
 deletion).
 
-#### Scenario: ACE multi-volume set has .ace as primary
+#### Scenario: ACE multi-volume set groups with .ace as primary
 - **WHEN** `parse_volume_name` parses `a.ace`, `a.c00` and `a.c01`
 - **THEN** all three have the same key, and only `a.ace` is primary
 
