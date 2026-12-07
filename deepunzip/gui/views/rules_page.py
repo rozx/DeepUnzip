@@ -140,9 +140,7 @@ class RuleList(QFrame):
         for shown in self._cards.values():
             self._layout.removeWidget(shown)
         for rule_id in [known for known in self._cards if known not in order]:
-            gone = self._cards.pop(rule_id)
-            gone.setParent(None)
-            gone.deleteLater()
+            widgets.discard(self._cards.pop(rule_id))
         for position, rule_id in enumerate(order):
             if rule_id not in self._cards:
                 card = RuleCard(rule_id)
