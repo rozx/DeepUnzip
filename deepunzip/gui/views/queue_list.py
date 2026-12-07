@@ -142,9 +142,7 @@ class QueueList(QFrame):
         for shown in self._cards.values():
             self._layout.removeWidget(shown)
         for entry_id in [known for known in self._cards if known not in order]:
-            gone = self._cards.pop(entry_id)
-            gone.setParent(None)
-            gone.deleteLater()
+            widgets.discard(self._cards.pop(entry_id))
         for position, entry_id in enumerate(order):
             if entry_id not in self._cards:
                 card = EntryCard(entry_id)

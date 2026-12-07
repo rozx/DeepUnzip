@@ -23,6 +23,7 @@ from deepunzip.modules.events import (
     SetAssembled,
 )
 from deepunzip.modules.pool_types import (
+    UNUSED_VOLUME,
     Engine,
     Kind,
     Origin,
@@ -80,6 +81,7 @@ class SetAssembly:
         items: list[WorkItem]
         _key_versions: dict[tuple[str, str], int]
         _sets: dict[int, SetState]
+        _extracted_sets: list[tuple[WorkItem, ...]]
         _skip_all: bool
         _assembly_count: int
         _keep_work_dir: bool
@@ -264,6 +266,7 @@ class SetAssembly:
         for volume in volumes:
             volume.state = State.CONSUMED
             volume.password_ref = ref
+        self._extracted_sets.append(tuple(volumes))
         # Compare leftovers against the used volumes before those are removed.
         duplicates = self._mark_duplicates(volumes)
         for volume in volumes:
@@ -376,6 +379,38 @@ class SetAssembly:
                 self._discard_derived(item)
         return duplicates
 
+    def _superseded(self, item: WorkItem) -> bool:
+        """True for a volume that a set beside it extracted without.
+
+        A set that extracted has a volume with this volume's number, and one
+        of the set's volumes is from this volume's folder: `X.7z.002` beside
+        `X.7z.001`, when the real volume 2 came out of another archive (some
+        uploads put a file of that name there, and unpacking by hand would
+        overwrite it). A volume in another folder is not judged: it may be
+        what is left of another archive with the same name.
+        """
+        assert item.volume is not None
+        folder = norm_path(os.path.dirname(item.path))
+        for volumes in self._extracted_sets:
+            same_number = any(
+                used.volume is not None
+                and used.volume.key == item.volume.key
+                and used.volume.index == item.volume.index
+                for used in volumes
+            )
+            if same_number and any(
+                norm_path(os.path.dirname(used.path)) == folder for used in volumes
+            ):
+                return True
+        return False
+
+    def _keep_unused(self, item: WorkItem) -> None:
+        """A volume nothing needed is no failure: a source stays where it is,
+        a derived one goes to the output, and the run says which file."""
+        item.state = State.KEPT if item.is_source else State.FINAL
+        item.reason = UNUSED_VOLUME
+        self.emit(Notice("info", "notice.unused_volume", {"name": item.name}))
+
     # ---------- quiescence ----------
 
     def _prompt_deferred_sets(self) -> bool:
@@ -427,7 +462,10 @@ class SetAssembly:
                 self._unresolve(item, "error")
                 continue
             if not item.volume.is_primary:
-                self._unresolve(item, "unmatched volume")
+                if self._superseded(item):
+                    self._keep_unused(item)
+                else:
+                    self._unresolve(item, "unmatched volume")
                 continue
             state = self._sets.get(item.id)
             if state is None or state.probes == 0:

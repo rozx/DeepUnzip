@@ -132,8 +132,8 @@ The system SHALL keep the following outside the rule set, and no rule list SHALL
 
 - a file whose name is already a proper archive or volume name SHALL NOT be renamed;
 - a rename decided by a rule SHALL, when the file's name does not contain `.7z`, `.rar` or `.zip`, be applied only if the file's content carries an archive signature; the file's name SHALL NOT count as that evidence;
-- a name with stray characters inside its archive extension or part number SHALL be repaired to a volume name when the result is unambiguous, whether or not any rule matches. This name repair does not ask for a signature, because a volume after the first carries none;
-- a whole archive whose name goes on after `.7z`, `.rar` or `.zip` with junk that neither continues the extension (a letter or a digit) nor holds another extension (no dot anywhere in it) SHALL be renamed to end at that extension, whether or not any rule matches, but only if the file's content carries an archive signature: a whole archive always has one;
+- a name with stray characters inside its archive extension or part number SHALL be repaired to a volume name when the result is unambiguous, whether or not any rule matches. This name repair does not ask for a signature, because a volume after the first carries none. It SHALL read an archive extension only where the name has one: right after a dot, with no letter or digit going on after it, and with nothing between its letters but stray characters, which are neither a dot nor an ASCII letter or digit. The letters of an archive extension inside ordinary words SHALL NOT count, and a file whose name holds them SHALL NOT be renamed;
+- a whole archive whose name goes on after `.7z`, `.rar` or `.zip` with junk that neither continues the extension (a letter or a digit) nor holds another extension (no dot anywhere in it) SHALL be renamed to end at that extension, whether or not any rule matches, but only if the file's content carries an archive signature: a whole archive always has one. For a name that ends at `.zip`, the zip end record at the end of the file SHALL count as that evidence as well, at the place where its own comment length says the file ends: the `.zip` file of a split zip is its last volume and has no signature at its start;
 - a rename SHALL NOT produce a name that ends in `.auto`, SHALL NOT produce a path outside the folder the file is in, and SHALL NOT produce a numbered volume with the number zero, because numbered volumes start at 1; when a rule yields such a result the system SHALL refuse it and go on to the next rule, and then to the name repair.
 
 #### Scenario: Catch-all user rule
@@ -195,6 +195,32 @@ The system SHALL keep the following outside the rule set, and no rule list SHALL
 #### Scenario: Rule type with a path separator
 - **WHEN** a rule list holds a rule whose `type` is `7z/../x`
 - **THEN** the list SHALL be invalid
+
+#### Scenario: Letters of an archive extension in ordinary words
+- **GIVEN** a PNG image named `Zoo - Polar Bear Park (10).png`
+- **WHEN** its folder is extracted
+- **THEN** the file SHALL keep its name, and SHALL NOT become `Zoo - Polarar.r10`
+
+#### Scenario: An archive word inside a longer word, after a dot
+- **GIVEN** files named `my.guitar (123).mp3` and `notes.rare photo (123).jpg`
+- **WHEN** their folder is extracted
+- **THEN** both SHALL keep their names
+
+#### Scenario: The extension is read after the dot
+- **GIVEN** a file named `library.part2.r删ar`
+- **WHEN** its folder is extracted
+- **THEN** the file SHALL be renamed to `library.part2.rar`
+
+#### Scenario: Last volume of a split zip with junk after its extension
+- **GIVEN** `1.z01` to `1.z05`, and the last volume named `1.zip删除`, which has no signature at its start and ends with the zip end record
+- **WHEN** their folder is extracted
+- **THEN** the last volume SHALL be renamed to `1.zip`
+- **AND** the six volumes SHALL be extracted as one set
+
+#### Scenario: A zip end record that is not at the end
+- **GIVEN** a file named `1.zip删除` that holds the bytes of a zip end record followed by other data, and no archive signature
+- **WHEN** its folder is extracted
+- **THEN** the file SHALL keep its name
 
 ### Requirement: Test a rule list against a real file
 The system SHALL be able to report, for a given file and a given rule list, what would happen to the file: that a named rule would rename it and to what name, that the name repair would rename it and to what name, or that it would not be renamed. When the rule list itself is not valid, the answer SHALL be the list's problems instead, and the file SHALL NOT be examined. The reported name SHALL be the name before collision handling. The answer SHALL include every behaviour above, so it SHALL read the file's content when needed, and it SHALL NOT rename or change the file.

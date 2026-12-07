@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "deepunzip"
-version = "3.1.0"
+version = "3.2.0"
 description = "DeepUnzip extracts nested, password-protected, multipart and disguised archives in one pass."
 authors = ["Rozx <lisida900710@gmail.com>"]
 readme = "README.md"

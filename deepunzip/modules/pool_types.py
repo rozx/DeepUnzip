@@ -15,6 +15,10 @@ from deepunzip.modules import multipart_assembly as ma
 # Reason of an item that a cancel left unfinished (see WorkPool._mark_cancelled).
 CANCELLED = "cancelled"
 
+# Reason of a volume that its set extracted without (see
+# SetAssembly._keep_unused): not a failure, the file is kept.
+UNUSED_VOLUME = "unused volume"
+
 
 class Origin(Enum):
     SOURCE = "source"

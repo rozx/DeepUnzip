@@ -127,14 +127,30 @@ def scroll(content: QWidget) -> QScrollArea:
     return area
 
 
+def discard(widget: QWidget) -> None:
+    """Take a widget that is no longer shown out of its parent, for good.
+
+    Hidden first, and that order matters. A widget added to the layout of a
+    parent that is on screen is not shown at once: Qt queues the show. Taken
+    from its parent before that show ran, it would have none when it runs,
+    and a widget without a parent is shown as a window of its own. That
+    happens when a list is rebuilt twice before the event loop runs again
+    (a burst of updates from the worker, as after a cancel): every line of
+    the first build flashed up as a window. Qt leaves a widget alone that
+    was hidden explicitly.
+    """
+    widget.hide()
+    widget.setParent(None)
+    widget.deleteLater()
+
+
 def clear(layout: QLayout) -> None:
     """Remove everything from `layout`."""
     while layout.count():
         item = layout.takeAt(0)
         widget = item.widget() if item is not None else None
         if widget is not None:
-            widget.setParent(None)
-            widget.deleteLater()
+            discard(widget)
 
 
 class ElidedLabel(QLabel):
@@ -185,14 +201,22 @@ class ElidedLabel(QLabel):
 
 
 class Lines(QFrame):
-    """A column of one-line texts, each with a tone; rebuilt only when the
-    lines change."""
+    """A column of one-line texts, each with a tone; changed only when the
+    lines change, and then row by row.
+
+    The rows are kept: a list that grows by one line (the archives of a run,
+    its messages) gets one new label, and a row whose line is the same is
+    not touched. Building every row again for each line added made a run
+    with many lines slower with every line, and a burst of such updates
+    stopped the window for minutes.
+    """
 
     def __init__(self, mono: bool = True) -> None:
         super().__init__()
         self.setProperty("role", "plain")
         self._mono = mono
         self._shown: Optional[tuple[tuple[str, str], ...]] = None
+        self._rows: list[QLabel] = []
         self._layout = QVBoxLayout(self)
         self._layout.setContentsMargins(0, 0, 0, 0)
         self._layout.setSpacing(6)
@@ -202,13 +226,33 @@ class Lines(QFrame):
         wanted = tuple(lines)
         if wanted == self._shown:
             return
+        shown = self._shown or ()
         self._shown = wanted
-        clear(self._layout)
-        for text, tone in wanted:
-            if self._mono:
-                self._layout.addWidget(ElidedLabel(text, tone=tone))
-            else:
-                self._layout.addWidget(label(text, tone=tone, wrap=True))
+        for index, line in enumerate(wanted):
+            if index >= len(self._rows):
+                row = self._new_row(*line)
+                self._rows.append(row)
+                self._layout.addWidget(row)
+            elif line != shown[index]:
+                self._change_row(self._rows[index], *line)
+        for row in self._rows[len(wanted) :]:
+            self._layout.removeWidget(row)
+            discard(row)
+        del self._rows[len(wanted) :]
+
+    def _new_row(self, text: str, tone: str) -> QLabel:
+        if self._mono:
+            return ElidedLabel(text, tone=tone)
+        return label(text, tone=tone, wrap=True)
+
+    def _change_row(self, row: QLabel, text: str, tone: str) -> None:
+        if isinstance(row, ElidedLabel):
+            row.set_full_text(text)
+        else:
+            row.setText(breakable(text))
+        # A row made without a tone has no such property: "" is the same.
+        if (row.property("tone") or "") != tone:
+            restyle(row, tone=tone)
 
     def texts(self) -> list[str]:
         return [text for text, _tone in self._shown or ()]

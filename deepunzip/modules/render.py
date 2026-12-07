@@ -357,7 +357,8 @@ class HumanRenderer(_Dispatcher):
     def _on_RootFinished(self, event: ev.RootFinished) -> None:
         result = event.result
         for item in result.items:
-            if item.is_source and item.state is State.KEPT:
+            # A kept file with a reason was reported with it (a notice).
+            if item.is_source and item.state is State.KEPT and not item.reason:
                 self._line("•", "dim", t("line.kept", name=shorten(item.name)))
         for item in result.unresolved:
             self._line(

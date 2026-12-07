@@ -75,6 +75,19 @@ def test_plain_output_reports_kept_and_unresolved_items(tmp_path):
     assert "exit code 1" in out
 
 
+def test_plain_output_says_why_an_unused_volume_was_kept(tmp_path):
+    write(tmp_path / "X.7z.001", volume("S1", 1, 2, {"f": "f"}))
+    write(tmp_path / "X.7z.002", volume("S2", 2, 2))
+    write(tmp_path / "C.7z", archive({"X.7z.002": volume("S1", 2, 2)}))
+    stream, renderer = plain(recycle_bin=False)
+    drive(renderer, tmp_path)
+    out = stream.getvalue()
+    assert "X.7z.002  not used" in out
+    assert "X.7z.002  kept (not an archive)" not in out
+    assert "unresolved" not in out
+    assert "exit code 0" in out
+
+
 def test_summary_counts_identical_files_skipped(tmp_path):
     write(tmp_path / "A.7z", archive({"a.txt": "same", "b.txt": "b"}))
     write(tmp_path / "B.7z", archive({"a.txt": "same"}))

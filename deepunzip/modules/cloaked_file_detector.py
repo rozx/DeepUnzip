@@ -15,6 +15,7 @@ from deepunzip.modules.i18n import t
 from deepunzip.modules.archive_extension_utils import (
     detect_archive_extension,
     detect_archive_signature,
+    has_zip_end_record,
     uncloak_archive_filename,
 )
 from deepunzip.modules.regex import multipart_regex
@@ -555,9 +556,16 @@ class CloakedFileDetector:
         # A whole archive with junk after its extension ("11111.7z删除"). A
         # single archive always carries a signature, so here, unlike for a
         # later volume, the name alone is not enough: the content must be an
-        # archive.
+        # archive. The `.zip` file of a split zip ("1.z01" ... "1.zip删除") is
+        # its last volume: its evidence is the zip end record it ends with.
         whole = WHOLE_ARCHIVE_WITH_JUNK_RE.match(filename)
-        if whole and detect_archive_signature(file_path):
+        if whole and (
+            detect_archive_signature(file_path)
+            or (
+                whole.group("name").lower().endswith(".zip")
+                and has_zip_end_record(file_path)
+            )
+        ):
             return CloakDecision(
                 os.path.join(dirname, whole.group("name")), repaired=True
             )

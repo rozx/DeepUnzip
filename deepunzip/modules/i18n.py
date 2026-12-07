@@ -861,6 +861,16 @@ CATALOG: dict[str, dict[str, str]] = {
         "ja": "{name} を移動できません: {error}",
         "ko": "{name}: 옮기지 못했습니다 ({error})",
     },
+    "notice.unused_volume": {
+        "en": "{name}  not used: the set extracted with another volume of "
+        "this number; the file is kept",
+        "zh": "{name}  未使用：该分卷组已用同编号的另一个分卷解出，文件已保留",
+        "zh-TW": "{name}  未使用：該分卷組已用同編號的另一個分卷解出，檔案已保留",
+        "ja": "{name}  未使用：同じ番号の別のボリュームでセットを展開済み。"
+        "ファイルは保持されます",
+        "ko": "{name}  사용 안 함: 같은 번호의 다른 볼륨으로 세트를 풀었습니다. "
+        "파일은 유지됩니다",
+    },
     # ---------- file helper messages (passed to callbacks) ----------
     "file.rename_error": {
         "en": "Error renaming file {old} to {new}: {error}",

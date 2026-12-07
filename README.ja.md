@@ -71,7 +71,7 @@ DeepUnzip は、入れ子になった、パスワード付きの、分割され�
 3. macOS / Linux：ターミナルで実行します（macOS では最初の実行前に同じく検疫属性を外してください）。
 
    ```bash
-   tar -xzf deepunzip-v3.1.0-macos-arm64.tar.gz
+   tar -xzf deepunzip-v3.2.0-macos-arm64.tar.gz
    ./deepunzip ~/Downloads/archives
    ```
 
@@ -173,15 +173,15 @@ deepunzip [オプション] <ファイルまたはフォルダー>...
 
 | プラットフォーム | コマンドライン版 | グラフィカル版 |
 | --- | --- | --- |
-| Windows x64 | `deepunzip-v3.1.0-windows-x64.zip` | `deepunzip-gui-v3.1.0-windows-x64.zip` |
-| macOS Intel | `deepunzip-v3.1.0-macos-x64.tar.gz` | `deepunzip-gui-v3.1.0-macos-x64.tar.gz` |
-| macOS Apple Silicon | `deepunzip-v3.1.0-macos-arm64.tar.gz` | `deepunzip-gui-v3.1.0-macos-arm64.tar.gz` |
-| Linux x64 | `deepunzip-v3.1.0-linux-x64.tar.gz` | `deepunzip-gui-v3.1.0-linux-x64.tar.gz` |
-| Linux ARM64 | `deepunzip-v3.1.0-linux-arm64.tar.gz` | `deepunzip-gui-v3.1.0-linux-arm64.tar.gz` |
+| Windows x64 | `deepunzip-v3.2.0-windows-x64.zip` | `deepunzip-gui-v3.2.0-windows-x64.zip` |
+| macOS Intel | `deepunzip-v3.2.0-macos-x64.tar.gz` | `deepunzip-gui-v3.2.0-macos-x64.tar.gz` |
+| macOS Apple Silicon | `deepunzip-v3.2.0-macos-arm64.tar.gz` | `deepunzip-gui-v3.2.0-macos-arm64.tar.gz` |
+| Linux x64 | `deepunzip-v3.2.0-linux-x64.tar.gz` | `deepunzip-gui-v3.2.0-linux-x64.tar.gz` |
+| Linux ARM64 | `deepunzip-v3.2.0-linux-arm64.tar.gz` | `deepunzip-gui-v3.2.0-linux-arm64.tar.gz` |
 
 各パッケージには専用の 7-Zip とライセンスファイルが含まれ、グラフィカル版のパッケージには Qt for Python のライセンス全文（`licenses/pyside6/`）も入っています。Windows と Linux のグラフィカル版は 1 つのファイルで、起動のたびに同梱のライブラリーを一時フォルダーに展開するため、起動に 1～2 秒ほど余計にかかります。macOS 版は `DeepUnzip.app` です。リリースページの `SHA256SUMS` には 10 個すべてのチェックサムが載っています。Linux 版は Ubuntu 24.04 でビルドしています。7-Zip の入手元とチェックサムは [7z/README.md](7z/README.md) を参照してください。
 
-このバージョンの変更点は[リリースノート](docs/releaseNotes/v3.1.0.md)を参照してください。
+このバージョンの変更点は[リリースノート](docs/releaseNotes/v3.2.0.md)を参照してください。
 
 ## よくある質問
 
