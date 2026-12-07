@@ -265,14 +265,73 @@ def test_identical_duplicate_volume_does_not_pin_its_source(tmp_path):
 
 
 def test_non_chosen_same_name_volume_next_to_primary(tmp_path):
+    """`X.7z.002` beside the primary is not the set's volume 2: the real one
+    is inside `C.7z`. The set extracts without it, so it is no failure: it
+    is kept where it is, and the run says so."""
+    events = []
     write(tmp_path / "X.7z.001", volume("S1", 1, 2, {"f": "f"}))
     write(tmp_path / "X.7z.002", volume("S2", 2, 2))
     write(tmp_path / "C.7z", archive({"X.7z.002": volume("S1", 2, 2)}))
-    result, remover = run_pool(tmp_path)
+    result, remover = run_pool(tmp_path, emit=events.append)
     assert output_files(tmp_path) == ["f"]
     assert deleted(result) == ["C.7z", "X.7z.001"]
     assert (tmp_path / "X.7z.002").exists()
-    assert [os.path.basename(i.path) for i in result.unresolved] == ["X.7z.002"]
+    assert result.unresolved == []
+    unused = next(i for i in result.items if i.path == str(tmp_path / "X.7z.002"))
+    assert (unused.state, unused.reason) == (wp.State.KEPT, "unused volume")
+    assert str(tmp_path / "X.7z.002") not in result.kept_sources
+    notices = [e for e in events if isinstance(e, wp.Notice)]
+    assert [(n.level, n.key, n.params) for n in notices] == [
+        ("info", "notice.unused_volume", {"name": "X.7z.002"})
+    ]
+
+
+def test_unused_volume_from_a_container_is_preserved_in_the_output(tmp_path):
+    """The same, with the volume that is not needed inside a container: its
+    container is removed, so the volume goes to the output."""
+    write(
+        tmp_path / "A.7z",
+        archive(
+            {
+                "X.7z.001": volume("S1", 1, 2, {"f": "f"}),
+                "X.7z.002": volume("S2", 2, 2),
+            }
+        ),
+    )
+    write(tmp_path / "B.7z", archive({"X.7z.002": volume("S1", 2, 2)}))
+    result, remover = run_pool(tmp_path)
+    assert result.unresolved == []
+    assert deleted(result) == ["A.7z", "B.7z"]
+    assert sorted(os.path.basename(p) for p in output_files(tmp_path)) == [
+        "X.7z.002",
+        "f",
+    ]
+    assert not os.path.exists(result.work_dir)
+
+
+def test_same_number_volume_in_another_folder_is_still_unmatched(tmp_path):
+    """Only a volume beside the volumes of the extracted set is "not needed".
+    One in another folder may belong to another archive of the same name
+    whose first volume is missing, and that is a failure to report."""
+    write(tmp_path / "a" / "X.7z.001", volume("S1", 1, 2, {"f": "f"}))
+    write(tmp_path / "a" / "X.7z.002", volume("S1", 2, 2))
+    write(tmp_path / "b" / "X.7z.002", volume("S2", 2, 2))
+    result, remover = run_pool(tmp_path)
+    assert deleted(result) == ["X.7z.001", "X.7z.002"]
+    assert [(i.path, i.reason) for i in result.unresolved] == [
+        (str(tmp_path / "b" / "X.7z.002"), "unmatched volume")
+    ]
+    assert (tmp_path / "b" / "X.7z.002").exists()
+
+
+def test_volume_with_a_number_the_set_does_not_have_is_still_unmatched(tmp_path):
+    write(tmp_path / "X.7z.001", volume("S1", 1, 2, {"f": "f"}))
+    write(tmp_path / "X.7z.002", volume("S1", 2, 2))
+    write(tmp_path / "X.7z.003", volume("OTHER", 3, 3))
+    result, remover = run_pool(tmp_path)
+    assert [(i.name, i.reason) for i in result.unresolved] == [
+        ("X.7z.003", "unmatched volume")
+    ]
 
 
 def test_spanned_zip_that_failed_as_a_container_is_assembled(tmp_path):

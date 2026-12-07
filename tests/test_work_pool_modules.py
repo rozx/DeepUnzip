@@ -14,6 +14,7 @@ from deepunzip.modules import (
 REEXPORTED = {
     pool_types: [
         "CANCELLED",
+        "UNUSED_VOLUME",
         "Origin",
         "Kind",
         "State",

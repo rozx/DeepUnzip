@@ -77,6 +77,7 @@ from deepunzip.modules.output_move import PARTIAL_PREFIX, move_file  # noqa: F40
 from deepunzip.modules.pool_assembly import ASSEMBLY_DIR_NAME  # noqa: F401
 from deepunzip.modules.pool_types import (  # noqa: F401
     SKIP_ALL,
+    UNUSED_VOLUME,
     PasswordRef,
 )
 from deepunzip.modules.work_dirs import (  # noqa: F401
@@ -212,6 +213,8 @@ class WorkPool(SetAssembly):
         self._next_id = 1
         self._key_versions: dict[tuple[str, str], int] = {}
         self._sets: dict[int, SetState] = {}
+        # The volumes of each set that extracted (see SetAssembly._superseded).
+        self._extracted_sets: list[tuple[WorkItem, ...]] = []
         self._skip_all = False
         self._assembly_count = 0
         # Set when a relocated volume could not be moved back (see _restore).
