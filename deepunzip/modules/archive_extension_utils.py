@@ -54,6 +54,43 @@ def detect_archive_signature(filepath: str) -> str | None:
     return _detectBySignature(filepath)
 
 
+# The end-of-central-directory record of a zip: 22 bytes, then a comment whose
+# length is the record's last field.
+_ZIP_END_MARK = b"PK"
+_ZIP_END_SIZE = 22
+_ZIP_COMMENT_MAX = 0xFFFF
+
+
+def has_zip_end_record(filepath: str) -> bool:
+    """
+    True when the file's CONTENT ends with a zip end record.
+
+    The `.zip` file of a split zip (`x.z01`, `x.z02`, ..., `x.zip`) is the
+    last volume: it starts in the middle of the data, so it has no signature
+    at its start, but the end record closes it. The record counts only where
+    its own comment length says the file ends, so the four bytes of the mark
+    somewhere in other data are no evidence. A file that cannot be read has
+    none.
+    """
+    try:
+        with open(filepath, "rb") as file:
+            size = file.seek(0, os.SEEK_END)
+            span = min(size, _ZIP_END_SIZE + _ZIP_COMMENT_MAX)
+            file.seek(size - span)
+            tail = file.read(span)
+    except OSError:
+        return False
+    at = tail.rfind(_ZIP_END_MARK)
+    while at != -1:
+        fixed_end = at + _ZIP_END_SIZE
+        if fixed_end <= len(tail):
+            comment = int.from_bytes(tail[fixed_end - 2 : fixed_end], "little")
+            if fixed_end + comment == len(tail):
+                return True
+        at = tail.rfind(_ZIP_END_MARK, 0, at)
+    return False
+
+
 def uncloak_archive_filename(filepath: str) -> str | None:
     """
     Reconstruct the clean basename when cloaking characters are embedded
@@ -99,36 +136,18 @@ def _uncloakFilename(filepath: str) -> str:
         "iso": [r"\.part[0-9]+"],
     }
 
-    # Try to find archive extension in the filename
+    # The extension written out: `12.7z.0删02`.
     for archive_ext, part_patterns in archive_patterns.items():
-        # Look for the archive extension anywhere in the filename
-        archive_matches = list(
-            re.finditer(re.escape(archive_ext), filename, re.IGNORECASE)
-        )
-
-        if archive_matches:
-            match = archive_matches[0]
-            start_pos = match.start()
-            end_pos = match.end()
-
-            # Get the part before the archive extension
-            prefix = filename[:start_pos]
-
-            # Get the part after the archive extension
-            suffix = filename[end_pos:]
-
-            # Try to find multipart patterns in the suffix
+        for match in re.finditer(re.escape(archive_ext), filename, re.IGNORECASE):
+            if not _is_extension(filename, match.start(), match.end()):
+                continue
+            prefix = filename[: match.start()]
+            suffix = filename[match.end() :]
             part_extension = _extractPartExtension(suffix, part_patterns)
+            clean_filename = f"{prefix}{archive_ext}{part_extension}"
+            return os.path.join(directory, clean_filename)
 
-            if part_extension:
-                clean_filename = f"{prefix}{archive_ext}{part_extension}"
-                return os.path.join(directory, clean_filename)
-            else:
-                # No part extension found, just use the archive extension
-                clean_filename = f"{prefix}{archive_ext}"
-                return os.path.join(directory, clean_filename)
-
-    # If no exact match, try flexible matching for heavily cloaked files
+    # The extension with stray characters between its letters: `1.part2.r删ar`.
     for archive_ext, part_patterns in archive_patterns.items():
         clean_filename = _flexibleArchiveMatch(filename, archive_ext, part_patterns)
         if clean_filename and clean_filename != filename:
@@ -193,31 +212,38 @@ def _extractPartExtension(suffix: str, part_patterns: list[str]) -> str:
     return ""
 
 
+# What may stand between the letters of a cloaked extension (`r删ar`): never a
+# dot, and never a letter or a digit. Without that limit the letters are found
+# in ordinary words: `Polar Bear Park` holds r, a and r in this order.
+_STRAY = r"[^.0-9A-Za-z]*?"
+
+
+def _is_extension(filename: str, start: int, end: int) -> bool:
+    """True when `filename[start:end]` is an extension and not a part of a
+    word: it comes right after a dot, and no letter or digit goes on after it
+    (`.tar` in `my.tar.001`, but not `tar` in `guitar` or `.rar` in `.rare`).
+    """
+    if start == 0 or filename[start - 1] != ".":
+        return False
+    if end == len(filename):
+        return True
+    following = filename[end]
+    return not (following.isascii() and following.isalnum())
+
+
 def _flexibleArchiveMatch(
     filename: str, archive_ext: str, part_patterns: list[str]
 ) -> str:
     """Try flexible matching for heavily cloaked archive extensions."""
+    flexible_pattern = _STRAY.join(re.escape(char) for char in archive_ext)
 
-    # Create a regex that allows for insertions between characters
-    pattern_chars = list(archive_ext.lower())
-    flexible_pattern = pattern_chars[0]
-    for char in pattern_chars[1:]:
-        flexible_pattern += r"[^\.]*?" + char  # Allow any non-dot characters between
-
-    # Look for this flexible pattern
-    match = re.search(flexible_pattern, filename.lower())
-    if match:
-        # Found a potential match
+    for match in re.finditer(flexible_pattern, filename, re.IGNORECASE):
+        if not _is_extension(filename, match.start(), match.end()):
+            continue
         prefix = filename[: match.start()]
         remaining = filename[match.end() :]
-
-        # Try to extract part extension
         part_extension = _extractPartExtension(remaining, part_patterns)
-
-        if part_extension:
-            return f"{prefix}{archive_ext}{part_extension}"
-        else:
-            return f"{prefix}{archive_ext}"
+        return f"{prefix}{archive_ext}{part_extension}"
 
     return filename
 

@@ -1463,3 +1463,106 @@ def test_whole_archive_name_repair_does_not_depend_on_the_rules(tmp_path):
     no_rules = CloakedFileDetector.from_rules([])
 
     assert _result_for(tmp_path, "11111.7z删除", _MAGIC["7z"], no_rules) == "11111.7z"
+
+
+# ---------------------------------------------------------------------------
+# The name repair never turns an ordinary file into a volume.
+# ---------------------------------------------------------------------------
+
+_PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        # r, a, r spread over two words, then two digits: was "Winterar.r10"
+        "Winter Trip (겨울) - Polar Bear Park (10).png",
+        "album.Polar Bear Park (10).png",
+        # "tar" inside a word: was "my.guitar.123"
+        "my.guitar (123).mp3",
+        # the letters of "rar" spread over words after a dot: was "my.rar.123"
+        "my.river and a bear (123).jpg",
+        # "rar" begins a longer word: was "notes.rar.123"
+        "notes.rare photo (123).jpg",
+        "trip.zipper (123).jpg",
+    ],
+)
+def test_the_name_repair_leaves_ordinary_files_alone(tmp_path, name):
+    """The repair looked for the letters of an archive extension anywhere in
+    the name, with anything between them, and made a part number out of any
+    digits that followed: extracted photos became `.r10` ... `.r99`."""
+    assert _result_for(tmp_path, name, _PNG) is None
+
+
+@pytest.mark.parametrize(
+    "name, expected",
+    [
+        # "rar" inside "library" is not the extension; ".r删ar" is
+        ("library.part2.r删ar", "library.part2.rar"),
+        ("guitar.7z.0删02", "guitar.7z.002"),
+        ("UPPER.part2.R删AR", "UPPER.part2.rar"),
+    ],
+)
+def test_the_name_repair_reads_the_extension_after_a_dot(tmp_path, name, expected):
+    assert _result_for(tmp_path, name, b"\x00" * 16) == expected
+
+
+# ---------------------------------------------------------------------------
+# The last volume of a split zip with junk after `.zip`: `1.zip删除` -> `1.zip`.
+# ---------------------------------------------------------------------------
+
+
+def _zip_end_record(comment: bytes = b"") -> bytes:
+    """An end-of-central-directory record on disk 5 of a split zip."""
+    return (
+        b"PK\x05\x06"
+        + (5).to_bytes(2, "little") * 2
+        + (1).to_bytes(2, "little") * 2
+        + (200).to_bytes(4, "little")
+        + (0x10000000).to_bytes(4, "little")
+        + len(comment).to_bytes(2, "little")
+        + comment
+    )
+
+
+# The last volume starts in the middle of the data: no signature at its start.
+_ZIP_LAST_VOLUME_DATA = b"\x36\x84\x40\x2b\x0e\x95\xe8\x1b" * 64
+
+
+@pytest.mark.parametrize("comment", [b"", b"made by someone"])
+def test_the_last_volume_of_a_split_zip_gets_its_name_back(tmp_path, comment):
+    """`1.z01` ... `1.z05` and `1.zip删除`: the `.zip` file of a split zip is
+    its last volume. It has no signature at its start, but it ends with the
+    zip end record, and that is content evidence as well."""
+    content = _ZIP_LAST_VOLUME_DATA + _zip_end_record(comment)
+
+    assert _result_for(tmp_path, "1.zip删除", content) == "1.zip"
+
+
+def test_a_zip_end_record_that_is_not_at_the_end_is_no_evidence(tmp_path):
+    content = _ZIP_LAST_VOLUME_DATA + _zip_end_record() + b"more data after it"
+
+    assert _result_for(tmp_path, "1.zip删除", content) is None
+
+
+def test_a_zip_end_record_is_evidence_for_a_zip_name_only(tmp_path):
+    content = _ZIP_LAST_VOLUME_DATA + _zip_end_record()
+
+    assert _result_for(tmp_path, "1.7z删除", content) is None
+    assert _result_for(tmp_path, "1.rar删除", content) is None
+
+
+def test_the_zip_end_record_helper(tmp_path):
+    from deepunzip.modules.archive_extension_utils import has_zip_end_record
+
+    def stored(name: str, content: bytes) -> str:
+        path = tmp_path / name
+        path.write_bytes(content)
+        return str(path)
+
+    assert has_zip_end_record(stored("a", _zip_end_record()))
+    assert has_zip_end_record(stored("b", b"x" * 100_000 + _zip_end_record(b"c" * 300)))
+    assert not has_zip_end_record(stored("c", b""))
+    assert not has_zip_end_record(stored("d", b"PK\x05\x06"))
+    assert not has_zip_end_record(stored("e", _zip_end_record()[:-1]))
+    assert not has_zip_end_record(str(tmp_path / "missing"))
