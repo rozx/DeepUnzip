@@ -71,7 +71,7 @@ Every system has two release packages (see Release packages); use whichever you 
 3. macOS / Linux: run it in a terminal (on macOS, remove the quarantine attribute before the first run as well):
 
    ```bash
-   tar -xzf deepunzip-v3.2.0-macos-arm64.tar.gz
+   tar -xzf deepunzip-v3.3.0-macos-arm64.tar.gz
    ./deepunzip ~/Downloads/archives
    ```
 
@@ -88,7 +88,8 @@ By default, extracted files go to `unzipped/` inside the input folder.
 - **Results**: when an entry ends, its result is shown, with "Open output folder" and "Queue again".
 - **Output location**: by default, `unzipped` inside each input folder. On the Settings page you can collect the results in one folder instead, where each input folder gets a folder of its own; before an entry starts, "Change…" picks a folder for that entry alone.
 - **Removing**: the "×" on an entry, "Remove from queue" and "Clear" above the queue only take entries out of the queue; they touch no file.
-- **Other pages**: Global passwords edits the global password book; Rename rules edits the rules that restore file names (see FAQ); Settings chooses the language, whether originals go to the recycle bin or are deleted, and the default output location.
+- **Default archiver & quick open**: on the Settings page, the packaged app can be set or unset as the default extractor per common archive format (`.zip`, `.7z`, `.rar`, `.tar`, `.gz`/`.tgz`, `.bz2`/`.tbz2`, `.xz`/`.txz`) on macOS, Windows, and Linux without administrator privileges. You can also turn on automatic extraction when opening files from the system and automatic window close when everything resolves cleanly (any unresolved item, failure, or cancel keeps the window open).
+- **Other pages**: Global passwords edits the global password book; Rename rules edits the rules that restore file names (see FAQ); Settings chooses the language, whether originals go to the recycle bin or are deleted, the default output location, and quick-open / default-archiver options.
 
 ### Command-line program
 
@@ -173,15 +174,15 @@ If a run is interrupted (by Ctrl+C or a crash, for example), run DeepUnzip on th
 
 | Platform | Command-line program | Graphical program |
 | --- | --- | --- |
-| Windows x64 | `deepunzip-v3.2.0-windows-x64.zip` | `deepunzip-gui-v3.2.0-windows-x64.zip` |
-| macOS Intel | `deepunzip-v3.2.0-macos-x64.tar.gz` | `deepunzip-gui-v3.2.0-macos-x64.tar.gz` |
-| macOS Apple Silicon | `deepunzip-v3.2.0-macos-arm64.tar.gz` | `deepunzip-gui-v3.2.0-macos-arm64.tar.gz` |
-| Linux x64 | `deepunzip-v3.2.0-linux-x64.tar.gz` | `deepunzip-gui-v3.2.0-linux-x64.tar.gz` |
-| Linux ARM64 | `deepunzip-v3.2.0-linux-arm64.tar.gz` | `deepunzip-gui-v3.2.0-linux-arm64.tar.gz` |
+| Windows x64 | `deepunzip-v3.3.0-windows-x64.zip` | `deepunzip-gui-v3.3.0-windows-x64.zip` |
+| macOS Intel | `deepunzip-v3.3.0-macos-x64.tar.gz` | `deepunzip-gui-v3.3.0-macos-x64.tar.gz` |
+| macOS Apple Silicon | `deepunzip-v3.3.0-macos-arm64.tar.gz` | `deepunzip-gui-v3.3.0-macos-arm64.tar.gz` |
+| Linux x64 | `deepunzip-v3.3.0-linux-x64.tar.gz` | `deepunzip-gui-v3.3.0-linux-x64.tar.gz` |
+| Linux ARM64 | `deepunzip-v3.3.0-linux-arm64.tar.gz` | `deepunzip-gui-v3.3.0-linux-arm64.tar.gz` |
 
 Every package carries its own 7-Zip and license files; a graphical package also carries the license texts of Qt for Python (`licenses/pyside6/`). On Windows and Linux the graphical program is a single file: at each start it first unpacks its libraries into the temporary folder, so it takes a second or two longer to start. On macOS it is `DeepUnzip.app`. `SHA256SUMS` on the release page lists the checksums of all ten. The Linux packages are built on Ubuntu 24.04. See [7z/README.md](7z/README.md) for where 7-Zip comes from and its checksums.
 
-See the [release notes](docs/releaseNotes/v3.2.0.md) for what changed in this version.
+See the [release notes](docs/releaseNotes/v3.3.0.md) for what changed in this version.
 
 ## FAQ
 

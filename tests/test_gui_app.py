@@ -463,3 +463,12 @@ def test_python_3_13_and_later_start_as_before(monkeypatch, boxes, version):
 
 def test_the_version_seam_reads_the_running_python():
     assert python_version() == tuple(sys.version_info[:2])
+
+
+def test_open_flag_is_stripped_from_paths_and_recorded():
+    options = app.parse_arguments(["--open", "/tmp/a.zip", "/tmp/b.7z"])
+
+    assert options.opened is True
+    assert options.self_check is False
+    assert options.paths == ["/tmp/a.zip", "/tmp/b.7z"]
+    assert app.parse_arguments(["/tmp/a.zip"]).opened is False

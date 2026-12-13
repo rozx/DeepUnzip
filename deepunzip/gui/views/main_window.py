@@ -6,7 +6,7 @@ as dialogs, and closing.
 
 from typing import Callable, Optional, Sequence
 
-from PySide6.QtCore import QMimeData
+from PySide6.QtCore import QEvent, QMimeData
 from PySide6.QtGui import (
     QCloseEvent,
     QDragEnterEvent,
@@ -58,6 +58,7 @@ class MainWindow(QMainWindow):
         # The user confirmed closing; the batch is being cancelled.
         self._exit_confirmed = False
         self._may_close = False
+        self._had_activity = False
 
         self.setWindowTitle(t("product"))
         self.resize(*theme.WINDOW_SIZE)
@@ -104,8 +105,14 @@ class MainWindow(QMainWindow):
 
     def show_page(self, page: QWidget) -> None:
         """Switch to a page that was added, as its button does."""
+        if page is not self.tasks:
+            self._had_activity = True
+            self._controller.disarm_auto_close()
         self.pages.setCurrentWidget(page)
         self._page_buttons[page].setChecked(True)
+        on_shown = getattr(page, "on_activated", None)
+        if on_shown is not None:
+            on_shown()
 
     def _register_page(self, button: QPushButton, page: QWidget) -> None:
         self.pages.addWidget(page)
@@ -128,8 +135,41 @@ class MainWindow(QMainWindow):
     # ---------- paths into the queue ----------
 
     def add_paths(self, paths: Sequence[str]) -> None:
-        """Queue folders and files. Nothing starts."""
+        """Queue folders and files manually. Nothing starts."""
+        self._had_activity = True
         self.tasks.add_paths(paths)
+
+    def open_external_paths(
+        self, paths: Sequence[str], *, launched: bool = False
+    ) -> None:
+        """Queue folders and files opened from the OS, starting automatically
+        when that setting is enabled."""
+        self._had_activity = True
+        if self.pages.currentWidget() is not self.tasks:
+            self._leave_for(self.tasks)
+        self.tasks.open_external_paths(paths, launched=launched)
+
+    def has_activity(self) -> bool:
+        """True once the window has queued paths or switched away from Tasks."""
+        return self._had_activity or bool(self._controller.entries)
+
+    def is_exiting(self) -> bool:
+        """True once the window has been told to close immediately."""
+        return self._may_close
+
+    def bring_to_front(self) -> None:
+        """Raise and activate the window (e.g. when a second launch forwards paths)."""
+        if self.isMinimized():
+            self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.ActivationChange and self.isActiveWindow():
+            on_activated = getattr(self.pages.currentWidget(), "on_activated", None)
+            if on_activated is not None:
+                on_activated()
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
         if _local_paths(event.mimeData()):

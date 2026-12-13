@@ -24,6 +24,7 @@ QT_FREE = [
     "rule_editor.py",
     "settings_store.py",
     "settings.py",
+    "file_associations.py",
     "links.py",
     "overview.py",
 ]

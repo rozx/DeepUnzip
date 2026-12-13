@@ -2111,6 +2111,242 @@ CATALOG: dict[str, dict[str, str]] = {
         "ja": "設定を {path} に保存できませんでした（{error}）。選択した内容は、プログラムを閉じるまで有効です。",
         "ko": "설정을 {path}에 저장하지 못했습니다 ({error}). 선택한 내용은 프로그램을 닫을 때까지 적용됩니다.",
     },
+    "gui.settings.open": {
+        "en": "Opening archives & default archiver",
+        "zh": "打开压缩包与默认解压软件",
+        "zh-TW": "開啟壓縮檔與預設解壓軟體",
+        "ja": "アーカイブの起動と既定の展開アプリ",
+        "ko": "압축 파일 열기 및 기본 압축 해제 앱",
+    },
+    "gui.settings.open.auto_extract": {
+        "en": "Start extracting automatically when opened from the system",
+        "zh": "双击或通过系统打开文件时自动开始解压",
+        "zh-TW": "雙擊或透過系統開啟檔案時自動開始解壓",
+        "ja": "システムからファイルを開いたときに自動で展開を始める",
+        "ko": "시스템에서 파일을 열면 자동으로 압축 해제 시작",
+    },
+    "gui.settings.open.auto_close": {
+        "en": "Close the window when automatic extraction finishes without issues",
+        "zh": "自动解压全部成功后自动关闭窗口",
+        "zh-TW": "自動解壓全部成功後自動關閉視窗",
+        "ja": "自動展開がすべて問題なく終わったらウィンドウを閉じる",
+        "ko": "자동 압축 해제가 문제없이 끝나면 창 자동으로 닫기",
+    },
+    "gui.settings.open.note": {
+        "en": "Applies to double-click, Open With, and program arguments. "
+        "Dragging files onto the window still only queues them. If anything "
+        "is unresolved, fails, or is cancelled, the window stays open.",
+        "zh": "适用于双击、右键“打开方式”或命令行传入的文件；拖入窗口仍只加入队列。"
+        "若有未解决项、失败或取消，窗口会保持打开。",
+        "zh-TW": "適用於雙擊、右鍵「開啟檔案」或命令列傳入的檔案；拖入視窗仍只加入佇列。"
+        "若有未解決項目、失敗或取消，視窗會保持開啟。",
+        "ja": "ダブルクリック、「このアプリケーションで開く」、引数で渡したファイルに適用されます。"
+        "ウィンドウへのドラッグはこれまで通りキューに追加するだけです。"
+        "未解決・失敗・キャンセルがある場合はウィンドウを閉じません。",
+        "ko": "더블 클릭, 연결 프로그램, 실행 인자로 연 파일에 적용됩니다. "
+        "창에 끌어다 놓은 파일은 계속 대기열에만 추가됩니다. "
+        "미해결 항목, 실패, 취소가 있으면 창을 닫지 않습니다.",
+    },
+    "gui.settings.default_app": {
+        "en": "Default archiver",
+        "zh": "默认解压缩软件",
+        "zh-TW": "預設解壓縮軟體",
+        "ja": "既定の展開アプリ",
+        "ko": "기본 압축 해제 앱",
+    },
+    "gui.settings.default_app.summary_none": {
+        "en": "Not set as the default archiver.",
+        "zh": "尚未设为任何格式的默认解压软件。",
+        "zh-TW": "尚未設為任何格式的預設解壓軟體。",
+        "ja": "どの形式にも既定のアプリとして設定されていません。",
+        "ko": "아직 어떤 형식의 기본 앱으로도 설정되지 않았습니다.",
+    },
+    "gui.settings.default_app.summary_some": {
+        "en": "Default for {count} of {total} formats.",
+        "zh": "已设为 {count} / {total} 种格式的默认解压软件。",
+        "zh-TW": "已設為 {count} / {total} 種格式的預設解壓軟體。",
+        "ja": "{total} 形式中 {count} 形式の既定のアプリです。",
+        "ko": "{total}개 형식 중 {count}개 형식의 기본 앱입니다.",
+    },
+    "gui.settings.default_app.summary_all": {
+        "en": "Default for all {total} formats.",
+        "zh": "已设为全部 {total} 种格式的默认解压软件。",
+        "zh-TW": "已設為全部 {total} 種格式的預設解壓軟體。",
+        "ja": "全 {total} 形式の既定のアプリに設定されています。",
+        "ko": "전체 {total}개 형식의 기본 앱으로 설정되어 있습니다.",
+    },
+    "gui.settings.default_app.summary_unavailable": {
+        "en": "Available in the packaged application.",
+        "zh": "仅打包版程序支持设为系统默认解压软件。",
+        "zh-TW": "僅打包版程式支援設為系統預設解壓軟體。",
+        "ja": "既定のアプリ設定はパッケージ版で利用できます。",
+        "ko": "기본 앱 설정은 패키지 버전에서 사용할 수 있습니다.",
+    },
+    "gui.settings.default_app.status.default": {
+        "en": "Default",
+        "zh": "默认",
+        "zh-TW": "預設",
+        "ja": "既定",
+        "ko": "기본",
+    },
+    "gui.settings.default_app.status.partial": {
+        "en": "Partial",
+        "zh": "部分默认",
+        "zh-TW": "部分預設",
+        "ja": "一部既定",
+        "ko": "일부 기본",
+    },
+    "gui.settings.default_app.status.other": {
+        "en": "Not default",
+        "zh": "未设置",
+        "zh-TW": "未設定",
+        "ja": "未設定",
+        "ko": "미설정",
+    },
+    "gui.settings.default_app.select_all": {
+        "en": "Select all",
+        "zh": "全选",
+        "zh-TW": "全選",
+        "ja": "すべて選択",
+        "ko": "모두 선택",
+    },
+    "gui.settings.default_app.clear_selection": {
+        "en": "Clear selection",
+        "zh": "取消全选",
+        "zh-TW": "取消全選",
+        "ja": "選択を解除",
+        "ko": "선택 해제",
+    },
+    "gui.settings.default_app.set": {
+        "en": "Set as default",
+        "zh": "设为默认",
+        "zh-TW": "設為預設",
+        "ja": "既定に設定",
+        "ko": "기본으로 설정",
+    },
+    "gui.settings.default_app.unset": {
+        "en": "Unset default",
+        "zh": "取消默认",
+        "zh-TW": "取消預設",
+        "ja": "既定を解除",
+        "ko": "기본 설정 해제",
+    },
+    "gui.settings.default_app.refresh": {
+        "en": "Refresh",
+        "zh": "刷新状态",
+        "zh-TW": "重新整理",
+        "ja": "更新",
+        "ko": "새로 고침",
+    },
+    "gui.settings.default_app.open_windows": {
+        "en": "Windows Default Apps",
+        "zh": "打开 Windows 默认应用",
+        "zh-TW": "開啟 Windows 預設應用程式",
+        "ja": "Windows の既定のアプリ",
+        "ko": "Windows 기본 앱 설정",
+    },
+    "gui.settings.default_app.done_set": {
+        "en": "Set DeepUnzip as default for {count} formats.",
+        "en_one": "Set DeepUnzip as default for 1 format.",
+        "zh": "已将 {count} 种格式设为默认由 DeepUnzip 打开。",
+        "zh-TW": "已將 {count} 種格式設為預設由 DeepUnzip 開啟。",
+        "ja": "{count} 形式の既定のアプリを DeepUnzip に設定しました。",
+        "ko": "{count}개 형식의 기본 앱을 DeepUnzip으로 설정했습니다.",
+    },
+    "gui.settings.default_app.done_unset": {
+        "en": "Restored the previous default for {count} formats.",
+        "en_one": "Restored the previous default for 1 format.",
+        "zh": "已取消并恢复 {count} 种格式的默认程序。",
+        "zh-TW": "已取消並還原 {count} 種格式的預設程式。",
+        "ja": "{count} 形式の既定のアプリを元に戻しました。",
+        "ko": "{count}개 형식의 이전 기본 앱을 복원했습니다.",
+    },
+    "gui.settings.default_app.windows_confirm": {
+        "en": "Registered in Windows. Confirm types already owned by another "
+        "app (such as .zip) in Windows Default Apps, then refresh.",
+        "zh": "已在 Windows 注册。对于已被其他程序占用的格式（如 .zip），"
+        "请在“Windows 默认应用”中确认，完成后点“刷新状态”。",
+        "zh-TW": "已在 Windows 註冊。對於已被其他程式佔用的格式（如 .zip），"
+        "請在「Windows 預設應用程式」中確認，完成後點「重新整理」。",
+        "ja": "Windows に登録しました。別のアプリに割り当て済みの形式（.zip など）は、"
+        "Windows の「既定のアプリ」で確認したあと「更新」を押してください。",
+        "ko": "Windows에 등록되었습니다. 다른 앱에 이미 연결된 형식(.zip 등)은 "
+        "Windows 기본 앱 설정에서 확인한 뒤 새로 고침을 누르세요.",
+    },
+    "gui.settings.default_app.windows_unset_confirm": {
+        "en": "Removed DeepUnzip's registration. If Windows still opens a "
+        "format with DeepUnzip, pick another app in Windows Default Apps.",
+        "zh": "已移除 DeepUnzip 的注册。若 Windows 仍将某些格式指向 DeepUnzip，"
+        "请在“Windows 默认应用”中选择其他程序。",
+        "zh-TW": "已移除 DeepUnzip 的註冊。若 Windows 仍將某些格式指向 DeepUnzip，"
+        "請在「Windows 預設應用程式」中選擇其他程式。",
+        "ja": "DeepUnzip の登録を削除しました。Windows がまだ DeepUnzip で開く形式がある場合は、"
+        "Windows の「既定のアプリ」で別のアプリを選んでください。",
+        "ko": "DeepUnzip 등록을 제거했습니다. Windows가 일부 형식을 계속 DeepUnzip으로 "
+        "연다면 Windows 기본 앱 설정에서 다른 앱을 선택하세요.",
+    },
+    "gui.settings.default_app.macos_unrestored": {
+        "en": "No other installed app handles {formats}, so macOS kept DeepUnzip.",
+        "zh": "系统里没有其他可处理 {formats} 的应用，macOS 仍保留了 DeepUnzip。",
+        "zh-TW": "系統裡沒有其他可處理 {formats} 的應用程式，macOS 仍保留了 DeepUnzip。",
+        "ja": "{formats} を開ける他のアプリが見つからないため、macOS は DeepUnzip を維持しました。",
+        "ko": "{formats} 형식을 처리할 다른 앱이 없어 macOS가 DeepUnzip을 유지했습니다.",
+    },
+    "gui.settings.default_app.failed": {
+        "en": "Could not update default archiver ({error}).",
+        "zh": "无法更新默认解压缩软件（{error}）。",
+        "zh-TW": "無法更新預設解壓縮軟體（{error}）。",
+        "ja": "既定の展開アプリを更新できませんでした（{error}）。",
+        "ko": "기본 압축 해제 앱을 업데이트하지 못했습니다 ({error}).",
+    },
+    "gui.settings.default_app.note.macos": {
+        "en": "Updates macOS Launch Services for the current user without "
+        "administrator privileges. Unsetting restores the previous app.",
+        "zh": "仅修改当前用户的 macOS 启动服务（无需管理员权限）；取消默认时会恢复原先的默认应用。",
+        "zh-TW": "僅修改目前使用者的 macOS 啟動服務（無需管理員權限）；取消預設時會還原原本的預設應用程式。",
+        "ja": "管理者権限なしで現在のユーザーの macOS Launch Services を更新します。"
+        "解除すると以前の既定アプリに戻ります。",
+        "ko": "관리자 권한 없이 현재 사용자의 macOS Launch Services를 업데이트합니다. "
+        "해제하면 이전 기본 앱으로 복원됩니다.",
+    },
+    "gui.settings.default_app.note.windows": {
+        "en": "Registers per-user file associations (no administrator rights "
+        "needed). Unclaimed types switch immediately; types already owned by "
+        "another app open Windows Default Apps for confirmation.",
+        "zh": "写入当前用户注册表（无需管理员权限）。未关联的格式立即生效；"
+        "已被其他程序占用的格式会打开 Windows 默认应用供确认。",
+        "zh-TW": "寫入目前使用者登錄檔（無需管理員權限）。未關聯的格式立即生效；"
+        "已被其他程式佔用的格式會開啟 Windows 預設應用程式供確認。",
+        "ja": "管理者権限なしで現在のユーザー用に登録します。未割り当ての形式はすぐに切り替わり、"
+        "別のアプリに割り当て済みの形式は Windows の「既定のアプリ」で確認します。",
+        "ko": "관리자 권한 없이 현재 사용자용으로 등록합니다. 연결되지 않은 형식은 바로 바뀌며, "
+        "이미 다른 앱에 연결된 형식은 Windows 기본 앱 설정에서 확인합니다.",
+    },
+    "gui.settings.default_app.note.linux": {
+        "en": "Installs a user desktop entry and updates mimeapps.list "
+        "(no root required). Unsetting restores previous defaults and removes "
+        "the desktop entry when no format remains.",
+        "zh": "在当前用户目录写入 .desktop 并更新 mimeapps.list（无需 root 权限）；"
+        "取消全部格式时恢复原默认并清理 .desktop 文件。",
+        "zh-TW": "在目前使用者目錄寫入 .desktop 並更新 mimeapps.list（無需 root 權限）；"
+        "取消全部格式時還原原預設並清理 .desktop 檔案。",
+        "ja": "root 権限なしでユーザー用 .desktop を作成し mimeapps.list を更新します。"
+        "すべて解除すると元の既定に戻し .desktop を削除します。",
+        "ko": "root 권한 없이 사용자용 .desktop 항목을 만들고 mimeapps.list를 업데이트합니다. "
+        "모두 해제하면 이전 기본값을 복원하고 .desktop 파일을 삭제합니다.",
+    },
+    "gui.settings.default_app.note.unavailable": {
+        "en": "Run the packaged DeepUnzip app (DeepUnzip.app, deepunzip-gui.exe, "
+        "or deepunzip-gui) to register it as your system default archiver.",
+        "zh": "请运行打包后的程序（DeepUnzip.app、deepunzip-gui.exe 或 deepunzip-gui）"
+        "来设置系统默认解压缩软件。",
+        "zh-TW": "請執行打包後的程式（DeepUnzip.app、deepunzip-gui.exe 或 deepunzip-gui）"
+        "來設定系統預設解壓縮軟體。",
+        "ja": "システムの既定の展開アプリに設定するには、パッケージ版"
+        "（DeepUnzip.app / deepunzip-gui.exe / deepunzip-gui）から起動してください。",
+        "ko": "시스템 기본 압축 해제 앱으로 등록하려면 패키지된 앱"
+        "(DeepUnzip.app, deepunzip-gui.exe 또는 deepunzip-gui)으로 실행하세요.",
+    },
     "gui.settings.about": {
         "en": "About",
         "zh": "关于",

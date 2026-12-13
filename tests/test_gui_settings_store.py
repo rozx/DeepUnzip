@@ -62,6 +62,8 @@ def test_saved_choices_are_read_back(program_dir):
         "language": "ja",
         "permanent_delete": True,
         "output_folder": None,
+        "auto_extract_on_open": False,
+        "auto_close_after_extract": False,
     }
     # The temporary file of the save is gone.
     assert [path.name for path in program_dir.iterdir()] == [settings_store.FILE_NAME]
@@ -163,6 +165,8 @@ def test_keys_this_version_does_not_know_survive_a_save(program_dir):
         "permanent_delete": True,
         "theme": "dark",
         "output_folder": None,
+        "auto_extract_on_open": False,
+        "auto_close_after_extract": False,
     }
     # Written as text a person can read, not as escapes.
     assert "名前" in path.read_text(encoding="utf-8")
@@ -182,6 +186,8 @@ def test_unknown_keys_written_after_loading_are_kept_too(program_dir):
         "later": [1, 2],
         "permanent_delete": False,
         "output_folder": None,
+        "auto_extract_on_open": False,
+        "auto_close_after_extract": False,
     }
 
 
@@ -196,6 +202,8 @@ def test_saving_over_a_damaged_file_replaces_it(program_dir):
         "language": "zh",
         "permanent_delete": False,
         "output_folder": None,
+        "auto_extract_on_open": False,
+        "auto_close_after_extract": False,
     }
 
 
@@ -284,3 +292,54 @@ def test_an_unusable_output_folder_gives_the_default(program_dir, value):
     )
 
     assert SettingsStore().load().output_folder is None
+
+
+# ------------------------------
+# Quick-open and previous default handlers
+# ------------------------------
+
+
+def test_quick_open_choices_default_off_and_round_trip(program_dir):
+    assert Settings().auto_extract_on_open is False
+    assert Settings().auto_close_after_extract is False
+
+    SettingsStore().save(
+        Settings(auto_extract_on_open=True, auto_close_after_extract=True)
+    )
+
+    loaded = SettingsStore().load()
+    assert loaded.auto_extract_on_open is True
+    assert loaded.auto_close_after_extract is True
+
+
+@pytest.mark.parametrize("value", ["true", 1, 0, None, [True], {}])
+def test_only_real_booleans_enable_quick_open_choices(program_dir, value):
+    _write(
+        program_dir,
+        {
+            "version": 1,
+            "auto_extract_on_open": value,
+            "auto_close_after_extract": value,
+        },
+    )
+
+    loaded = SettingsStore().load()
+    assert loaded.auto_extract_on_open is False
+    assert loaded.auto_close_after_extract is False
+
+
+def test_previous_default_handlers_round_trip_and_omit_when_empty(program_dir):
+    handlers = (("macos:public.zip-archive", "com.apple.archiveutility"),)
+    SettingsStore().save(Settings(previous_default_handlers=handlers))
+
+    loaded = SettingsStore().load()
+    assert loaded.previous_default_handlers == handlers
+    raw = json.loads((program_dir / settings_store.FILE_NAME).read_text("utf-8"))
+    assert raw["previous_default_handlers"] == {
+        "macos:public.zip-archive": "com.apple.archiveutility"
+    }
+
+    # Saving empty handlers removes the key from JSON.
+    SettingsStore().save(Settings(previous_default_handlers=()))
+    raw_empty = json.loads((program_dir / settings_store.FILE_NAME).read_text("utf-8"))
+    assert "previous_default_handlers" not in raw_empty

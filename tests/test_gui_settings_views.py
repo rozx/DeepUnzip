@@ -589,3 +589,133 @@ def test_the_queue_follows_the_default_folder_of_the_settings(program_dir, tmp_p
     settings.picked_output_folder(str(tmp_path / "out"))
 
     assert controller.entries[0].output_dir == str(tmp_path / "out" / "mods")
+
+
+# ------------------------------
+# Quick-open and default archiver
+# ------------------------------
+
+
+class _FakeAssociations:
+    def __init__(self, *, platform_key="linux", available=True, needs_settings=False):
+        self.platform_key = platform_key
+        self.available = available
+        self.system_settings_url = (
+            "ms-settings:defaultapps?registeredAppUser=DeepUnzip"
+            if platform_key == "windows"
+            else ""
+        )
+        self.defaults = set()
+        self.needs_settings = needs_settings
+
+    def statuses(self):
+        from deepunzip.gui import file_associations as fa
+
+        return {
+            fmt.id: (fa.STATUS_DEFAULT if fmt.id in self.defaults else fa.STATUS_OTHER)
+            for fmt in fa.ARCHIVE_FORMATS
+        }
+
+    def set_defaults(self, format_ids, previous):
+        from deepunzip.gui import file_associations as fa
+
+        for fid in format_ids:
+            self.defaults.add(fid)
+        return fa.AssociationOutcome(
+            changed=tuple(format_ids),
+            previous_handlers=dict(previous),
+            needs_system_settings=self.needs_settings,
+            settings_url=self.system_settings_url,
+        )
+
+    def unset_defaults(self, format_ids, previous):
+        from deepunzip.gui import file_associations as fa
+
+        changed = []
+        for fid in format_ids:
+            if fid in self.defaults:
+                self.defaults.remove(fid)
+                changed.append(fid)
+        return fa.AssociationOutcome(
+            changed=tuple(changed),
+            previous_handlers=dict(previous),
+            needs_system_settings=self.needs_settings,
+            settings_url=self.system_settings_url,
+        )
+
+
+def test_quick_open_checkboxes_toggle_and_save(shown, program_dir):
+    ui = shown(associations=_FakeAssociations())
+    page = ui.page
+
+    assert not page.auto_extract_checkbox.isChecked()
+    assert not page.auto_close_checkbox.isChecked()
+    assert not page.auto_close_checkbox.isEnabled()
+
+    _click(page.auto_extract_checkbox)
+    assert page.auto_extract_checkbox.isChecked()
+    assert page.auto_close_checkbox.isEnabled()
+    assert _file(program_dir)["auto_extract_on_open"] is True
+
+    _click(page.auto_close_checkbox)
+    assert page.auto_close_checkbox.isChecked()
+    assert _file(program_dir)["auto_close_after_extract"] is True
+
+
+def test_default_archiver_card_sets_unsets_and_updates_badges(shown):
+    backend = _FakeAssociations()
+    ui = shown(associations=backend)
+    page = ui.page
+
+    assert list(page.format_checkboxes) == [
+        "zip",
+        "7z",
+        "rar",
+        "tar",
+        "gz",
+        "bz2",
+        "xz",
+    ]
+    assert page.set_default_button.isEnabled()
+    assert not page.unset_default_button.isEnabled()
+    assert page.windows_settings_button.isHidden()
+
+    # Uncheck everything, select only zip and 7z, then set as default.
+    _click(page.select_all_button)
+    assert not page.set_default_button.isEnabled()
+    _click(page.format_checkboxes["zip"])
+    _click(page.format_checkboxes["7z"])
+    _click(page.set_default_button)
+
+    assert backend.defaults == {"zip", "7z"}
+    assert page.format_statuses["zip"].text() == "Default"
+    assert page.format_statuses["7z"].text() == "Default"
+    assert page.format_statuses["rar"].text() == "Not default"
+    assert page.unset_default_button.isEnabled()
+    assert not page.default_feedback.isHidden()
+
+    _click(page.unset_default_button)
+    assert backend.defaults == set()
+    assert not page.unset_default_button.isEnabled()
+
+
+def test_windows_default_archiver_opens_windows_settings_url(shown):
+    recorder = Recorder()
+    backend = _FakeAssociations(platform_key="windows", needs_settings=True)
+    ui = shown(recorder, associations=backend)
+    page = ui.page
+
+    assert not page.windows_settings_button.isHidden()
+    _click(page.set_default_button)
+
+    assert recorder.urls == ["ms-settings:defaultapps?registeredAppUser=DeepUnzip"]
+
+
+def test_source_run_default_archiver_card_is_read_only(shown):
+    backend = _FakeAssociations(available=False)
+    ui = shown(associations=backend)
+    page = ui.page
+
+    assert not page.set_default_button.isEnabled()
+    assert not page.unset_default_button.isEnabled()
+    assert not page.format_checkboxes["zip"].isEnabled()

@@ -43,6 +43,13 @@ class Settings:
     # Where extracted files go by default: None, into each input folder
     # (`unzipped`); else this folder, one folder per input folder in it.
     output_folder: Optional[str] = None
+    # Start extracting automatically when files are opened from the OS.
+    auto_extract_on_open: bool = False
+    # Close the window automatically after a launched quick-open finishes
+    # cleanly with no unresolved items, failures, cancellations or waiting entries.
+    auto_close_after_extract: bool = False
+    # Saved prior OS handlers so unsetting default archiver restores them.
+    previous_default_handlers: tuple[tuple[str, str], ...] = ()
 
 
 class SettingsStore:
@@ -66,6 +73,18 @@ class SettingsStore:
         language = stored.get("language")
         permanent = stored.get("permanent_delete")
         output = stored.get("output_folder")
+        auto_extract = stored.get("auto_extract_on_open")
+        auto_close = stored.get("auto_close_after_extract")
+        raw_handlers = stored.get("previous_default_handlers")
+        handlers: tuple[tuple[str, str], ...] = ()
+        if isinstance(raw_handlers, dict):
+            handlers = tuple(
+                sorted(
+                    (k, v)
+                    for k, v in raw_handlers.items()
+                    if isinstance(k, str) and k and isinstance(v, str) and v
+                )
+            )
         return Settings(
             language=(
                 language
@@ -82,6 +101,17 @@ class SettingsStore:
                 if isinstance(output, str) and output and os.path.isabs(output)
                 else defaults.output_folder
             ),
+            auto_extract_on_open=(
+                auto_extract
+                if isinstance(auto_extract, bool)
+                else defaults.auto_extract_on_open
+            ),
+            auto_close_after_extract=(
+                auto_close
+                if isinstance(auto_close, bool)
+                else defaults.auto_close_after_extract
+            ),
+            previous_default_handlers=handlers,
         )
 
     def save(self, settings: Settings) -> None:
@@ -95,6 +125,14 @@ class SettingsStore:
         stored["language"] = settings.language
         stored["permanent_delete"] = settings.permanent_delete
         stored["output_folder"] = settings.output_folder
+        stored["auto_extract_on_open"] = settings.auto_extract_on_open
+        stored["auto_close_after_extract"] = settings.auto_close_after_extract
+        if settings.previous_default_handlers:
+            stored["previous_default_handlers"] = dict(
+                settings.previous_default_handlers
+            )
+        else:
+            stored.pop("previous_default_handlers", None)
         text = json.dumps(stored, ensure_ascii=False, indent=2) + "\n"
         # The first save creates the folder of the user's files.
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)

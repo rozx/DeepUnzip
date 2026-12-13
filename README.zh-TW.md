@@ -71,7 +71,7 @@
 3. macOS / Linux：在終端機執行（macOS 上第一次執行前同樣要移除隔離屬性）：
 
    ```bash
-   tar -xzf deepunzip-v3.2.0-macos-arm64.tar.gz
+   tar -xzf deepunzip-v3.3.0-macos-arm64.tar.gz
    ./deepunzip ~/Downloads/資源
    ```
 
@@ -88,7 +88,8 @@
 - **結果**：項目結束後顯示結果，可以「開啟輸出資料夾」，或「重新加入佇列」。
 - **輸出位置**：預設是每個輸入資料夾裡的 `unzipped`。在「設定」頁可以改成統一放到一個資料夾，每個輸入資料夾在裡面各有一個子資料夾；單一項目在開始前也可以按「變更…」另選。
 - **移除**：項目上的「×」、「從佇列移除」和佇列上方的「清空」只是把項目移出佇列，不會變動任何檔案。
-- **其他頁面**：「全域密碼」編輯全域密碼本；「改名規則」編輯還原檔名的規則（見「常見問題」）；「設定」選擇語言、原始檔移到資源回收筒還是永久刪除，以及預設的輸出位置。
+- **預設解壓與雙擊直解**：在「設定」頁可依常見壓縮格式（`.zip`、`.7z`、`.rar`、`.tar`、`.gz`/`.tgz`、`.bz2`/`.tbz2`、`.xz`/`.txz`）將打包版程式設為或取消系統預設解壓縮軟體（支援 macOS、Windows、Linux，無需管理員權限），也可開啟「雙擊或透過系統開啟檔案時自動開始解壓」與「自動解壓全部成功後自動關閉視窗」（有未解決項目、失敗或取消時會保持視窗開啟）。
+- **其他頁面**：「全域密碼」編輯全域密碼本；「改名規則」編輯還原檔名的規則（見「常見問題」）；「設定」選擇語言、原始檔移到資源回收筒還是永久刪除、預設輸出位置，以及開啟壓縮檔與預設解壓軟體設定。
 
 ### 命令列程式
 
@@ -173,15 +174,15 @@ deepunzip [選項] <檔案或資料夾>...
 
 | 平台 | 命令列程式 | 圖形介面程式 |
 | --- | --- | --- |
-| Windows x64 | `deepunzip-v3.2.0-windows-x64.zip` | `deepunzip-gui-v3.2.0-windows-x64.zip` |
-| macOS Intel | `deepunzip-v3.2.0-macos-x64.tar.gz` | `deepunzip-gui-v3.2.0-macos-x64.tar.gz` |
-| macOS Apple Silicon | `deepunzip-v3.2.0-macos-arm64.tar.gz` | `deepunzip-gui-v3.2.0-macos-arm64.tar.gz` |
-| Linux x64 | `deepunzip-v3.2.0-linux-x64.tar.gz` | `deepunzip-gui-v3.2.0-linux-x64.tar.gz` |
-| Linux ARM64 | `deepunzip-v3.2.0-linux-arm64.tar.gz` | `deepunzip-gui-v3.2.0-linux-arm64.tar.gz` |
+| Windows x64 | `deepunzip-v3.3.0-windows-x64.zip` | `deepunzip-gui-v3.3.0-windows-x64.zip` |
+| macOS Intel | `deepunzip-v3.3.0-macos-x64.tar.gz` | `deepunzip-gui-v3.3.0-macos-x64.tar.gz` |
+| macOS Apple Silicon | `deepunzip-v3.3.0-macos-arm64.tar.gz` | `deepunzip-gui-v3.3.0-macos-arm64.tar.gz` |
+| Linux x64 | `deepunzip-v3.3.0-linux-x64.tar.gz` | `deepunzip-gui-v3.3.0-linux-x64.tar.gz` |
+| Linux ARM64 | `deepunzip-v3.3.0-linux-arm64.tar.gz` | `deepunzip-gui-v3.3.0-linux-arm64.tar.gz` |
 
 每個套件都附有自己的 7-Zip 和授權檔案，圖形介面套件另外附有 Qt for Python 的授權條款文字（`licenses/pyside6/`）。Windows 和 Linux 的圖形介面程式是單一檔案，每次啟動時先把自帶的函式庫解到暫存資料夾，所以啟動比直接執行慢一兩秒；macOS 版是 `DeepUnzip.app`。Release 頁面的 `SHA256SUMS` 列出全部十個套件的雜湊值。Linux 版在 Ubuntu 24.04 上建置。7-Zip 的來源和雜湊值見 [7z/README.md](7z/README.md)。
 
-這一版的變更見[發布說明](docs/releaseNotes/v3.2.0.md)。
+這一版的變更見[發布說明](docs/releaseNotes/v3.3.0.md)。
 
 ## 常見問題
 

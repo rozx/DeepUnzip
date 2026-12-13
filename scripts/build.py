@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import List, NamedTuple, Optional, Sequence, Tuple
 
 import deepunzip
+from deepunzip.gui import file_associations
 from deepunzip.modules.render import configure_redirected_output
 from deepunzip.modules.seven_zip_runtime import (
     SevenZipNotFoundError,
@@ -42,19 +43,13 @@ GUI_SPEC_NAME = "build_gui_generated"
 CONSOLE_NAME = "deepunzip"
 GUI_NAME = "deepunzip-gui"
 APP_BUNDLE_NAME = "DeepUnzip.app"
-BUNDLE_IDENTIFIER = "io.github.rozx.deepunzip"
+BUNDLE_IDENTIFIER = file_associations.BUNDLE_IDENTIFIER
 
-# Finder offers a drop on the app icon only for document types the bundle
-# declares: any file and any folder. "Alternate" keeps the app from becoming
-# the default program for anything.
-BUNDLE_DOCUMENT_TYPES = [
-    {
-        "CFBundleTypeName": "Files and folders",
-        "CFBundleTypeRole": "Viewer",
-        "LSHandlerRank": "Alternate",
-        "LSItemContentTypes": ["public.data", "public.folder"],
-    }
-]
+# Finder offers archive types and drops on the app icon only for declared
+# document types. "Alternate" keeps installing the bundle from becoming the
+# default program until the user asks for it in Settings or Finder.
+BUNDLE_DOCUMENT_TYPES = file_associations.macos_document_types()
+BUNDLE_IMPORTED_TYPES = file_associations.macos_imported_types()
 
 Pairs = List[Tuple[str, str]]
 
@@ -305,7 +300,10 @@ exe = EXE(
 )
 """
     if system == "Darwin":
-        info_plist = {"CFBundleDocumentTypes": BUNDLE_DOCUMENT_TYPES}
+        info_plist = {
+            "CFBundleDocumentTypes": BUNDLE_DOCUMENT_TYPES,
+            "UTImportedTypeDeclarations": BUNDLE_IMPORTED_TYPES,
+        }
         spec_content += f"""
 coll = COLLECT(
     exe,

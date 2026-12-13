@@ -169,3 +169,34 @@ def test_task_details_fit_the_smallest_window(
     assert detail.currentWidget() is detail.finished
     assert _buttons_out_of_view(detail.finished) == []
     assert _cut_buttons(detail.finished) == []
+
+
+@pytest.mark.parametrize("language", i18n.LANGUAGES)
+def test_settings_page_fits_the_smallest_window(language, small_window, program_dir):
+    from deepunzip.gui import file_associations as fa
+    from deepunzip.gui.settings import SettingsController
+    from deepunzip.gui.views.settings_page import add_settings_page
+
+    class _WinAssoc:
+        platform_key = "windows"
+        available = True
+        system_settings_url = fa.WINDOWS_DEFAULT_APPS_URL
+
+        def statuses(self):
+            return {fmt.id: fa.STATUS_OTHER for fmt in fa.ARCHIVE_FORMATS}
+
+        def set_defaults(self, format_ids, previous):
+            return fa.AssociationOutcome(tuple(format_ids), dict(previous))
+
+        def unset_defaults(self, format_ids, previous):
+            return fa.AssociationOutcome((), dict(previous))
+
+    i18n.set_language(language)
+    window, _controller, _threads = small_window()
+    settings = SettingsController(env={}, associations=_WinAssoc())
+    page = add_settings_page(window, settings, Recorder().services())
+    window.show_page(page)
+    process_events()
+
+    assert _buttons_out_of_view(page) == []
+    assert _cut_buttons(page) == []

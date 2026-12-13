@@ -72,7 +72,7 @@
 3. macOS / Linux：在终端运行（macOS 上第一次运行前同样要去掉隔离属性）：
 
    ```bash
-   tar -xzf deepunzip-v3.2.0-macos-arm64.tar.gz
+   tar -xzf deepunzip-v3.3.0-macos-arm64.tar.gz
    ./deepunzip ~/Downloads/资源
    ```
 
@@ -89,7 +89,8 @@
 - **结果**：条目结束后显示结果，可以「打开输出文件夹」，或者「重新加入队列」。
 - **输出位置**：默认是每个输入文件夹里的 `unzipped`。在「设置」页可以改成统一放到一个文件夹，每个输入文件夹在里面各有一个子文件夹；单个条目在开始前也可以点「更改…」另选。
 - **移除**：条目上的「×」、「从队列移除」和队列上方的「清空」只是把条目移出队列，不会改动任何文件。
-- **其他页面**：「全局密码」编辑全局密码本；「改名规则」编辑还原文件名的规则（见「常见问题」）；「设置」选择语言、原文件移到回收站还是永久删除，以及默认的输出位置。
+- **默认解压与双击直解**：在「设置」页可按常见压缩格式（`.zip`、`.7z`、`.rar`、`.tar`、`.gz`/`.tgz`、`.bz2`/`.tbz2`、`.xz`/`.txz`）将打包版程序设为或取消系统默认解压缩软件（支持 macOS、Windows、Linux，无需管理员权限），也可开启「双击或通过系统打开文件时自动开始解压」与「自动解压全部成功后自动关闭窗口」（有未解决项、失败或取消时会保持窗口打开）。
+- **其他页面**：「全局密码」编辑全局密码本；「改名规则」编辑还原文件名的规则（见「常见问题」）；「设置」选择语言、原文件移到回收站还是永久删除、默认输出位置，以及打开压缩包与默认解压软件设置。
 
 ### 命令行程序
 
@@ -174,15 +175,15 @@ deepunzip [选项] <文件或文件夹>...
 
 | 平台 | 命令行程序 | 图形界面程序 |
 | --- | --- | --- |
-| Windows x64 | `deepunzip-v3.2.0-windows-x64.zip` | `deepunzip-gui-v3.2.0-windows-x64.zip` |
-| macOS Intel | `deepunzip-v3.2.0-macos-x64.tar.gz` | `deepunzip-gui-v3.2.0-macos-x64.tar.gz` |
-| macOS Apple Silicon | `deepunzip-v3.2.0-macos-arm64.tar.gz` | `deepunzip-gui-v3.2.0-macos-arm64.tar.gz` |
-| Linux x64 | `deepunzip-v3.2.0-linux-x64.tar.gz` | `deepunzip-gui-v3.2.0-linux-x64.tar.gz` |
-| Linux ARM64 | `deepunzip-v3.2.0-linux-arm64.tar.gz` | `deepunzip-gui-v3.2.0-linux-arm64.tar.gz` |
+| Windows x64 | `deepunzip-v3.3.0-windows-x64.zip` | `deepunzip-gui-v3.3.0-windows-x64.zip` |
+| macOS Intel | `deepunzip-v3.3.0-macos-x64.tar.gz` | `deepunzip-gui-v3.3.0-macos-x64.tar.gz` |
+| macOS Apple Silicon | `deepunzip-v3.3.0-macos-arm64.tar.gz` | `deepunzip-gui-v3.3.0-macos-arm64.tar.gz` |
+| Linux x64 | `deepunzip-v3.3.0-linux-x64.tar.gz` | `deepunzip-gui-v3.3.0-linux-x64.tar.gz` |
+| Linux ARM64 | `deepunzip-v3.3.0-linux-arm64.tar.gz` | `deepunzip-gui-v3.3.0-linux-arm64.tar.gz` |
 
 每个包都带有自己的 7-Zip 和许可证文件，图形界面包另外带有 Qt for Python 的许可证文本（`licenses/pyside6/`）。Windows 和 Linux 的图形界面程序是单个文件，每次启动时先把自带的库解到临时文件夹，所以启动比直接运行慢一两秒；macOS 版是 `DeepUnzip.app`。Release 页面的 `SHA256SUMS` 列出全部十个包的校验值。Linux 版在 Ubuntu 24.04 上构建。7-Zip 的来源和校验值见 [7z/README.md](7z/README.md)。
 
-这一版的变化见[发布说明](docs/releaseNotes/v3.2.0.md)。
+这一版的变化见[发布说明](docs/releaseNotes/v3.3.0.md)。
 
 ## 常见问题
 
