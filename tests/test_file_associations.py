@@ -125,7 +125,7 @@ def test_linux_set_status_and_unset_round_trip(tmp_path):
     desktop_file = data_home / "applications" / fa.DESKTOP_ID
     assert desktop_file.is_file()
     desktop_text = desktop_file.read_text(encoding="utf-8")
-    assert f'Exec="{exe}" --open %F' in desktop_text
+    assert f"Exec={fa.escape_desktop_exec(str(exe))} --open %F" in desktop_text
     assert "application/zip;" in desktop_text
     assert "application/x-7z-compressed;" in desktop_text
     installed_icon = (
