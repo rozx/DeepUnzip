@@ -19,7 +19,7 @@ pytest.importorskip("PySide6")
 from PySide6.QtCore import QMimeData, QPoint, Qt, QUrl  # noqa: E402
 from PySide6.QtGui import QDropEvent, QFileOpenEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication, QLineEdit  # noqa: E402
+from PySide6.QtWidgets import QApplication, QLineEdit, QWidget  # noqa: E402
 
 import deepunzip  # noqa: E402
 import test_main  # noqa: E402
@@ -962,6 +962,69 @@ def test_quick_open_through_window_stays_open_when_archive_is_unresolved(
             controller.cancel()
             process_until(lambda: controller.batch_view().state is BatchState.IDLE)
         threads.join(TIMEOUT)
+        window.close()
+        window.deleteLater()
+        process_events()
+        ev.set_sink(None)
+
+
+def test_switching_pages_during_quick_open_disarms_auto_close_and_keeps_edits(
+    locked, tmp_path
+):
+    """Switching to another page (such as Rename rules with unsaved edits)
+    mid quick-open disarms automatic close so completion never discards edits."""
+    application()
+    root = _locked_root(locked, tmp_path, "quick", "open")
+    threads = QtThreads()
+    controller = Controller(
+        threads=threads,
+        auto_extract_on_open=lambda: True,
+        auto_close_after_extract=lambda: True,
+    )
+    window = MainWindow(controller, Recorder().services())
+
+    class _UnsavedPage(QWidget):
+        def __init__(self) -> None:
+            super().__init__()
+            self.guard = True
+            self.calls: list[object] = []
+
+        def before_leave(self, proceed) -> bool:
+            if not self.guard:
+                return True
+            self.calls.append(proceed)
+            return False
+
+    unsaved_page = _UnsavedPage()
+    window.add_page("Rules", unsaved_page, 20)
+    window.show()
+    process_events()
+    try:
+        window.open_external_paths([str(root / "quick.7z")], launched=True)
+        process_until(lambda: window.question() is not None)
+        # Switch away to another page while extraction is running.
+        window.show_page(unsaved_page)
+        process_events()
+        # Answer the password so extraction completes cleanly.
+        dialog = window.question()
+        assert dialog is not None
+        dialog.field.setText("open")
+        _click(dialog.use_button)
+        process_until(lambda: controller.batch_view().state is BatchState.IDLE)
+        assert threads.join(TIMEOUT) is True
+        process_events()
+
+        assert states(controller) == [("quick", "done")]
+        assert not window.is_exiting()
+        assert window.isVisible()
+        assert window.pages.currentWidget() is unsaved_page
+        assert unsaved_page.calls == []
+    finally:
+        if controller.batch_view().state is not BatchState.IDLE:
+            controller.cancel()
+            process_until(lambda: controller.batch_view().state is BatchState.IDLE)
+        threads.join(TIMEOUT)
+        unsaved_page.guard = False
         window.close()
         window.deleteLater()
         process_events()

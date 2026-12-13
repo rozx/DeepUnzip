@@ -141,7 +141,7 @@ class Controller:
         self._exit_requested = False
         # Quick-open session state: armed only on launched external open.
         self._auto_close_eligible = False
-        self._pending_auto_start = False
+        self._auto_start_ids: set[int] = set()
         self._session_all_clean = True
         self._listeners: list[Callable[[vm.Change], None]] = []
 
@@ -233,7 +233,17 @@ class Controller:
         """Queue folders and files manually. Nothing is scanned, renamed or started."""
         # Manual additions mean the user is working with the window interactively.
         self._auto_close_eligible = False
-        return self._queue_paths(paths)
+        result = self._queue_paths(paths)
+        # Any waiting entry that absorbed a manually queued path requires an
+        # explicit Start rather than automatic extraction.
+        self._auto_start_ids.difference_update(result.entry_ids)
+        self._prune_auto_start_ids()
+        return result
+
+    def disarm_auto_close(self) -> None:
+        """Keep the window open once extraction finishes (e.g. after the user
+        switches to another page or interacts with the window)."""
+        self._auto_close_eligible = False
 
     def open_external_paths(
         self, paths: Sequence[str], *, launched: bool = False
@@ -241,11 +251,17 @@ class Controller:
         """Queue paths delivered from the OS (double-click, Open With, CLI
         arguments, macOS file-open events, or single-instance forwarding).
 
-        Starts extraction automatically when `auto_extract_on_open` is on.
-        Arms automatic close only when `launched` is True and no prior manual
-        entries or missing paths exist.
+        Starts extraction automatically only for the externally opened entries
+        when `auto_extract_on_open` is on, keeping any manually queued entries
+        waiting for an explicit Start. Arms automatic close only when
+        `launched` is True and no prior entries or missing paths exist.
         """
         was_empty = not self._queue.entries and self._batch is None
+        manual_waiting_before = {
+            entry.id
+            for entry in self._queue.waiting()
+            if entry.id not in self._auto_start_ids
+        }
         result = self._queue_paths(paths)
         if not self._auto_extract_on_open():
             return result
@@ -254,19 +270,34 @@ class Controller:
         elif launched and was_empty and result.entry_ids:
             self._auto_close_eligible = True
             self._session_all_clean = True
-        if result.entry_ids:
-            if self._batch is None:
-                if not self.start():
-                    self._auto_close_eligible = False
-            else:
-                self._pending_auto_start = True
+        external_ids = {
+            entry_id
+            for entry_id in result.entry_ids
+            if entry_id not in manual_waiting_before
+        }
+        self._auto_start_ids.update(external_ids)
+        self._prune_auto_start_ids()
+        if external_ids and self._batch is None:
+            auto_ids = self._take_auto_start_ids()
+            if auto_ids and not self._start_entries(auto_ids):
+                self._auto_close_eligible = False
         return result
+
+    def _prune_auto_start_ids(self) -> None:
+        waiting_ids = {entry.id for entry in self._queue.waiting()}
+        self._auto_start_ids.intersection_update(waiting_ids)
+
+    def _take_auto_start_ids(self) -> set[int]:
+        self._prune_auto_start_ids()
+        return set(self._auto_start_ids)
 
     def remove(self, entry_id: int) -> bool:
         """Remove an entry that is not running from the queue; no file is
         touched."""
         removed = self._queue.remove(entry_id)
         if removed:
+            self._auto_start_ids.discard(entry_id)
+            self._auto_close_eligible = False
             self._changed("queue")
         return removed
 
@@ -279,6 +310,8 @@ class Controller:
         """Remove every entry that is not running; returns how many."""
         removed = self._queue.clear()
         if removed:
+            self._prune_auto_start_ids()
+            self._auto_close_eligible = False
             self._changed("queue")
         return removed
 
@@ -326,13 +359,42 @@ class Controller:
         Every one of them is checked before anything is touched; an entry
         that fails a check is not run. Returns False when no batch started.
         """
+        self._auto_close_eligible = False
+        return self._start_entries(None)
+
+    def _start_entries(self, only_ids: Optional[set[int]]) -> bool:
         if self._batch is not None:
             return False
         # The batch's roots are distinct and none is inside another, and
         # their folders follow the Settings page as it is now.
         self._queue.default_folder = self._default_output_folder()
+        manual_before = (
+            {e.id for e in self._queue.waiting() if e.id not in only_ids}
+            if only_ids is not None
+            else set()
+        )
+        paths_before = (
+            {e.id: tuple(e.paths) for e in self._queue.waiting() if e.id in only_ids}
+            if only_ids is not None
+            else {}
+        )
         self._queue.regroup()
-        waiting = self._queue.waiting()
+        if only_ids is None:
+            self._auto_start_ids.clear()
+            waiting = self._queue.waiting()
+        else:
+            current_ids = {e.id for e in self._queue.waiting()}
+            absorbed_manual = any(eid not in current_ids for eid in manual_before)
+            waiting = [
+                entry
+                for entry in self._queue.waiting()
+                if entry.id in only_ids
+                and not (
+                    absorbed_manual and tuple(entry.paths) != paths_before.get(entry.id)
+                )
+            ]
+            self._auto_start_ids.difference_update(entry.id for entry in waiting)
+            self._prune_auto_start_ids()
         runnable = self._check(waiting)
         had_check_failure = len(runnable) < len(waiting)
         if had_check_failure:
@@ -522,7 +584,7 @@ class Controller:
         if batch is None or batch.state is BatchState.CANCELLING:
             return False
         self._auto_close_eligible = False
-        self._pending_auto_start = False
+        self._auto_start_ids.clear()
         batch.state = BatchState.CANCELLING
         # First the request, then the prompt: the engine looks at the
         # control when the prompt returns and does not try its answer.
@@ -554,13 +616,13 @@ class Controller:
         if self._exit_requested:
             self._exit_requested = False
             self._auto_close_eligible = False
-            self._pending_auto_start = False
+            self._auto_start_ids.clear()
             self._changed("exit")
             return
         batch_cancelled = batch is not None and batch.control.cancelled
         if batch_cancelled:
             self._auto_close_eligible = False
-            self._pending_auto_start = False
+            self._auto_start_ids.clear()
             self._changed("attention")
             return
         batch_clean = (
@@ -576,14 +638,13 @@ class Controller:
         if not batch_clean:
             self._session_all_clean = False
             self._auto_close_eligible = False
-        if self._pending_auto_start and self._queue.waiting():
-            self._pending_auto_start = False
-            if self.start():
+        auto_ids = self._take_auto_start_ids()
+        if auto_ids:
+            if self._start_entries(auto_ids):
                 return
             self._auto_close_eligible = False
             self._changed("attention")
             return
-        self._pending_auto_start = False
         if (
             self._auto_close_eligible
             and self._session_all_clean

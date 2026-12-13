@@ -301,15 +301,47 @@ def test_windows_set_takes_unclaimed_and_flags_user_choice_for_zip():
     del reg.assoc_exes[".zip"]
     assert backend.statuses()["zip"] == fa.STATUS_DEFAULT
 
-    # Unset both: restores .7z, removes ProgIDs & RegisteredApplications,
-    # and notes Windows Default Apps because .zip UserChoice still points to us.
+    # Unset both: restores .7z immediately, but keeps DeepUnzip's Windows
+    # registration and active .zip ProgID intact while .zip's UserChoice still
+    # points to DeepUnzip so Windows Default Apps can open DeepUnzip's page.
     unset = backend.unset_defaults(["zip", "7z"], outcome.previous_handlers)
     assert unset.error == ""
+    assert unset.changed == ("7z",)
     assert unset.needs_system_settings is True
+    assert unset.settings_url == fa.WINDOWS_DEFAULT_APPS_URL
     assert reg.get_value(r"Software\Classes\.7z", "") == "OldSevenZip"
-    assert reg.get_value(r"Software\RegisteredApplications", "DeepUnzip") is None
     assert reg.get_value(r"Software\Classes\DeepUnzip.Archive.7z", "") is None
+    assert (
+        reg.get_value(r"Software\DeepUnzip\Capabilities\FileAssociations", ".7z")
+        is None
+    )
+    assert (
+        reg.get_value(r"Software\RegisteredApplications", "DeepUnzip")
+        == r"Software\DeepUnzip\Capabilities"
+    )
+    assert (
+        reg.get_value(r"Software\DeepUnzip\Capabilities\FileAssociations", ".zip")
+        == "DeepUnzip.Archive.zip"
+    )
+    assert (
+        reg.get_value(r"Software\Classes\DeepUnzip.Archive.zip\shell\open\command", "")
+        == f'"{exe}" --open "%1"'
+    )
+    assert backend.statuses()["7z"] == fa.STATUS_OTHER
+    assert backend.statuses()["zip"] == fa.STATUS_DEFAULT
     assert reg.notified == 2
+
+    # Once the user reassigns .zip in Windows Default Apps, unsetting cleans up
+    # the remaining ProgID, Capabilities, and RegisteredApplications entries.
+    reg.user_choices[".zip"] = "CompressedFolder"
+    assert backend.statuses()["zip"] == fa.STATUS_OTHER
+    cleanup = backend.unset_defaults(["zip"], unset.previous_handlers)
+    assert cleanup.error == ""
+    assert cleanup.needs_system_settings is False
+    assert reg.get_value(r"Software\Classes\DeepUnzip.Archive.zip", "") is None
+    assert reg.get_value(r"Software\RegisteredApplications", "DeepUnzip") is None
+    assert reg.get_value(r"Software\DeepUnzip\Capabilities", "ApplicationName") is None
+    assert reg.notified == 3
 
 
 def test_windows_set_does_not_require_system_settings_when_no_user_choice():
@@ -322,6 +354,29 @@ def test_windows_set_does_not_require_system_settings_when_no_user_choice():
     assert outcome.needs_system_settings is False
     assert backend.statuses()["7z"] == fa.STATUS_DEFAULT
     assert backend.statuses()["rar"] == fa.STATUS_DEFAULT
+
+
+def test_windows_set_refreshes_saved_handler_when_displacing_new_hkcu_default():
+    reg = FakeWindowsRegistry()
+    reg.set_value(r"Software\Classes\.7z", "", "AppA.7z")
+    exe = Path(r"C:\Apps\deepunzip-gui.exe")
+    backend = fa.WindowsBackend(executable=exe, registry=reg, available=True)
+
+    first = backend.set_defaults(["7z"], {})
+    assert first.previous_handlers["windows:.7z"] == "AppA.7z"
+
+    # Re-applying while DeepUnzip is already default keeps AppA.7z.
+    repeat = backend.set_defaults(["7z"], first.previous_handlers)
+    assert repeat.previous_handlers["windows:.7z"] == "AppA.7z"
+
+    # User switches to AppB externally, then sets DeepUnzip again -> records AppB.
+    reg.set_value(r"Software\Classes\.7z", "", "AppB.7z")
+    second = backend.set_defaults(["7z"], repeat.previous_handlers)
+    assert second.previous_handlers["windows:.7z"] == "AppB.7z"
+
+    unset = backend.unset_defaults(["7z"], second.previous_handlers)
+    assert unset.error == ""
+    assert reg.get_value(r"Software\Classes\.7z", "") == "AppB.7z"
 
 
 # ------------------------------
@@ -401,6 +456,80 @@ def test_macos_set_status_unset_and_restore_previous_handlers(tmp_path):
     assert backend.statuses()["zip"] == fa.STATUS_OTHER
     assert backend.statuses()["7z"] == fa.STATUS_OTHER
     assert backend.statuses()["rar"] == fa.STATUS_DEFAULT
+
+
+def test_macos_set_refreshes_saved_handler_when_displacing_new_os_default(tmp_path):
+    ls = FakeLaunchServices()
+    bundle = tmp_path / "DeepUnzip.app"
+    bundle.mkdir()
+    backend = fa.MacOSBackend(bundle_path=bundle, ls=ls, available=True)
+
+    # First set displaces App A (Archive Utility).
+    first = backend.set_defaults(["zip"], {})
+    assert first.previous_handlers["macos:public.zip-archive"] == (
+        "com.apple.archiveutility"
+    )
+
+    # Repeating set while DeepUnzip is still default preserves App A.
+    repeat = backend.set_defaults(["zip"], first.previous_handlers)
+    assert repeat.previous_handlers["macos:public.zip-archive"] == (
+        "com.apple.archiveutility"
+    )
+
+    # User switches to App B (Keka) in macOS, then sets DeepUnzip again -> records B.
+    ls.defaults["public.zip-archive"] = "com.aone.keka"
+    second = backend.set_defaults(["zip"], repeat.previous_handlers)
+    assert second.previous_handlers["macos:public.zip-archive"] == "com.aone.keka"
+
+    # Unset restores App B (not stale App A).
+    unset = backend.unset_defaults(["zip"], second.previous_handlers)
+    assert unset.error == ""
+    assert ls.defaults["public.zip-archive"] == "com.aone.keka"
+
+
+def test_linux_set_refreshes_saved_handler_when_displacing_new_os_default(tmp_path):
+    data_home = tmp_path / "share"
+    config_home = tmp_path / "config"
+    config_home.mkdir()
+    mimeapps = config_home / "mimeapps.list"
+    mimeapps.write_text(
+        "[Default Applications]\napplication/zip=org.gnome.FileRoller.desktop\n",
+        encoding="utf-8",
+    )
+    exe = tmp_path / "deepunzip-gui"
+    exe.write_bytes(b"ELF")
+    backend = fa.LinuxBackend(
+        executable=exe,
+        data_home=data_home,
+        config_home=config_home,
+        icon_source=None,
+        run_update_db=lambda _p: None,
+        query_xdg_mime=lambda _m: None,
+        available=True,
+    )
+
+    first = backend.set_defaults(["zip"], {})
+    assert first.previous_handlers["linux:application/zip"] == (
+        "org.gnome.FileRoller.desktop"
+    )
+
+    # Repeating set while DeepUnzip is still default preserves FileRoller.
+    repeat = backend.set_defaults(["zip"], first.previous_handlers)
+    assert repeat.previous_handlers["linux:application/zip"] == (
+        "org.gnome.FileRoller.desktop"
+    )
+
+    # User switches to Ark externally, then sets DeepUnzip again -> records Ark.
+    mimeapps.write_text(
+        "[Default Applications]\napplication/zip=org.kde.ark.desktop\n",
+        encoding="utf-8",
+    )
+    second = backend.set_defaults(["zip"], repeat.previous_handlers)
+    assert second.previous_handlers["linux:application/zip"] == "org.kde.ark.desktop"
+
+    unset = backend.unset_defaults(["zip"], second.previous_handlers)
+    assert unset.error == ""
+    assert "application/zip=org.kde.ark.desktop" in mimeapps.read_text(encoding="utf-8")
 
 
 # ------------------------------

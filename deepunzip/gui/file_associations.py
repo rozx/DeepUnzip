@@ -520,8 +520,11 @@ class LinuxBackend:
                     existing = current_defaults.get(mime, "")
                     first = _first_desktop_id(existing)
                     key = f"linux:{mime}"
-                    if existing and first != DESKTOP_ID and key not in prev:
-                        prev[key] = existing
+                    if first != DESKTOP_ID:
+                        if existing:
+                            prev[key] = existing
+                        else:
+                            prev.pop(key, None)
                     updates[mime] = DESKTOP_ID
             updated = _update_mimeapps_section(text, "Default Applications", updates)
             self._mimeapps_path.parent.mkdir(parents=True, exist_ok=True)
@@ -861,12 +864,17 @@ class WindowsBackend:
                     if choice is None:
                         existing = self._reg.get_value(rf"Software\Classes\{ext}", "")
                         key = f"windows:{ext}"
-                        if (
+                        is_ours = bool(
                             existing
-                            and not existing.startswith(WINDOWS_PROG_ID_PREFIX)
-                            and key not in prev
-                        ):
-                            prev[key] = existing
+                            and existing.lower().startswith(
+                                WINDOWS_PROG_ID_PREFIX.lower()
+                            )
+                        )
+                        if not is_ours:
+                            if existing:
+                                prev[key] = existing
+                            else:
+                                prev.pop(key, None)
                         self._reg.set_value(rf"Software\Classes\{ext}", "", prog_id)
                     elif choice.lower() != prog_id.lower():
                         needs_settings = True
@@ -893,10 +901,22 @@ class WindowsBackend:
         prev = dict(previous)
         app_key = rf"Software\Classes\Applications\{self._executable.name}"
         needs_settings = False
+        changed: list[str] = []
         try:
             for fmt in chosen:
                 prog_id = self._prog_id(fmt.id)
+                keep_prog_id = False
+                fmt_changed = False
                 for ext in fmt.extensions:
+                    choice = self._reg.user_choice_progid(ext)
+                    if choice and choice.lower() == prog_id.lower():
+                        # Windows protects UserChoice with a hash: retain our
+                        # ProgID, Capabilities and RegisteredApplications entry
+                        # so Default Apps can open DeepUnzip's page and the
+                        # extension stays valid until the user reassigns it.
+                        needs_settings = True
+                        keep_prog_id = True
+                        continue
                     self._reg.delete_value(
                         rf"Software\Classes\{ext}\OpenWithProgids", prog_id
                     )
@@ -911,10 +931,11 @@ class WindowsBackend:
                             self._reg.set_value(rf"Software\Classes\{ext}", "", saved)
                         else:
                             self._reg.delete_value(rf"Software\Classes\{ext}", "")
-                    choice = self._reg.user_choice_progid(ext)
-                    if choice and choice.lower() == prog_id.lower():
-                        needs_settings = True
-                self._reg.delete_tree(rf"Software\Classes\{prog_id}")
+                    fmt_changed = True
+                if not keep_prog_id:
+                    self._reg.delete_tree(rf"Software\Classes\{prog_id}")
+                if fmt_changed:
+                    changed.append(fmt.id)
 
             remaining = self._reg.list_values(
                 rf"{WINDOWS_CAPABILITIES_KEY}\FileAssociations"
@@ -929,7 +950,7 @@ class WindowsBackend:
             )
         self._reg.notify_assoc_changed()
         return AssociationOutcome(
-            changed=tuple(fmt.id for fmt in chosen),
+            changed=tuple(changed),
             previous_handlers=prev,
             needs_system_settings=needs_settings,
             settings_url=WINDOWS_DEFAULT_APPS_URL,
@@ -1179,8 +1200,11 @@ class MacOSBackend:
             for uti in self._utis_for_format(fmt):
                 current = self._ls.default_handler(uti)
                 key = f"macos:{uti}"
-                if current and not self._is_ours(current) and key not in prev:
-                    prev[key] = current
+                if not self._is_ours(current):
+                    if current:
+                        prev[key] = current
+                    else:
+                        prev.pop(key, None)
                 status = self._ls.set_default_handler(uti, self._bundle_id)
                 if status != 0:
                     fmt_ok = False

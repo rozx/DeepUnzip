@@ -107,6 +107,7 @@ class MainWindow(QMainWindow):
         """Switch to a page that was added, as its button does."""
         if page is not self.tasks:
             self._had_activity = True
+            self._controller.disarm_auto_close()
         self.pages.setCurrentWidget(page)
         self._page_buttons[page].setChecked(True)
         on_shown = getattr(page, "on_activated", None)
