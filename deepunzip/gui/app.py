@@ -123,6 +123,7 @@ def _version_text(version: tuple[int, int]) -> str:
 
 
 def _import_toolkit() -> None:
+    import PySide6.QtNetwork  # noqa: F401
     import PySide6.QtWidgets  # noqa: F401
 
 
@@ -417,13 +418,14 @@ def _run(
     settings: SettingsController,
     show_error: Optional[Callable[[str], None]] = None,
 ) -> int:
-    from deepunzip.gui import instance
-
     try:
         app, threads, window = _build_window(arguments, settings)
     except Exception as failed:
         text = i18n.t("gui.start.window_failed", detail=_detail(failed))
         return _start_failed(text, show_error)
+
+    from deepunzip.gui import instance
+
     # Qt has taken its own options out of the arguments; the rest are paths.
     paths = [str(argument) for argument in app.arguments()[1:]]
     early = app.take_early_files() if hasattr(app, "take_early_files") else []
