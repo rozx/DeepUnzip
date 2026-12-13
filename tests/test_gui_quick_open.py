@@ -319,3 +319,40 @@ def test_disarm_auto_close_mid_run_keeps_window_open(fake_7z, tmp_path):
     assert states(controller) == [("a", "done")]
     assert not any(c.kind == "exit" for c in changes)
     assert any(c.kind == "attention" for c in changes)
+
+
+def test_external_parent_merging_external_and_manual_subfolders_does_not_auto_start(
+    fake_7z, tmp_path
+):
+    a = make_root(fake_7z, tmp_path, "a")
+    parent = tmp_path / "parent"
+    parent.mkdir()
+    ext_sub = make_root(fake_7z, parent, "external")
+    manual_sub = make_root(fake_7z, parent, "manual")
+    controller = Controller(
+        auto_extract_on_open=lambda: True,
+        auto_close_after_extract=lambda: True,
+    )
+    changes = []
+    injected = False
+
+    def on_change(change):
+        nonlocal injected
+        changes.append(change)
+        if (
+            not injected
+            and change.kind == "entry"
+            and controller.entries[0].state is EntryState.RUNNING
+        ):
+            injected = True
+            controller.open_external_paths([str(ext_sub)], launched=False)
+            controller.add_paths([str(manual_sub)])
+            controller.open_external_paths([str(parent)], launched=False)
+
+    controller.subscribe(on_change)
+
+    controller.open_external_paths([str(a / "a.7z")], launched=True)
+
+    assert states(controller) == [("a", "done"), ("parent", "waiting")]
+    assert fake_7z["extracted"] == ["a.7z"]
+    assert not any(c.kind == "exit" for c in changes)

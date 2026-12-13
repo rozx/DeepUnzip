@@ -572,7 +572,7 @@ class LinuxBackend:
         chosen = _valid_formats(format_ids)
         if not chosen:
             return AssociationOutcome((), dict(previous))
-        prev = dict(previous)
+        committed_prev = dict(previous)
         target_mimes = [mime for fmt in chosen for mime in fmt.mimes]
         try:
             self._install_desktop_entry()
@@ -584,6 +584,7 @@ class LinuxBackend:
                 text = self._read_file(path)
                 current_defaults = _parse_mimeapps_section(text, "Default Applications")
                 updates: dict[str, Optional[str]] = {}
+                staged_prev = dict(committed_prev)
                 for mime in target_mimes:
                     if mime not in current_defaults:
                         continue
@@ -592,37 +593,40 @@ class LinuxBackend:
                     key = self._file_backup_key(path, mime)
                     if first != DESKTOP_ID:
                         if existing:
-                            prev[key] = existing
+                            staged_prev[key] = existing
                         else:
-                            prev.pop(key, None)
+                            staged_prev.pop(key, None)
                     updates[mime] = DESKTOP_ID
                 if updates:
                     updated = _update_mimeapps_section(
                         text, "Default Applications", updates
                     )
                     write_text_atomic(str(path), updated)
+                    committed_prev = staged_prev
 
             text = self._read_file(self._mimeapps_path)
             current_defaults = _parse_mimeapps_section(text, "Default Applications")
             generic_updates: dict[str, Optional[str]] = {}
+            staged_prev = dict(committed_prev)
             for mime in target_mimes:
                 existing = current_defaults.get(mime, "")
                 first = _first_desktop_id(existing)
                 key = self._file_backup_key(self._mimeapps_path, mime)
                 if first != DESKTOP_ID:
                     if existing:
-                        prev[key] = existing
+                        staged_prev[key] = existing
                     else:
-                        prev.pop(key, None)
+                        staged_prev.pop(key, None)
                 generic_updates[mime] = DESKTOP_ID
             updated = _update_mimeapps_section(
                 text, "Default Applications", generic_updates
             )
             self._mimeapps_path.parent.mkdir(parents=True, exist_ok=True)
             write_text_atomic(str(self._mimeapps_path), updated)
+            committed_prev = staged_prev
         except OSError as exc:
             return AssociationOutcome(
-                (), dict(previous), error=exc.strerror or str(exc)
+                (), committed_prev, error=exc.strerror or str(exc)
             )
         self._run_update_db(self._desktop_path.parent)
         effective = self.statuses()
@@ -634,7 +638,7 @@ class LinuxBackend:
         ]
         return AssociationOutcome(
             changed=applied,
-            previous_handlers=prev,
+            previous_handlers=committed_prev,
             error=", ".join(not_applied),
         )
 
@@ -646,7 +650,7 @@ class LinuxBackend:
         chosen = _valid_formats(format_ids)
         if not chosen:
             return AssociationOutcome((), dict(previous))
-        prev = dict(previous)
+        committed_prev = dict(previous)
         changed_ids: set[str] = set()
         mimeapps_paths = self._read_mimeapps_paths()
         try:
@@ -659,21 +663,24 @@ class LinuxBackend:
                 current_added = _parse_mimeapps_section(text, "Added Associations")
                 default_updates: dict[str, Optional[str]] = {}
                 added_updates: dict[str, Optional[str]] = {}
+                staged_prev = dict(committed_prev)
+                file_changed_ids: set[str] = set()
                 for fmt in chosen:
                     for mime in fmt.mimes:
                         key = self._file_backup_key(path, mime)
-                        saved = prev.pop(key, None)
+                        saved = staged_prev.pop(key, None)
                         existing = current_defaults.get(mime, "")
                         if _first_desktop_id(existing) == DESKTOP_ID:
                             if saved and _first_desktop_id(saved) != DESKTOP_ID:
                                 default_updates[mime] = saved
                             else:
                                 default_updates[mime] = None
-                            changed_ids.add(fmt.id)
+                            file_changed_ids.add(fmt.id)
                         added = current_added.get(mime, "")
                         if DESKTOP_ID in added:
                             added_updates[mime] = _drop_desktop_id(added, DESKTOP_ID)
                 if not default_updates and not added_updates:
+                    committed_prev = staged_prev
                     continue
                 updated = _update_mimeapps_section(
                     text, "Default Applications", default_updates
@@ -684,6 +691,8 @@ class LinuxBackend:
                 if path.exists() or updated:
                     path.parent.mkdir(parents=True, exist_ok=True)
                     write_text_atomic(str(path), updated)
+                committed_prev = staged_prev
+                changed_ids.update(file_changed_ids)
 
             still_used = False
             for path in mimeapps_paths:
@@ -703,11 +712,11 @@ class LinuxBackend:
                 self._remove_desktop_entry()
         except OSError as exc:
             return AssociationOutcome(
-                (), dict(previous), error=exc.strerror or str(exc)
+                (), committed_prev, error=exc.strerror or str(exc)
             )
         self._run_update_db(self._desktop_path.parent)
         changed = tuple(fmt.id for fmt in chosen if fmt.id in changed_ids)
-        return AssociationOutcome(changed=changed, previous_handlers=prev)
+        return AssociationOutcome(changed=changed, previous_handlers=committed_prev)
 
     def _install_desktop_entry(self) -> None:
         assert self._executable is not None
@@ -980,18 +989,16 @@ class WindowsBackend:
                                 WINDOWS_PROG_ID_PREFIX.lower()
                             )
                         )
+                        self._reg.set_value(rf"Software\Classes\{ext}", "", prog_id)
                         if not is_ours:
                             if existing:
                                 prev[key] = existing
                             else:
                                 prev.pop(key, None)
-                        self._reg.set_value(rf"Software\Classes\{ext}", "", prog_id)
                     elif choice.lower() != prog_id.lower():
                         needs_settings = True
         except OSError as exc:
-            return AssociationOutcome(
-                (), dict(previous), error=exc.strerror or str(exc)
-            )
+            return AssociationOutcome((), prev, error=exc.strerror or str(exc))
         self._reg.notify_assoc_changed()
         return AssociationOutcome(
             changed=tuple(fmt.id for fmt in chosen),
@@ -1034,13 +1041,15 @@ class WindowsBackend:
                         rf"{WINDOWS_CAPABILITIES_KEY}\FileAssociations", ext
                     )
                     self._reg.delete_value(rf"{app_key}\SupportedTypes", ext)
-                    saved = prev.pop(f"windows:{ext}", None)
+                    key = f"windows:{ext}"
+                    saved = prev.get(key)
                     existing = self._reg.get_value(rf"Software\Classes\{ext}", "")
                     if existing and existing.lower() == prog_id.lower():
                         if saved:
                             self._reg.set_value(rf"Software\Classes\{ext}", "", saved)
                         else:
                             self._reg.delete_value(rf"Software\Classes\{ext}", "")
+                    prev.pop(key, None)
                     fmt_changed = True
                 if not keep_prog_id:
                     self._reg.delete_tree(rf"Software\Classes\{prog_id}")
@@ -1055,9 +1064,7 @@ class WindowsBackend:
                 self._reg.delete_tree(WINDOWS_CAPABILITIES_KEY)
                 self._reg.delete_tree(app_key)
         except OSError as exc:
-            return AssociationOutcome(
-                (), dict(previous), error=exc.strerror or str(exc)
-            )
+            return AssociationOutcome((), prev, error=exc.strerror or str(exc))
         self._reg.notify_assoc_changed()
         return AssociationOutcome(
             changed=tuple(changed),
@@ -1310,13 +1317,14 @@ class MacOSBackend:
             for uti in self._utis_for_format(fmt):
                 current = self._ls.default_handler(uti)
                 key = f"macos:{uti}"
-                if not self._is_ours(current):
-                    if current:
-                        prev[key] = current
-                    else:
-                        prev.pop(key, None)
                 status = self._ls.set_default_handler(uti, self._bundle_id)
-                if status != 0:
+                if status == 0:
+                    if not self._is_ours(current):
+                        if current:
+                            prev[key] = current
+                        else:
+                            prev.pop(key, None)
+                else:
                     fmt_ok = False
                     errors.append(f"{fmt.label} ({status})")
             if fmt_ok:

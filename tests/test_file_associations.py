@@ -728,6 +728,58 @@ def test_linux_unset_handles_legacy_data_home_mimeapps_and_keeps_desktop_while_u
     assert backend.statuses()["7z"] == fa.STATUS_OTHER
 
 
+def test_linux_set_retains_committed_backups_when_generic_mimeapps_write_fails(
+    tmp_path, monkeypatch
+):
+    data_home = tmp_path / "share"
+    config_home = tmp_path / "config"
+    config_home.mkdir()
+    gnome_mimeapps = config_home / "gnome-mimeapps.list"
+    gnome_mimeapps.write_text(
+        "[Default Applications]\napplication/zip=org.gnome.FileRoller.desktop\n",
+        encoding="utf-8",
+    )
+    generic_mimeapps = config_home / "mimeapps.list"
+    exe = tmp_path / "deepunzip-gui"
+    exe.write_bytes(b"ELF")
+    backend = fa.LinuxBackend(
+        executable=exe,
+        data_home=data_home,
+        config_home=config_home,
+        icon_source=None,
+        run_update_db=lambda _p: None,
+        query_xdg_mime=lambda _m: None,
+        desktops=("gnome",),
+        available=True,
+    )
+
+    real_write = fa.write_text_atomic
+
+    def fail_generic(path: str, content: str) -> None:
+        if Path(path) == generic_mimeapps:
+            raise OSError("disk full")
+        real_write(path, content)
+
+    monkeypatch.setattr(fa, "write_text_atomic", fail_generic)
+    outcome = backend.set_defaults(["zip"], {})
+    assert outcome.error != ""
+    assert (
+        outcome.previous_handlers["linux-file:gnome-mimeapps.list:application/zip"]
+        == "org.gnome.FileRoller.desktop"
+    )
+    assert "application/zip=deepunzip-gui.desktop" in gnome_mimeapps.read_text(
+        encoding="utf-8"
+    )
+
+    # Restore real write and verify unset restores FileRoller instead of deleting it.
+    monkeypatch.setattr(fa, "write_text_atomic", real_write)
+    unset = backend.unset_defaults(["zip"], outcome.previous_handlers)
+    assert unset.error == ""
+    assert "application/zip=org.gnome.FileRoller.desktop" in gnome_mimeapps.read_text(
+        encoding="utf-8"
+    )
+
+
 # ------------------------------
 # Source-run availability guard
 # ------------------------------

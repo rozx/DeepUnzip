@@ -26,6 +26,7 @@ from deepunzip.gui import updates as up
 from deepunzip.gui import view_model as vm
 from deepunzip.gui.queue_model import (
     QueueModel,
+    _within,
     missing_path,
     refused_outputs,
     root_in_use,
@@ -253,16 +254,20 @@ class Controller:
 
         Starts extraction automatically only for the externally opened entries
         when `auto_extract_on_open` is on, keeping any manually queued entries
-        waiting for an explicit Start. Arms automatic close only when
-        `launched` is True and no prior entries or missing paths exist.
+        (and any merged entry that absorbed a manual entry) waiting for an
+        explicit Start. Arms automatic close only when `launched` is True and
+        no prior entries or missing paths exist.
         """
         was_empty = not self._queue.entries and self._batch is None
-        manual_waiting_before = {
-            entry.id
+        manual_before = {
+            entry.id: tuple(entry.paths)
             for entry in self._queue.waiting()
             if entry.id not in self._auto_start_ids
         }
         result = self._queue_paths(paths)
+        manual_holders = self._manual_holder_ids(manual_before)
+        self._auto_start_ids.difference_update(manual_holders)
+        self._prune_auto_start_ids()
         if not self._auto_extract_on_open():
             return result
         if result.missing:
@@ -271,9 +276,7 @@ class Controller:
             self._auto_close_eligible = True
             self._session_all_clean = True
         external_ids = {
-            entry_id
-            for entry_id in result.entry_ids
-            if entry_id not in manual_waiting_before
+            entry_id for entry_id in result.entry_ids if entry_id not in manual_holders
         }
         self._auto_start_ids.update(external_ids)
         self._prune_auto_start_ids()
@@ -282,6 +285,28 @@ class Controller:
             if auto_ids and not self._start_entries(auto_ids):
                 self._auto_close_eligible = False
         return result
+
+    def _manual_holder_ids(self, manual_before: dict[int, tuple[str, ...]]) -> set[int]:
+        """Waiting entry IDs that either were manual already or absorbed a
+        disappeared manual waiting entry during regrouping."""
+        waiting_after = self._queue.waiting()
+        waiting_ids = {entry.id for entry in waiting_after}
+        holders: set[int] = set(manual_before) & waiting_ids
+        absorbed_paths = [
+            path
+            for entry_id, entry_paths in manual_before.items()
+            if entry_id not in waiting_ids
+            for path in entry_paths
+        ]
+        if absorbed_paths:
+            for entry in waiting_after:
+                if any(
+                    _within(path, held)
+                    for path in absorbed_paths
+                    for held in entry.paths
+                ):
+                    holders.add(entry.id)
+        return holders
 
     def _prune_auto_start_ids(self) -> None:
         waiting_ids = {entry.id for entry in self._queue.waiting()}
@@ -369,12 +394,11 @@ class Controller:
         # their folders follow the Settings page as it is now.
         self._queue.default_folder = self._default_output_folder()
         manual_before = (
-            {e.id for e in self._queue.waiting() if e.id not in only_ids}
-            if only_ids is not None
-            else set()
-        )
-        paths_before = (
-            {e.id: tuple(e.paths) for e in self._queue.waiting() if e.id in only_ids}
+            {
+                e.id: tuple(e.paths)
+                for e in self._queue.waiting()
+                if e.id not in only_ids
+            }
             if only_ids is not None
             else {}
         )
@@ -383,15 +407,12 @@ class Controller:
             self._auto_start_ids.clear()
             waiting = self._queue.waiting()
         else:
-            current_ids = {e.id for e in self._queue.waiting()}
-            absorbed_manual = any(eid not in current_ids for eid in manual_before)
+            manual_holders = self._manual_holder_ids(manual_before)
+            self._auto_start_ids.difference_update(manual_holders)
             waiting = [
                 entry
                 for entry in self._queue.waiting()
-                if entry.id in only_ids
-                and not (
-                    absorbed_manual and tuple(entry.paths) != paths_before.get(entry.id)
-                )
+                if entry.id in only_ids and entry.id not in manual_holders
             ]
             self._auto_start_ids.difference_update(entry.id for entry in waiting)
             self._prune_auto_start_ids()
