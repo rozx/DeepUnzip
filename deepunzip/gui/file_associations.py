@@ -499,12 +499,13 @@ class LinuxBackend:
     def _read_mimeapps_paths(self) -> tuple[Path, ...]:
         """User `mimeapps.list` files in Freedesktop precedence order."""
         legacy_dir = self._data_home / "applications"
-        return (
+        ordered = (
             *self._desktop_config_mimeapps_paths(),
             self._mimeapps_path,
             *(legacy_dir / f"{desktop}-mimeapps.list" for desktop in self._desktops),
             legacy_dir / "mimeapps.list",
         )
+        return tuple(dict.fromkeys(ordered))
 
     @staticmethod
     def _read_file(path: Path) -> str:
@@ -516,7 +517,9 @@ class LinuxBackend:
     def _file_backup_key(self, path: Path, mime: str) -> str:
         if path == self._mimeapps_path:
             return f"linux:{mime}"
-        return f"linux-file:{path.name}:{mime}"
+        if path.parent == self._config_home:
+            return f"linux-file:{path.name}:{mime}"
+        return f"linux-legacy:{path.name}:{mime}"
 
     def statuses(self) -> dict[str, str]:
         if not self._desktop_path.is_file():
@@ -631,9 +634,9 @@ class LinuxBackend:
             return AssociationOutcome((), dict(previous))
         prev = dict(previous)
         changed_ids: set[str] = set()
-        config_paths = (*self._desktop_config_mimeapps_paths(), self._mimeapps_path)
+        mimeapps_paths = self._read_mimeapps_paths()
         try:
-            for path in config_paths:
+            for path in mimeapps_paths:
                 is_generic = path == self._mimeapps_path
                 if not is_generic and not path.is_file():
                     continue
@@ -669,7 +672,7 @@ class LinuxBackend:
                     write_text_atomic(str(path), updated)
 
             still_used = False
-            for path in config_paths:
+            for path in mimeapps_paths:
                 if not path.is_file():
                     continue
                 remaining_defaults = _parse_mimeapps_section(

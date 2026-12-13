@@ -611,6 +611,65 @@ def test_linux_statuses_and_set_defaults_trust_effective_xdg_mime_query(tmp_path
     assert outcome.error != ""
 
 
+def test_linux_unset_handles_legacy_data_home_mimeapps_and_keeps_desktop_while_used(
+    tmp_path,
+):
+    data_home = tmp_path / "share"
+    config_home = tmp_path / "config"
+    legacy_dir = data_home / "applications"
+    legacy_dir.mkdir(parents=True)
+    config_home.mkdir()
+    desktop_file = legacy_dir / fa.DESKTOP_ID
+    desktop_file.write_text(
+        "[Desktop Entry]\nExec=/bin/deepunzip-gui --open %F\n", encoding="utf-8"
+    )
+    (config_home / "mimeapps.list").write_text(
+        "[Default Applications]\napplication/zip=deepunzip-gui.desktop\n",
+        encoding="utf-8",
+    )
+    legacy_mimeapps = legacy_dir / "mimeapps.list"
+    legacy_mimeapps.write_text(
+        "[Default Applications]\n"
+        "application/x-7z-compressed=deepunzip-gui.desktop\n"
+        "text/plain=org.gnome.TextEditor.desktop\n",
+        encoding="utf-8",
+    )
+    exe = tmp_path / "deepunzip-gui"
+    exe.write_bytes(b"ELF")
+    backend = fa.LinuxBackend(
+        executable=exe,
+        data_home=data_home,
+        config_home=config_home,
+        icon_source=None,
+        run_update_db=lambda _p: None,
+        query_xdg_mime=lambda _m: None,
+        available=True,
+    )
+
+    assert backend.statuses()["zip"] == fa.STATUS_DEFAULT
+    assert backend.statuses()["7z"] == fa.STATUS_DEFAULT
+
+    # Unsetting .zip alone must keep .desktop alive because .7z still uses it
+    # in the legacy $XDG_DATA_HOME/applications/mimeapps.list.
+    unset_zip = backend.unset_defaults(["zip"], {})
+    assert unset_zip.error == ""
+    assert unset_zip.changed == ("zip",)
+    assert desktop_file.is_file()
+    assert backend.statuses()["zip"] == fa.STATUS_OTHER
+    assert backend.statuses()["7z"] == fa.STATUS_DEFAULT
+
+    # Unsetting .7z removes the legacy override (preserving unrelated lines)
+    # and now cleans up .desktop.
+    unset_7z = backend.unset_defaults(["7z"], unset_zip.previous_handlers)
+    assert unset_7z.error == ""
+    assert unset_7z.changed == ("7z",)
+    legacy_text = legacy_mimeapps.read_text(encoding="utf-8")
+    assert "application/x-7z-compressed=" not in legacy_text
+    assert "text/plain=org.gnome.TextEditor.desktop" in legacy_text
+    assert not desktop_file.exists()
+    assert backend.statuses()["7z"] == fa.STATUS_OTHER
+
+
 # ------------------------------
 # Source-run availability guard
 # ------------------------------
