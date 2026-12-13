@@ -31,6 +31,7 @@ from typing import Callable, Mapping, Optional
 
 import deepunzip
 from deepunzip.classes.PasswordBook import BOOK_FILENAME
+from deepunzip.gui import file_associations as fa
 from deepunzip.gui import links
 from deepunzip.gui.settings_store import (
     FILE_NAME,
@@ -62,6 +63,34 @@ class Link:
     text: str
     url: str
     tip: str
+
+
+@dataclass(frozen=True)
+class FormatStatusView:
+    """One archive format row in the Default archiver section."""
+
+    id: str
+    label: str
+    selected: bool
+    status: str
+    status_text: str
+
+
+@dataclass(frozen=True)
+class DefaultArchiverView:
+    """What the Default archiver subsection shows."""
+
+    available: bool
+    platform_key: str
+    formats: tuple[FormatStatusView, ...]
+    summary: str
+    all_selected: bool
+    can_set: bool
+    can_unset: bool
+    system_settings_url: str
+    feedback: str
+    feedback_tone: str
+    note: str
 
 
 @dataclass(frozen=True)
@@ -97,6 +126,11 @@ class SettingsView:
     # `output_folder` ("" while they go into each input folder).
     output_inside: bool
     output_folder: str
+    # Quick-open behavior for files opened from the OS.
+    auto_extract_on_open: bool
+    auto_close_after_extract: bool
+    # Default archiver registration state.
+    default_archiver: DefaultArchiverView
     # Why the choices could not be saved; empty when they were.
     save_error: str
     about: AboutView
@@ -143,13 +177,15 @@ class SettingsController:
         env: Optional[Mapping[str, str]] = None,
         system_language: Callable[[], Optional[str]] = i18n.system_language,
         seven_zip_version: Callable[[], Optional[str]] = bundled_seven_zip_version,
+        associations: Optional[fa.AssociationBackend] = None,
     ) -> None:
-        """The saved choices are read here, once. `env`, `system_language`
-        and `seven_zip_version` are for tests."""
+        """The saved choices are read here, once. `env`, `system_language`,
+        `seven_zip_version` and `associations` are for tests."""
         self._store = store or SettingsStore()
         self._env = os.environ if env is None else env
         self._system_language = system_language
         self._seven_zip_version = seven_zip_version
+        self._associations = associations
         self._settings = self._store.load()
         # The language choice this start of the program was made with.
         self._language_at_start = self._settings.language
@@ -161,6 +197,10 @@ class SettingsController:
         # after every change.
         self._seven_zip_known = False
         self._seven_zip: Optional[str] = None
+        # Default archiver UI state: all 7 formats start checked for 1-click set/unset.
+        self._selected_formats: set[str] = {fmt.id for fmt in fa.ARCHIVE_FORMATS}
+        self._assoc_statuses: Optional[dict[str, str]] = None
+        self._assoc_feedback: tuple[str, str] = ("", "")
         self._listeners: list[Callable[[], None]] = []
 
     # ------------------------------
@@ -177,6 +217,14 @@ class SettingsController:
         """True: extracted originals go to the recycle bin. The queue's
         controller asks this when each entry starts."""
         return not self._settings.permanent_delete
+
+    def auto_extract_on_open(self) -> bool:
+        """True: paths opened from the OS start extracting automatically."""
+        return self._settings.auto_extract_on_open
+
+    def auto_close_after_extract(self) -> bool:
+        """True: close the window when a launched auto-extract resolves cleanly."""
+        return self._settings.auto_close_after_extract
 
     def subscribe(self, listener: Callable[[], None]) -> None:
         """Call `listener` after each change of what `view()` returns."""
@@ -241,6 +289,136 @@ class SettingsController:
         self._confirming = False
         self._changed()
 
+    def choose_auto_extract(self, enabled: bool) -> None:
+        """Toggle automatic extraction when files are opened from the OS."""
+        wanted = bool(enabled)
+        if wanted == self._settings.auto_extract_on_open:
+            self._changed()
+            return
+        self._store_choices(replace(self._settings, auto_extract_on_open=wanted))
+
+    def choose_auto_close(self, enabled: bool) -> None:
+        """Toggle automatic close after a clean launched extraction."""
+        wanted = bool(enabled)
+        if wanted == self._settings.auto_close_after_extract:
+            self._changed()
+            return
+        self._store_choices(replace(self._settings, auto_close_after_extract=wanted))
+
+    def toggle_format(self, format_id: str, selected: bool) -> None:
+        """Select or deselect one format in the Default archiver card."""
+        if format_id not in fa.FORMAT_BY_ID:
+            return
+        if selected:
+            self._selected_formats.add(format_id)
+        else:
+            self._selected_formats.discard(format_id)
+        self._changed()
+
+    def toggle_select_all(self) -> None:
+        """Select every format, or clear the selection if all are selected."""
+        all_ids = {fmt.id for fmt in fa.ARCHIVE_FORMATS}
+        if self._selected_formats >= all_ids:
+            self._selected_formats.clear()
+        else:
+            self._selected_formats = set(all_ids)
+        self._changed()
+
+    def refresh_associations(self) -> None:
+        """Re-read the OS default-archiver status for every format."""
+        self._assoc_statuses = self._backend().statuses()
+        self._changed()
+
+    def apply_default_archiver(self) -> Optional[str]:
+        """Set DeepUnzip as the default handler for all selected formats.
+
+        Returns a system settings URL (Windows Default Apps) when the OS
+        requires user confirmation, or None.
+        """
+        backend = self._backend()
+        selected = [
+            fmt.id for fmt in fa.ARCHIVE_FORMATS if fmt.id in self._selected_formats
+        ]
+        if not backend.available or not selected:
+            return None
+        previous = dict(self._settings.previous_default_handlers)
+        outcome = backend.set_defaults(selected, previous)
+        self._assoc_statuses = backend.statuses()
+        self._persist_previous_handlers(outcome.previous_handlers)
+        if outcome.error:
+            self._assoc_feedback = (
+                t("gui.settings.default_app.failed", error=outcome.error),
+                "warning",
+            )
+            self._changed()
+            return None
+        if outcome.needs_system_settings:
+            self._assoc_feedback = (
+                t("gui.settings.default_app.windows_confirm"),
+                "secondary",
+            )
+            self._changed()
+            return outcome.settings_url or None
+        self._assoc_feedback = (
+            t("gui.settings.default_app.done_set", count=len(outcome.changed)),
+            "success",
+        )
+        self._changed()
+        return None
+
+    def unset_default_archiver(self) -> Optional[str]:
+        """Unset DeepUnzip and restore previous defaults for selected formats.
+
+        Returns a system settings URL if Windows needs manual reassignment,
+        or None.
+        """
+        backend = self._backend()
+        statuses = self._current_statuses()
+        targets = [
+            fmt.id
+            for fmt in fa.ARCHIVE_FORMATS
+            if fmt.id in self._selected_formats
+            and statuses.get(fmt.id, fa.STATUS_OTHER) != fa.STATUS_OTHER
+        ]
+        if not backend.available or not targets:
+            return None
+        previous = dict(self._settings.previous_default_handlers)
+        outcome = backend.unset_defaults(targets, previous)
+        self._assoc_statuses = backend.statuses()
+        self._persist_previous_handlers(outcome.previous_handlers)
+        if outcome.error:
+            self._assoc_feedback = (
+                t("gui.settings.default_app.failed", error=outcome.error),
+                "warning",
+            )
+            self._changed()
+            return None
+        if outcome.needs_system_settings:
+            self._assoc_feedback = (
+                t("gui.settings.default_app.windows_unset_confirm"),
+                "secondary",
+            )
+            self._changed()
+            return outcome.settings_url or None
+        if outcome.unrestored:
+            labels = ", ".join(
+                fa.FORMAT_BY_ID[fid].label
+                for fid in outcome.unrestored
+                if fid in fa.FORMAT_BY_ID
+            )
+            self._assoc_feedback = (
+                t("gui.settings.default_app.macos_unrestored", formats=labels),
+                "warning",
+            )
+            self._changed()
+            return None
+        self._assoc_feedback = (
+            t("gui.settings.default_app.done_unset", count=len(outcome.changed)),
+            "success",
+        )
+        self._changed()
+        return None
+
     def folder_opened(self, opened: bool) -> None:
         """The page asked the system to open the program folder."""
         self._open_failed = not opened
@@ -263,6 +441,9 @@ class SettingsController:
             confirming=self._confirming,
             output_inside=self._settings.output_folder is None,
             output_folder=self._settings.output_folder or "",
+            auto_extract_on_open=self._settings.auto_extract_on_open,
+            auto_close_after_extract=self._settings.auto_close_after_extract,
+            default_archiver=self._default_archiver_view(),
             save_error=(
                 ""
                 if failure is None
@@ -270,6 +451,80 @@ class SettingsController:
             ),
             about=self._about(),
         )
+
+    def _backend(self) -> fa.AssociationBackend:
+        if self._associations is None:
+            self._associations = fa.system_backend()
+        return self._associations
+
+    def _current_statuses(self) -> dict[str, str]:
+        if self._assoc_statuses is None:
+            self._assoc_statuses = self._backend().statuses()
+        return self._assoc_statuses
+
+    def _default_archiver_view(self) -> DefaultArchiverView:
+        backend = self._backend()
+        statuses = self._current_statuses()
+        rows = tuple(
+            FormatStatusView(
+                id=fmt.id,
+                label=fmt.label,
+                selected=fmt.id in self._selected_formats,
+                status=(fmt_status := statuses.get(fmt.id, fa.STATUS_OTHER)),
+                status_text=t(f"gui.settings.default_app.status.{fmt_status}"),
+            )
+            for fmt in fa.ARCHIVE_FORMATS
+        )
+        total = len(rows)
+        active = sum(1 for row in rows if row.status == fa.STATUS_DEFAULT)
+        any_partial = any(row.status == fa.STATUS_PARTIAL for row in rows)
+        if not backend.available:
+            summary = t("gui.settings.default_app.summary_unavailable")
+            note = t("gui.settings.default_app.note.unavailable")
+        else:
+            if active == total:
+                summary = t("gui.settings.default_app.summary_all", total=total)
+            elif active > 0 or any_partial:
+                summary = t(
+                    "gui.settings.default_app.summary_some", count=active, total=total
+                )
+            else:
+                summary = t("gui.settings.default_app.summary_none")
+            note_key = f"gui.settings.default_app.note.{backend.platform_key}"
+            note = t(note_key) if note_key in i18n.CATALOG else ""
+
+        selected_rows = [row for row in rows if row.selected]
+        can_set = backend.available and bool(selected_rows)
+        can_unset = backend.available and any(
+            row.status != fa.STATUS_OTHER for row in selected_rows
+        )
+        return DefaultArchiverView(
+            available=backend.available,
+            platform_key=backend.platform_key,
+            formats=rows,
+            summary=summary,
+            all_selected=len(selected_rows) == total,
+            can_set=can_set,
+            can_unset=can_unset,
+            system_settings_url=(
+                backend.system_settings_url if backend.available else ""
+            ),
+            feedback=self._assoc_feedback[0],
+            feedback_tone=self._assoc_feedback[1],
+            note=note,
+        )
+
+    def _persist_previous_handlers(self, handlers: Mapping[str, str]) -> None:
+        items = tuple(sorted(handlers.items()))
+        if items == self._settings.previous_default_handlers:
+            return
+        self._settings = replace(self._settings, previous_default_handlers=items)
+        try:
+            self._store.save(self._settings)
+        except OSError as failed:
+            self._save_failure = (self._store.path, failed.strerror or str(failed))
+        else:
+            self._save_failure = None
 
     def _language_notes(self) -> tuple[str, ...]:
         """A changed language applies at the next start: said in the

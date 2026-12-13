@@ -266,10 +266,23 @@ def test_gui_spec_wraps_the_folder_in_an_app_bundle_on_macos(monkeypatch):
     assert bundle.kwargs["icon"] == str(root / "icons" / "app_icon.icns")
     assert bundle.kwargs["version"] == deepunzip.__version__
     assert bundle.kwargs["bundle_identifier"] == "io.github.rozx.deepunzip"
-    # Finder offers a drop on the app icon only for declared document types.
-    (types,) = bundle.kwargs["info_plist"]["CFBundleDocumentTypes"]
-    assert set(types["LSItemContentTypes"]) == {"public.data", "public.folder"}
-    assert types["CFBundleTypeRole"] == "Viewer"
+    # Finder offers archive formats and arbitrary drops (all Alternate).
+    doc_types = bundle.kwargs["info_plist"]["CFBundleDocumentTypes"]
+    assert all(entry["CFBundleTypeRole"] == "Viewer" for entry in doc_types)
+    assert all(entry["LSHandlerRank"] == "Alternate" for entry in doc_types)
+    assert any(
+        set(entry["LSItemContentTypes"]) == {"public.data", "public.folder"}
+        for entry in doc_types
+    )
+    all_utis = {uti for entry in doc_types for uti in entry["LSItemContentTypes"]}
+    assert {
+        "public.zip-archive",
+        "org.7-zip.7-zip-archive",
+        "com.rarlab.rar-archive",
+    } <= all_utis
+    imported = bundle.kwargs["info_plist"]["UTImportedTypeDeclarations"]
+    imported_ids = {entry["UTTypeIdentifier"] for entry in imported}
+    assert {"org.7-zip.7-zip-archive", "com.rarlab.rar-archive"} <= imported_ids
 
 
 def test_gui_spec_embeds_no_personal_file(monkeypatch, tmp_path):

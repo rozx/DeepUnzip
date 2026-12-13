@@ -1,0 +1,420 @@
+"""Cross-platform default archiver registration (macOS, Windows, Linux).
+
+All three OS backends are tested here without touching the host machine's
+registry, Launch Services, or ~/.local/share, and without a graphical toolkit.
+"""
+
+from pathlib import Path
+from typing import Optional
+
+import pytest
+
+from deepunzip.gui import file_associations as fa
+
+# ------------------------------
+# Format catalog & macOS Info.plist declarations
+# ------------------------------
+
+
+def test_format_catalog_covers_the_seven_common_archive_formats_only():
+    ids = [fmt.id for fmt in fa.ARCHIVE_FORMATS]
+    assert ids == ["zip", "7z", "rar", "tar", "gz", "bz2", "xz"]
+
+    all_exts = {ext for fmt in fa.ARCHIVE_FORMATS for ext in fmt.extensions}
+    assert all_exts == {
+        ".zip",
+        ".7z",
+        ".rar",
+        ".tar",
+        ".gz",
+        ".tgz",
+        ".bz2",
+        ".tbz2",
+        ".xz",
+        ".txz",
+    }
+    # Disk images are deliberately excluded.
+    assert not ({".iso", ".img", ".bin"} & all_exts)
+
+
+def test_macos_document_types_keep_alternate_rank_and_catch_all():
+    doc_types = fa.macos_document_types()
+    assert all(entry["LSHandlerRank"] == "Alternate" for entry in doc_types)
+    assert all(entry["CFBundleTypeRole"] == "Viewer" for entry in doc_types)
+
+    # Catch-all for drops of arbitrary files (including cloaked files) & folders.
+    assert any(
+        set(entry.get("LSItemContentTypes", [])) == {"public.data", "public.folder"}
+        for entry in doc_types
+    )
+    # Every format UTI is declared.
+    declared_utis = {
+        uti for entry in doc_types for uti in entry.get("LSItemContentTypes", [])
+    }
+    for fmt in fa.ARCHIVE_FORMATS:
+        assert set(fmt.utis) <= declared_utis
+
+    imported = fa.macos_imported_types()
+    imported_ids = {entry["UTTypeIdentifier"] for entry in imported}
+    assert {
+        "org.7-zip.7-zip-archive",
+        "com.rarlab.rar-archive",
+        "org.bzip.bzip2-tar-archive",
+        "org.tukaani.xz-archive",
+        "org.tukaani.tar-xz-archive",
+    } <= imported_ids
+
+
+# ------------------------------
+# Linux XDG backend
+# ------------------------------
+
+
+def test_escape_desktop_exec_handles_spaces_quotes_and_percent():
+    assert fa.escape_desktop_exec("/opt/DeepUnzip/deepunzip-gui") == (
+        '"/opt/DeepUnzip/deepunzip-gui"'
+    )
+    assert fa.escape_desktop_exec('/home/u/my "app" $100%/deepunzip-gui') == (
+        '"/home/u/my \\"app\\" \\$100%%/deepunzip-gui"'
+    )
+
+
+def test_linux_set_status_and_unset_round_trip(tmp_path):
+    data_home = tmp_path / "share"
+    config_home = tmp_path / "config"
+    config_home.mkdir()
+    mimeapps = config_home / "mimeapps.list"
+    mimeapps.write_text(
+        "# User config\n"
+        "[Default Applications]\n"
+        "application/zip=org.gnome.FileRoller.desktop\n"
+        "text/plain=org.gnome.TextEditor.desktop\n\n"
+        "[Added Associations]\n"
+        "application/zip=org.gnome.FileRoller.desktop;\n",
+        encoding="utf-8",
+    )
+    icon_src = tmp_path / "app_icon.png"
+    icon_src.write_bytes(b"PNG-DATA")
+    exe = tmp_path / "deepunzip-gui"
+    exe.write_bytes(b"ELF")
+    db_updates = []
+
+    backend = fa.LinuxBackend(
+        executable=exe,
+        data_home=data_home,
+        config_home=config_home,
+        icon_source=icon_src,
+        run_update_db=db_updates.append,
+        query_xdg_mime=lambda _mime: None,
+        available=True,
+    )
+
+    # Initially nothing is handled by DeepUnzip.
+    assert backend.statuses()["zip"] == fa.STATUS_OTHER
+    assert backend.statuses()["7z"] == fa.STATUS_OTHER
+
+    # Set .zip and .7z as default.
+    outcome = backend.set_defaults(["zip", "7z"], {})
+    assert outcome.error == ""
+    assert outcome.changed == ("zip", "7z")
+    assert outcome.previous_handlers["linux:application/zip"] == (
+        "org.gnome.FileRoller.desktop"
+    )
+    assert "linux:application/x-7z-compressed" not in outcome.previous_handlers
+
+    desktop_file = data_home / "applications" / fa.DESKTOP_ID
+    assert desktop_file.is_file()
+    desktop_text = desktop_file.read_text(encoding="utf-8")
+    assert f'Exec="{exe}" --open %F' in desktop_text
+    assert "application/zip;" in desktop_text
+    assert "application/x-7z-compressed;" in desktop_text
+    installed_icon = (
+        data_home / "icons" / "hicolor" / "256x256" / "apps" / "deepunzip-gui.png"
+    )
+    assert installed_icon.read_bytes() == b"PNG-DATA"
+    assert db_updates == [data_home / "applications"]
+
+    # Unrelated entries and comments in mimeapps.list survive.
+    updated_text = mimeapps.read_text(encoding="utf-8")
+    assert "# User config" in updated_text
+    assert "text/plain=org.gnome.TextEditor.desktop" in updated_text
+    assert "application/zip=deepunzip-gui.desktop" in updated_text
+    assert "application/x-7z-compressed=deepunzip-gui.desktop" in updated_text
+
+    statuses = backend.statuses()
+    assert statuses["zip"] == fa.STATUS_DEFAULT
+    assert statuses["7z"] == fa.STATUS_DEFAULT
+    assert statuses["rar"] == fa.STATUS_OTHER
+
+    # Unset .zip only: restores FileRoller, keeps .desktop for .7z.
+    prev = dict(outcome.previous_handlers)
+    unset_zip = backend.unset_defaults(["zip"], prev)
+    assert unset_zip.error == ""
+    assert unset_zip.changed == ("zip",)
+    assert "linux:application/zip" not in unset_zip.previous_handlers
+    assert desktop_file.is_file()
+    assert "application/zip=org.gnome.FileRoller.desktop" in mimeapps.read_text(
+        encoding="utf-8"
+    )
+    assert backend.statuses()["zip"] == fa.STATUS_OTHER
+    assert backend.statuses()["7z"] == fa.STATUS_DEFAULT
+
+    # Unset .7z: removes override and cleans up .desktop and icon.
+    unset_7z = backend.unset_defaults(["7z"], unset_zip.previous_handlers)
+    assert unset_7z.error == ""
+    assert unset_7z.changed == ("7z",)
+    assert "application/x-7z-compressed=" not in mimeapps.read_text(encoding="utf-8")
+    assert not desktop_file.exists()
+    assert not installed_icon.exists()
+    assert backend.statuses()["7z"] == fa.STATUS_OTHER
+
+
+def test_linux_partial_status_when_only_one_mime_of_gz_is_default(tmp_path):
+    data_home = tmp_path / "share"
+    config_home = tmp_path / "config"
+    (data_home / "applications").mkdir(parents=True)
+    (data_home / "applications" / fa.DESKTOP_ID).write_text(
+        "[Desktop Entry]\nExec=/bin/deepunzip-gui --open %F\n", encoding="utf-8"
+    )
+    config_home.mkdir()
+    (config_home / "mimeapps.list").write_text(
+        "[Default Applications]\napplication/gzip=deepunzip-gui.desktop\n",
+        encoding="utf-8",
+    )
+    backend = fa.LinuxBackend(
+        executable=Path("/bin/deepunzip-gui"),
+        data_home=data_home,
+        config_home=config_home,
+        icon_source=None,
+        run_update_db=lambda _p: None,
+        query_xdg_mime=lambda _m: None,
+        available=True,
+    )
+
+    assert backend.statuses()["gz"] == fa.STATUS_PARTIAL
+
+
+# ------------------------------
+# Windows HKCU backend
+# ------------------------------
+
+
+class FakeWindowsRegistry:
+    """In-memory HKCU registry + AssocQueryStringW + UserChoice stand-in."""
+
+    def __init__(self) -> None:
+        self.keys: dict[str, dict[str, str]] = {}
+        self.user_choices: dict[str, str] = {}
+        self.assoc_exes: dict[str, str] = {}
+        self.notified = 0
+
+    def get_value(self, subkey: str, name: str = "") -> Optional[str]:
+        return self.keys.get(subkey, {}).get(name)
+
+    def set_value(self, subkey: str, name: str, value: str) -> None:
+        self.keys.setdefault(subkey, {})[name] = value
+
+    def delete_value(self, subkey: str, name: str) -> None:
+        bucket = self.keys.get(subkey)
+        if bucket is not None:
+            bucket.pop(name, None)
+
+    def delete_tree(self, subkey: str) -> None:
+        prefix = subkey.lower() + "\\"
+        for key in list(self.keys):
+            if key.lower() == subkey.lower() or key.lower().startswith(prefix):
+                del self.keys[key]
+
+    def list_values(self, subkey: str) -> dict[str, str]:
+        return dict(self.keys.get(subkey, {}))
+
+    def query_assoc_executable(self, ext: str) -> Optional[str]:
+        if ext in self.assoc_exes:
+            return self.assoc_exes[ext]
+        progid = self.user_choices.get(ext) or self.get_value(
+            rf"Software\Classes\{ext}", ""
+        )
+        if not progid:
+            return None
+        cmd = self.get_value(rf"Software\Classes\{progid}\shell\open\command", "")
+        if cmd and cmd.startswith('"'):
+            return cmd.split('"')[1]
+        return None
+
+    def user_choice_progid(self, ext: str) -> Optional[str]:
+        return self.user_choices.get(ext)
+
+    def notify_assoc_changed(self) -> None:
+        self.notified += 1
+
+
+def test_windows_set_takes_unclaimed_and_flags_user_choice_for_zip():
+    reg = FakeWindowsRegistry()
+    # Windows Explorer owns .zip via UserChoice; .7z has no UserChoice.
+    reg.user_choices[".zip"] = "CompressedFolder"
+    reg.assoc_exes[".zip"] = r"C:\Windows\explorer.exe"
+    reg.set_value(r"Software\Classes\.7z", "", "OldSevenZip")
+    exe = Path(r"C:\Apps\DeepUnzip\deepunzip-gui.exe")
+
+    backend = fa.WindowsBackend(executable=exe, registry=reg, available=True)
+
+    assert backend.statuses()["zip"] == fa.STATUS_OTHER
+    assert backend.statuses()["7z"] == fa.STATUS_OTHER
+
+    outcome = backend.set_defaults(["zip", "7z"], {})
+    assert outcome.error == ""
+    assert outcome.needs_system_settings is True
+    assert outcome.settings_url == fa.WINDOWS_DEFAULT_APPS_URL
+    assert reg.notified == 1
+
+    # RegisteredApplications and Capabilities are written for Windows Default Apps.
+    assert (
+        reg.get_value(r"Software\RegisteredApplications", "DeepUnzip")
+        == r"Software\DeepUnzip\Capabilities"
+    )
+    assert (
+        reg.get_value(r"Software\DeepUnzip\Capabilities\FileAssociations", ".zip")
+        == "DeepUnzip.Archive.zip"
+    )
+    assert (
+        reg.get_value(r"Software\DeepUnzip\Capabilities\FileAssociations", ".7z")
+        == "DeepUnzip.Archive.7z"
+    )
+    assert (
+        reg.get_value(r"Software\Classes\DeepUnzip.Archive.7z\shell\open\command", "")
+        == f'"{exe}" --open "%1"'
+    )
+    assert (
+        reg.get_value(r"Software\Classes\.zip\OpenWithProgids", "DeepUnzip.Archive.zip")
+        == ""
+    )
+    # Unclaimed .7z was taken over directly and its prior ProgID was recorded.
+    assert reg.get_value(r"Software\Classes\.7z", "") == "DeepUnzip.Archive.7z"
+    assert outcome.previous_handlers["windows:.7z"] == "OldSevenZip"
+    # .zip UserChoice was NOT touched.
+    assert reg.user_choices[".zip"] == "CompressedFolder"
+    assert backend.statuses()["7z"] == fa.STATUS_DEFAULT
+    assert backend.statuses()["zip"] == fa.STATUS_OTHER
+
+    # Simulate the user confirming .zip in Windows Default Apps.
+    reg.user_choices[".zip"] = "DeepUnzip.Archive.zip"
+    del reg.assoc_exes[".zip"]
+    assert backend.statuses()["zip"] == fa.STATUS_DEFAULT
+
+    # Unset both: restores .7z, removes ProgIDs & RegisteredApplications,
+    # and notes Windows Default Apps because .zip UserChoice still points to us.
+    unset = backend.unset_defaults(["zip", "7z"], outcome.previous_handlers)
+    assert unset.error == ""
+    assert unset.needs_system_settings is True
+    assert reg.get_value(r"Software\Classes\.7z", "") == "OldSevenZip"
+    assert reg.get_value(r"Software\RegisteredApplications", "DeepUnzip") is None
+    assert reg.get_value(r"Software\Classes\DeepUnzip.Archive.7z", "") is None
+    assert reg.notified == 2
+
+
+def test_windows_set_does_not_require_system_settings_when_no_user_choice():
+    reg = FakeWindowsRegistry()
+    exe = Path(r"C:\Apps\deepunzip-gui.exe")
+    backend = fa.WindowsBackend(executable=exe, registry=reg, available=True)
+
+    outcome = backend.set_defaults(["7z", "rar"], {})
+    assert outcome.error == ""
+    assert outcome.needs_system_settings is False
+    assert backend.statuses()["7z"] == fa.STATUS_DEFAULT
+    assert backend.statuses()["rar"] == fa.STATUS_DEFAULT
+
+
+# ------------------------------
+# macOS Launch Services backend
+# ------------------------------
+
+
+class FakeLaunchServices:
+    """In-memory Launch Services stand-in for macOS tests."""
+
+    def __init__(self) -> None:
+        self.registered: list[Path] = []
+        self.defaults: dict[str, str] = {
+            "public.zip-archive": "com.apple.archiveutility",
+            "public.tar-archive": "com.apple.archiveutility",
+        }
+        self.handlers: dict[str, list[str]] = {
+            "public.zip-archive": [
+                "com.apple.archiveutility",
+                fa.BUNDLE_IDENTIFIER,
+            ],
+            "org.7-zip.7-zip-archive": ["com.aone.keka", fa.BUNDLE_IDENTIFIER],
+            "com.rarlab.rar-archive": [fa.BUNDLE_IDENTIFIER],
+        }
+        self.ext_utis: dict[str, str] = {
+            "zip": "public.zip-archive",
+            "7z": "org.7-zip.7-zip-archive",
+            "rar": "com.rarlab.rar-archive",
+        }
+
+    def register_bundle(self, bundle: Path) -> None:
+        self.registered.append(bundle)
+
+    def preferred_uti_for_extension(self, ext_no_dot: str) -> Optional[str]:
+        return self.ext_utis.get(ext_no_dot)
+
+    def default_handler(self, uti: str) -> Optional[str]:
+        return self.defaults.get(uti)
+
+    def all_handlers(self, uti: str) -> list[str]:
+        return list(self.handlers.get(uti, []))
+
+    def set_default_handler(self, uti: str, bundle_id: str) -> int:
+        self.defaults[uti] = bundle_id
+        return 0
+
+
+def test_macos_set_status_unset_and_restore_previous_handlers(tmp_path):
+    ls = FakeLaunchServices()
+    bundle = tmp_path / "DeepUnzip.app"
+    bundle.mkdir()
+    backend = fa.MacOSBackend(bundle_path=bundle, ls=ls, available=True)
+
+    assert backend.statuses()["zip"] == fa.STATUS_OTHER
+    assert backend.statuses()["rar"] == fa.STATUS_OTHER
+
+    outcome = backend.set_defaults(["zip", "7z", "rar"], {})
+    assert outcome.error == ""
+    assert ls.registered == [bundle]
+    assert outcome.changed == ("zip", "7z", "rar")
+    assert outcome.previous_handlers["macos:public.zip-archive"] == (
+        "com.apple.archiveutility"
+    )
+    assert backend.statuses()["zip"] == fa.STATUS_DEFAULT
+    assert backend.statuses()["7z"] == fa.STATUS_DEFAULT
+    assert backend.statuses()["rar"] == fa.STATUS_DEFAULT
+
+    # Unset all three:
+    # - zip restores recorded com.apple.archiveutility
+    # - 7z falls back to other installed handler com.aone.keka
+    # - rar has no other installed handler -> reported in unrestored
+    unset = backend.unset_defaults(["zip", "7z", "rar"], outcome.previous_handlers)
+    assert unset.error == ""
+    assert ls.defaults["public.zip-archive"] == "com.apple.archiveutility"
+    assert ls.defaults["org.7-zip.7-zip-archive"] == "com.aone.keka"
+    assert unset.unrestored == ("rar",)
+    assert backend.statuses()["zip"] == fa.STATUS_OTHER
+    assert backend.statuses()["7z"] == fa.STATUS_OTHER
+    assert backend.statuses()["rar"] == fa.STATUS_DEFAULT
+
+
+# ------------------------------
+# Source-run availability guard
+# ------------------------------
+
+
+@pytest.mark.parametrize("platform_name", ["darwin", "win32", "linux"])
+def test_source_run_backend_is_read_only_and_refuses_writes(platform_name):
+    backend = fa.system_backend(
+        platform=platform_name, frozen=False, executable="/usr/bin/python3"
+    )
+
+    assert backend.available is False
+    outcome = backend.set_defaults(["zip"], {})
+    assert outcome.changed == ()
+    assert outcome.error != ""

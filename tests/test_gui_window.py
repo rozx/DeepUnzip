@@ -895,3 +895,74 @@ def test_a_waiting_entry_shows_what_is_in_its_folder_and_what_will_happen(
     )
     assert waiting.originals.text().startswith("Originals: moved to the recycle bin")
     assert sorted(os.listdir(root)) == before  # looking changed nothing
+
+
+# ------------------------------
+# Quick-open auto-start and auto-close
+# ------------------------------
+
+
+def test_quick_open_through_window_auto_extracts_and_closes_when_clean(
+    fake_7z, tmp_path
+):
+    application()
+    root = make_root(fake_7z, tmp_path, "quick")
+    threads = QtThreads()
+    controller = Controller(
+        threads=threads,
+        auto_extract_on_open=lambda: True,
+        auto_close_after_extract=lambda: True,
+    )
+    window = MainWindow(controller, Recorder().services())
+    window.show()
+    process_events()
+    try:
+        window.open_external_paths([str(root / "quick.7z")], launched=True)
+        process_until(lambda: window.is_exiting())
+        assert threads.join(TIMEOUT) is True
+        assert states(controller) == [("quick", "done")]
+        assert not window.isVisible()
+    finally:
+        if controller.batch_view().state is not BatchState.IDLE:
+            controller.cancel()
+            process_until(lambda: controller.batch_view().state is BatchState.IDLE)
+        threads.join(TIMEOUT)
+        window.close()
+        window.deleteLater()
+        process_events()
+        ev.set_sink(None)
+
+
+def test_quick_open_through_window_stays_open_when_archive_is_unresolved(
+    locked, tmp_path
+):
+    application()
+    root = _locked_root(locked, tmp_path, "locked")
+    threads = QtThreads()
+    controller = Controller(
+        threads=threads,
+        auto_extract_on_open=lambda: True,
+        auto_close_after_extract=lambda: True,
+    )
+    window = MainWindow(controller, Recorder().services())
+    window.show()
+    process_events()
+    try:
+        window.open_external_paths([str(root / "locked.7z")], launched=True)
+        process_until(lambda: window.question() is not None)
+        _click(window.question().skip_button)
+        process_until(lambda: controller.batch_view().state is BatchState.IDLE)
+        assert threads.join(TIMEOUT) is True
+        process_events()
+        assert states(controller) == [("locked", "done_unresolved")]
+        assert not window.is_exiting()
+        assert window.isVisible()
+    finally:
+        if controller.batch_view().state is not BatchState.IDLE:
+            controller.cancel()
+            process_until(lambda: controller.batch_view().state is BatchState.IDLE)
+        threads.join(TIMEOUT)
+        window.close()
+        window.deleteLater()
+        process_events()
+        ev.set_sink(None)

@@ -31,9 +31,14 @@ class Application(QApplication):
         self._listener: Optional[Callable[[Sequence[str]], None]] = None
         self._early: list[str] = []
 
+    def take_early_files(self) -> list[str]:
+        """Return and clear file-open paths that arrived before listening."""
+        early, self._early = self._early, []
+        return early
+
     def on_file_open(self, listener: Callable[[Sequence[str]], None]) -> None:
         self._listener = listener
-        early, self._early = self._early, []
+        early = self.take_early_files()
         if early:
             listener(early)
 

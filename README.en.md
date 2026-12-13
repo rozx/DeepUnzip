@@ -88,7 +88,8 @@ By default, extracted files go to `unzipped/` inside the input folder.
 - **Results**: when an entry ends, its result is shown, with "Open output folder" and "Queue again".
 - **Output location**: by default, `unzipped` inside each input folder. On the Settings page you can collect the results in one folder instead, where each input folder gets a folder of its own; before an entry starts, "Change…" picks a folder for that entry alone.
 - **Removing**: the "×" on an entry, "Remove from queue" and "Clear" above the queue only take entries out of the queue; they touch no file.
-- **Other pages**: Global passwords edits the global password book; Rename rules edits the rules that restore file names (see FAQ); Settings chooses the language, whether originals go to the recycle bin or are deleted, and the default output location.
+- **Default archiver & quick open**: on the Settings page, the packaged app can be set or unset as the default extractor per common archive format (`.zip`, `.7z`, `.rar`, `.tar`, `.gz`/`.tgz`, `.bz2`/`.tbz2`, `.xz`/`.txz`) on macOS, Windows, and Linux without administrator privileges. You can also turn on automatic extraction when opening files from the system and automatic window close when everything resolves cleanly (any unresolved item, failure, or cancel keeps the window open).
+- **Other pages**: Global passwords edits the global password book; Rename rules edits the rules that restore file names (see FAQ); Settings chooses the language, whether originals go to the recycle bin or are deleted, the default output location, and quick-open / default-archiver options.
 
 ### Command-line program
 

@@ -48,6 +48,9 @@ class _Batch:
     # What Start took of each pending entry: its root and paths. An entry
     # that changed since (a folder added around it) waits for a new Start.
     taken: dict[int, tuple[str, tuple[str, ...]]] = field(default_factory=dict)
+    # Every entry ID originally taken by Start (for clean-completion checks).
+    started_ids: tuple[int, ...] = ()
+    had_check_failure: bool = False
     state: BatchState = BatchState.RUNNING
     # The job whose engine call is under way; None between two entries.
     job: Optional["_Job"] = None
@@ -111,6 +114,8 @@ class Controller:
         books: Optional[PasswordBooks] = None,
         recycle_bin: Callable[[], bool] = lambda: True,
         default_output_folder: Callable[[], Optional[str]] = lambda: None,
+        auto_extract_on_open: Callable[[], bool] = lambda: False,
+        auto_close_after_extract: Callable[[], bool] = lambda: False,
     ) -> None:
         """`threads` is the seam of `threads.py` (inline when not given).
 
@@ -119,18 +124,25 @@ class Controller:
         are removed, True for the recycle bin; it is asked when each entry
         starts. `default_output_folder` is the Settings page's folder for
         extracted files (None: each root's own `unzipped`); it is asked now,
-        at `refresh_outputs` and at Start.
+        at `refresh_outputs` and at Start. `auto_extract_on_open` and
+        `auto_close_after_extract` govern paths arriving from the OS.
         """
         self._threads: Threads = threads or InlineThreads()
         self._threads.deliver = self.apply
         self._books = books
         self._recycle_bin = recycle_bin
         self._default_output_folder = default_output_folder
+        self._auto_extract_on_open = auto_extract_on_open
+        self._auto_close_after_extract = auto_close_after_extract
         self._queue = QueueModel()
         self._queue.set_default_folder(default_output_folder())
         self._batch: Optional[_Batch] = None
         self._prompt: Optional[_OpenPrompt] = None
         self._exit_requested = False
+        # Quick-open session state: armed only on launched external open.
+        self._auto_close_eligible = False
+        self._pending_auto_start = False
+        self._session_all_clean = True
         self._listeners: list[Callable[[vm.Change], None]] = []
 
     # ------------------------------
@@ -207,8 +219,7 @@ class Controller:
     # The queue
     # ------------------------------
 
-    def add_paths(self, paths: Sequence[str]) -> vm.AddResult:
-        """Queue folders and files. Nothing is scanned, renamed or started."""
+    def _queue_paths(self, paths: Sequence[str]) -> vm.AddResult:
         added = self._queue.add(paths)
         problems = tuple(t("gui.add.missing", path=path) for path in added.missing)
         # Said, so that a path that is not listed on its own is no surprise.
@@ -217,6 +228,39 @@ class Controller:
         )
         self._changed("queue")
         return vm.AddResult(added.entry_ids, added.missing, problems, added.merged)
+
+    def add_paths(self, paths: Sequence[str]) -> vm.AddResult:
+        """Queue folders and files manually. Nothing is scanned, renamed or started."""
+        # Manual additions mean the user is working with the window interactively.
+        self._auto_close_eligible = False
+        return self._queue_paths(paths)
+
+    def open_external_paths(
+        self, paths: Sequence[str], *, launched: bool = False
+    ) -> vm.AddResult:
+        """Queue paths delivered from the OS (double-click, Open With, CLI
+        arguments, macOS file-open events, or single-instance forwarding).
+
+        Starts extraction automatically when `auto_extract_on_open` is on.
+        Arms automatic close only when `launched` is True and no prior manual
+        entries or missing paths exist.
+        """
+        was_empty = not self._queue.entries and self._batch is None
+        result = self._queue_paths(paths)
+        if not self._auto_extract_on_open():
+            return result
+        if result.missing:
+            self._auto_close_eligible = False
+        elif launched and was_empty and result.entry_ids:
+            self._auto_close_eligible = True
+            self._session_all_clean = True
+        if result.entry_ids:
+            if self._batch is None:
+                if not self.start():
+                    self._auto_close_eligible = False
+            else:
+                self._pending_auto_start = True
+        return result
 
     def remove(self, entry_id: int) -> bool:
         """Remove an entry that is not running from the queue; no file is
@@ -260,6 +304,7 @@ class Controller:
     def requeue(self, entry_id: int) -> vm.AddResult:
         """Queue the root of a finished entry again: its paths that still
         exist, with the output folder it had. The finished entry stays."""
+        self._auto_close_eligible = False
         entry = self._queue.get(entry_id)
         if entry is None or not entry.is_finished:
             return vm.AddResult()
@@ -287,13 +332,20 @@ class Controller:
         # their folders follow the Settings page as it is now.
         self._queue.default_folder = self._default_output_folder()
         self._queue.regroup()
-        runnable = self._check(self._queue.waiting())
+        waiting = self._queue.waiting()
+        runnable = self._check(waiting)
+        had_check_failure = len(runnable) < len(waiting)
+        if had_check_failure:
+            self._auto_close_eligible = False
         if not runnable:
             return False
+        ids = [entry.id for entry in runnable]
         self._batch = _Batch(
             RunControl(),
-            [entry.id for entry in runnable],
+            ids,
             {entry.id: _taken(entry) for entry in runnable},
+            started_ids=tuple(ids),
+            had_check_failure=had_check_failure,
         )
         # The window's own sink, for the length of the batch.
         events.set_sink(self._on_event)
@@ -469,6 +521,8 @@ class Controller:
         batch = self._batch
         if batch is None or batch.state is BatchState.CANCELLING:
             return False
+        self._auto_close_eligible = False
+        self._pending_auto_start = False
         batch.state = BatchState.CANCELLING
         # First the request, then the prompt: the engine looks at the
         # control when the prompt returns and does not try its answer.
@@ -493,14 +547,54 @@ class Controller:
         return self._batch is None
 
     def _end_batch(self) -> None:
+        batch = self._batch
         events.set_sink(None)
         self._batch = None
         self._changed("batch")
         if self._exit_requested:
             self._exit_requested = False
+            self._auto_close_eligible = False
+            self._pending_auto_start = False
             self._changed("exit")
-        else:
+            return
+        batch_cancelled = batch is not None and batch.control.cancelled
+        if batch_cancelled:
+            self._auto_close_eligible = False
+            self._pending_auto_start = False
             self._changed("attention")
+            return
+        batch_clean = (
+            batch is not None
+            and not batch.had_check_failure
+            and bool(batch.started_ids)
+            and all(
+                (entry := self._queue.get(entry_id)) is not None
+                and entry.state is EntryState.DONE
+                for entry_id in batch.started_ids
+            )
+        )
+        if not batch_clean:
+            self._session_all_clean = False
+            self._auto_close_eligible = False
+        if self._pending_auto_start and self._queue.waiting():
+            self._pending_auto_start = False
+            if self.start():
+                return
+            self._auto_close_eligible = False
+            self._changed("attention")
+            return
+        self._pending_auto_start = False
+        if (
+            self._auto_close_eligible
+            and self._session_all_clean
+            and self._auto_close_after_extract()
+            and not self._queue.waiting()
+        ):
+            self._auto_close_eligible = False
+            self._changed("exit")
+            return
+        self._auto_close_eligible = False
+        self._changed("attention")
 
     # ------------------------------
     # Answers to the prompts

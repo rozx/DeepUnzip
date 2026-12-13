@@ -257,6 +257,39 @@ QRadioButton::indicator:checked {{
     height: 8px;
     background: {ON_ACCENT};
 }}
+QCheckBox {{
+    min-height: {CONTROL_HEIGHT}px;
+    spacing: 8px;
+    background: transparent;
+}}
+QCheckBox:disabled {{
+    color: {TEXT_DISABLED};
+}}
+QCheckBox::indicator {{
+    width: 14px;
+    height: 14px;
+    border: 1px solid {CONTROL_BORDER};
+    border-radius: 4px;
+    background: {WINDOW};
+}}
+QCheckBox::indicator:hover {{
+    border-color: {ACCENT};
+}}
+QCheckBox::indicator:checked {{
+    border: 4px solid {ACCENT};
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+    background: {ON_ACCENT};
+}}
+QCheckBox::indicator:disabled {{
+    border-color: {BORDER};
+    background: transparent;
+}}
+QCheckBox::indicator:checked:disabled {{
+    border-color: {ACCENT_DISABLED};
+    background: {WINDOW};
+}}
 
 /* ---------- containers ---------- */
 #rail {{

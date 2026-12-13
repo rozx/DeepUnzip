@@ -59,7 +59,9 @@ class _ReadOnlyStore(SettingsStore):
 # ------------------------------
 
 
-@pytest.mark.parametrize("name", ["settings.py", "settings_store.py", "links.py"])
+@pytest.mark.parametrize(
+    "name", ["settings.py", "settings_store.py", "file_associations.py", "links.py"]
+)
 def test_the_settings_modules_import_no_graphical_toolkit(name):
     tree = ast.parse((GUI / name).read_text(encoding="utf-8"))
     imported = []
@@ -167,6 +169,8 @@ def test_choosing_a_language_saves_it_and_tells_the_page(program_dir):
         "language": "ja",
         "permanent_delete": False,
         "output_folder": None,
+        "auto_extract_on_open": False,
+        "auto_close_after_extract": False,
     }
     assert controller.language == "ja"
     assert [view.language for view in seen] == ["ja"]
@@ -401,6 +405,8 @@ def test_the_language_can_change_while_the_question_is_open(program_dir):
         "language": "ko",
         "permanent_delete": False,
         "output_folder": None,
+        "auto_extract_on_open": False,
+        "auto_close_after_extract": False,
     }
 
 
@@ -696,3 +702,152 @@ def test_choosing_each_input_folder_again_forgets_the_folder(program_dir, tmp_pa
 
     assert controller.output_folder is None
     assert SettingsStore().load().output_folder is None
+
+
+# ------------------------------
+# Quick-open and default archiver
+# ------------------------------
+
+
+class _FakeAssociations:
+    def __init__(
+        self,
+        *,
+        platform_key="linux",
+        available=True,
+        needs_settings=False,
+        unrestored=(),
+    ):
+        self.platform_key = platform_key
+        self.available = available
+        self.system_settings_url = (
+            "ms-settings:defaultapps?registeredAppUser=DeepUnzip"
+            if platform_key == "windows"
+            else ""
+        )
+        self.defaults = set()
+        self.needs_settings = needs_settings
+        self.unrestored = tuple(unrestored)
+        self.set_calls = []
+        self.unset_calls = []
+
+    def statuses(self):
+        from deepunzip.gui import file_associations as fa
+
+        return {
+            fmt.id: (fa.STATUS_DEFAULT if fmt.id in self.defaults else fa.STATUS_OTHER)
+            for fmt in fa.ARCHIVE_FORMATS
+        }
+
+    def set_defaults(self, format_ids, previous):
+        from deepunzip.gui import file_associations as fa
+
+        self.set_calls.append(tuple(format_ids))
+        prev = dict(previous)
+        for fid in format_ids:
+            self.defaults.add(fid)
+            prev.setdefault(f"{self.platform_key}:{fid}", "old.app")
+        return fa.AssociationOutcome(
+            changed=tuple(format_ids),
+            previous_handlers=prev,
+            needs_system_settings=self.needs_settings,
+            settings_url=self.system_settings_url,
+        )
+
+    def unset_defaults(self, format_ids, previous):
+        from deepunzip.gui import file_associations as fa
+
+        self.unset_calls.append(tuple(format_ids))
+        prev = dict(previous)
+        changed = []
+        for fid in format_ids:
+            if fid in self.defaults and fid not in self.unrestored:
+                self.defaults.remove(fid)
+                prev.pop(f"{self.platform_key}:{fid}", None)
+                changed.append(fid)
+        return fa.AssociationOutcome(
+            changed=tuple(changed),
+            previous_handlers=prev,
+            needs_system_settings=self.needs_settings,
+            settings_url=self.system_settings_url,
+            unrestored=self.unrestored,
+        )
+
+
+def test_quick_open_toggles_save_and_report_to_controller(program_dir):
+    controller = _controller(associations=_FakeAssociations())
+    assert controller.auto_extract_on_open() is False
+    assert controller.auto_close_after_extract() is False
+
+    controller.choose_auto_extract(True)
+    controller.choose_auto_close(True)
+
+    assert controller.auto_extract_on_open() is True
+    assert controller.auto_close_after_extract() is True
+    view = controller.view()
+    assert view.auto_extract_on_open is True
+    assert view.auto_close_after_extract is True
+
+    reloaded = _controller(associations=_FakeAssociations())
+    assert reloaded.auto_extract_on_open() is True
+    assert reloaded.auto_close_after_extract() is True
+
+
+def test_default_archiver_selection_set_and_unset(program_dir):
+    backend = _FakeAssociations()
+    controller = _controller(associations=backend)
+
+    view = controller.view().default_archiver
+    assert view.available is True
+    assert view.all_selected is True
+    assert view.can_set is True
+    assert view.can_unset is False
+
+    # Select only .zip and .7z, then set as default.
+    controller.toggle_select_all()
+    assert controller.view().default_archiver.can_set is False
+    controller.toggle_format("zip", True)
+    controller.toggle_format("7z", True)
+
+    settings_url = controller.apply_default_archiver()
+    assert settings_url is None
+    assert backend.set_calls == [("zip", "7z")]
+    after_set = controller.view().default_archiver
+    assert after_set.can_unset is True
+    assert after_set.feedback_tone == "success"
+    statuses = {row.id: row.status for row in after_set.formats}
+    assert statuses["zip"] == "default" and statuses["7z"] == "default"
+    assert statuses["rar"] == "other"
+    # Previous handler backup was persisted.
+    assert (
+        dict(SettingsStore().load().previous_default_handlers)["linux:zip"] == "old.app"
+    )
+
+    # Unset .zip and .7z.
+    controller.unset_default_archiver()
+    assert backend.unset_calls == [("zip", "7z")]
+    after_unset = controller.view().default_archiver
+    assert after_unset.can_unset is False
+    assert SettingsStore().load().previous_default_handlers == ()
+
+
+def test_windows_default_archiver_returns_system_settings_url_when_needed(program_dir):
+    backend = _FakeAssociations(platform_key="windows", needs_settings=True)
+    controller = _controller(associations=backend)
+
+    url = controller.apply_default_archiver()
+
+    assert url == "ms-settings:defaultapps?registeredAppUser=DeepUnzip"
+    view = controller.view().default_archiver
+    assert view.system_settings_url == url
+    assert view.feedback != ""
+
+
+def test_source_run_default_archiver_disables_set_and_unset(program_dir):
+    backend = _FakeAssociations(available=False)
+    controller = _controller(associations=backend)
+
+    view = controller.view().default_archiver
+    assert view.available is False
+    assert view.can_set is False
+    assert view.can_unset is False

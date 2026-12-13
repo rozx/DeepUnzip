@@ -19,6 +19,7 @@ run by the release build, where a box would wait for nobody.
 import os
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
 from typing import Any, Callable, Optional, Sequence
 
@@ -40,6 +41,11 @@ MINIMUM_PYTHON = (3, 13)
 
 SELF_CHECK = "--self-check"
 SELF_CHECK_REPORT = "--self-check-report"
+OPEN_FLAG = "--open"
+# macOS Finder delivers QFileOpenEvent right after launching the app bundle.
+# A file-open arriving on an untouched empty window within this window counts
+# as a launched quick-open session (eligible for auto-close).
+INITIAL_OPEN_WINDOW_SECONDS = 2.0
 # The whole report of a self-check that passed. Not translated: it is read
 # by the release build.
 REPORT_OK = "ok"
@@ -68,11 +74,14 @@ class Options:
     report_missing: bool
     # Everything else, in order: folders and files to put in the queue.
     paths: list[str]
+    # Passed by OS file associations (`--open`).
+    opened: bool = False
 
 
 def parse_arguments(arguments: Sequence[str]) -> Options:
-    """Take the two self-check options out; the rest are paths, as before."""
+    """Take the self-check and `--open` options out; the rest are paths."""
     self_check = False
+    opened = False
     report: Optional[str] = None
     report_missing = False
     paths: list[str] = []
@@ -80,6 +89,8 @@ def parse_arguments(arguments: Sequence[str]) -> Options:
     for argument in rest:
         if argument == SELF_CHECK:
             self_check = True
+        elif argument == OPEN_FLAG:
+            opened = True
         elif argument == SELF_CHECK_REPORT:
             report = next(rest, None)
             report_missing = report is None
@@ -87,7 +98,7 @@ def parse_arguments(arguments: Sequence[str]) -> Options:
             report = argument[len(SELF_CHECK_REPORT) + 1 :]
         else:
             paths.append(argument)
-    return Options(self_check, report, report_missing, paths)
+    return Options(self_check, report, report_missing, paths, opened=opened)
 
 
 # ------------------------------
@@ -385,14 +396,17 @@ def _build_window(
 
 def _controller_for(settings: SettingsController, threads: Any) -> Any:
     """The queue's controller, wired to the Settings page: the deletion mode
-    is asked when each entry starts, and the default output folder whenever
-    the queue shows or starts its entries (and again when it changes)."""
+    is asked when each entry starts, the default output folder whenever the
+    queue shows or starts its entries, and quick-open choices when paths
+    arrive from the OS."""
     from deepunzip.gui.controller import Controller
 
     controller = Controller(
         threads=threads,
         recycle_bin=settings.recycle_bin,
         default_output_folder=lambda: settings.output_folder,
+        auto_extract_on_open=settings.auto_extract_on_open,
+        auto_close_after_extract=settings.auto_close_after_extract,
     )
     settings.subscribe(controller.refresh_outputs)
     return controller
@@ -403,6 +417,8 @@ def _run(
     settings: SettingsController,
     show_error: Optional[Callable[[str], None]] = None,
 ) -> int:
+    from deepunzip.gui import instance
+
     try:
         app, threads, window = _build_window(arguments, settings)
     except Exception as failed:
@@ -410,14 +426,47 @@ def _run(
         return _start_failed(text, show_error)
     # Qt has taken its own options out of the arguments; the rest are paths.
     paths = [str(argument) for argument in app.arguments()[1:]]
-    if paths:
-        window.add_paths(paths)
-    # macOS: a drop on the app icon, before or after the window is there.
-    app.on_file_open(window.add_paths)
-    window.show()
-    code = int(app.exec())
-    # The window closes only when no batch runs, so this does not wait long.
-    threads.join()
+    early = app.take_early_files() if hasattr(app, "take_early_files") else []
+    initial_paths = [*paths, *early]
+
+    def on_forwarded(forwarded_paths: list[str]) -> None:
+        window.bring_to_front()
+        if forwarded_paths:
+            window.open_external_paths(forwarded_paths, launched=False)
+
+    primary = instance.SingleInstance.acquire(
+        instance.server_name(program_folder.program_folder()),
+        initial_paths,
+        on_forwarded,
+        parent=app,
+    )
+    if primary is None:
+        threads.join()
+        return 0
+
+    try:
+        started_at = time.monotonic()
+        if initial_paths:
+            window.open_external_paths(initial_paths, launched=True)
+
+        def on_file_open(opened_paths: Sequence[str]) -> None:
+            launched = (
+                not window.has_activity()
+                and (time.monotonic() - started_at) <= INITIAL_OPEN_WINDOW_SECONDS
+            )
+            window.open_external_paths(opened_paths, launched=launched)
+
+        # macOS: a double-click in Finder or drop on the app icon.
+        app.on_file_open(on_file_open)
+        if window.is_exiting():
+            code = 0
+        else:
+            window.show()
+            code = int(app.exec())
+    finally:
+        primary.close()
+        # The window closes only when no batch runs, so this does not wait long.
+        threads.join()
     return code
 
 

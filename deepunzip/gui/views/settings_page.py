@@ -13,17 +13,27 @@ from typing import Optional
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QButtonGroup,
+    QCheckBox,
     QFrame,
     QGridLayout,
     QHBoxLayout,
+    QLabel,
     QPushButton,
     QRadioButton,
     QVBoxLayout,
     QWidget,
 )
 
+from deepunzip.gui import file_associations as fa
 from deepunzip.gui import theme
-from deepunzip.gui.settings import Choice, Link, SettingsController, SettingsView
+from deepunzip.gui.settings import (
+    Choice,
+    DefaultArchiverView,
+    FormatStatusView,
+    Link,
+    SettingsController,
+    SettingsView,
+)
 from deepunzip.gui.views import rail, widgets
 from deepunzip.gui.views.dialogs import QUESTION_MODALITY, _Dialog
 from deepunzip.gui.views.main_window import MainWindow
@@ -32,6 +42,13 @@ from deepunzip.modules.i18n import t
 
 # The language choices stand in rows of this many.
 LANGUAGE_COLUMNS = 3
+# The default-archiver format rows stand in rows of this many.
+FORMAT_COLUMNS = 2
+_STATUS_TONES = {
+    fa.STATUS_DEFAULT: "success",
+    fa.STATUS_PARTIAL: "warning",
+    fa.STATUS_OTHER: "secondary",
+}
 
 
 class ConfirmDeletionDialog(_Dialog):
@@ -195,6 +212,77 @@ class SettingsPage(QFrame):
         )
         column.addWidget(card)
 
+        # ---------- opening archives & default archiver ----------
+        card, layout = widgets.card()
+        layout.addWidget(widgets.section(t("gui.settings.open")))
+        self.auto_extract_checkbox = self._checkbox(t("gui.settings.open.auto_extract"))
+        self.auto_close_checkbox = self._checkbox(t("gui.settings.open.auto_close"))
+        self.auto_extract_checkbox.clicked.connect(
+            lambda checked: self._settings.choose_auto_extract(bool(checked))
+        )
+        self.auto_close_checkbox.clicked.connect(
+            lambda checked: self._settings.choose_auto_close(bool(checked))
+        )
+        quick_open = QVBoxLayout()
+        quick_open.setSpacing(0)
+        quick_open.addWidget(self.auto_extract_checkbox)
+        quick_open.addWidget(self.auto_close_checkbox)
+        layout.addLayout(quick_open)
+        layout.addWidget(widgets.label(t("gui.settings.open.note"), "small", wrap=True))
+        layout.addSpacing(6)
+        layout.addWidget(widgets.section(t("gui.settings.default_app")))
+        self.default_summary = widgets.label(role="secondary", wrap=True)
+        layout.addWidget(self.default_summary)
+
+        formats_grid = QGridLayout()
+        formats_grid.setContentsMargins(0, 0, 0, 0)
+        formats_grid.setHorizontalSpacing(theme.SPACING_LARGE)
+        formats_grid.setVerticalSpacing(2)
+        self.format_checkboxes: dict[str, QCheckBox] = {}
+        self.format_statuses: dict[str, QLabel] = {}
+        for index, fmt in enumerate(view.default_archiver.formats):
+            cell = self._format_cell(fmt)
+            formats_grid.addWidget(
+                cell, index // FORMAT_COLUMNS, index % FORMAT_COLUMNS
+            )
+        formats_grid.setColumnStretch(FORMAT_COLUMNS, 1)
+        layout.addLayout(formats_grid)
+
+        actions = widgets.FlowRow(theme.SPACING)
+        self.select_all_button = widgets.button(
+            t("gui.settings.default_app.select_all")
+        )
+        self.select_all_button.clicked.connect(self._settings.toggle_select_all)
+        self.set_default_button = widgets.button(
+            t("gui.settings.default_app.set"), "primary"
+        )
+        self.set_default_button.clicked.connect(self._apply_default_archiver)
+        self.unset_default_button = widgets.button(t("gui.settings.default_app.unset"))
+        self.unset_default_button.clicked.connect(self._unset_default_archiver)
+        self.windows_settings_button = widgets.button(
+            t("gui.settings.default_app.open_windows")
+        )
+        self.windows_settings_button.clicked.connect(self._open_windows_default_apps)
+        self.refresh_default_button = widgets.button(
+            t("gui.settings.default_app.refresh")
+        )
+        self.refresh_default_button.clicked.connect(self._settings.refresh_associations)
+        for btn in (
+            self.set_default_button,
+            self.unset_default_button,
+            self.select_all_button,
+            self.windows_settings_button,
+            self.refresh_default_button,
+        ):
+            actions.addWidget(btn)
+        layout.addLayout(actions)
+
+        self.default_feedback = widgets.label(wrap=True)
+        layout.addWidget(self.default_feedback)
+        self.default_note = widgets.label(role="small", wrap=True)
+        layout.addWidget(self.default_note)
+        column.addWidget(card)
+
         # ---------- about ----------
         card, layout = widgets.card()
         layout.addWidget(widgets.section(t("gui.settings.about")))
@@ -246,6 +334,29 @@ class SettingsPage(QFrame):
         group.addButton(button)
         return button
 
+    @staticmethod
+    def _checkbox(text: str) -> QCheckBox:
+        box = QCheckBox(text)
+        box.setCursor(Qt.CursorShape.PointingHandCursor)
+        return box
+
+    def _format_cell(self, fmt: FormatStatusView) -> QWidget:
+        cell = widgets.frame()
+        row = QHBoxLayout(cell)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(8)
+        box = self._checkbox(fmt.label)
+        box.clicked.connect(
+            lambda checked, fid=fmt.id: self._settings.toggle_format(fid, bool(checked))
+        )
+        status = widgets.label(fmt.status_text, "small", tone=_STATUS_TONES[fmt.status])
+        row.addWidget(box)
+        row.addWidget(status)
+        row.addStretch(1)
+        self.format_checkboxes[fmt.id] = box
+        self.format_statuses[fmt.id] = status
+        return cell
+
     def _language_choice(self, choice: Choice) -> QRadioButton:
         button = self._choice(choice.text, self._languages)
         button.clicked.connect(lambda: self._settings.choose_language(choice.value))
@@ -257,6 +368,25 @@ class SettingsPage(QFrame):
         return button
 
     # ---------- what the user does ----------
+
+    def on_activated(self) -> None:
+        """Refresh OS default-archiver status when shown or returning to the window."""
+        self._settings.refresh_associations()
+
+    def _apply_default_archiver(self) -> None:
+        url = self._settings.apply_default_archiver()
+        if url:
+            self._services.open_url(url)
+
+    def _unset_default_archiver(self) -> None:
+        url = self._settings.unset_default_archiver()
+        if url:
+            self._services.open_url(url)
+
+    def _open_windows_default_apps(self) -> None:
+        url = self._settings.view().default_archiver.system_settings_url
+        if url:
+            self._services.open_url(url)
 
     def _open_folder(self) -> None:
         folder = self._settings.view().about.folder
@@ -288,6 +418,10 @@ class SettingsPage(QFrame):
         self.output_folder.set_full_text(view.output_folder)
         for widget in (self.output_folder, self.output_change_button):
             widget.setVisible(not view.output_inside)
+        self.auto_extract_checkbox.setChecked(view.auto_extract_on_open)
+        self.auto_close_checkbox.setChecked(view.auto_close_after_extract)
+        self.auto_close_checkbox.setEnabled(view.auto_extract_on_open)
+        self._render_default_archiver(view.default_archiver)
         self.language_notes.setText("\n".join(view.language_notes))
         self.notice_text.setText(widgets.breakable(view.save_error))
         self.notice.setVisible(bool(view.save_error))
@@ -302,6 +436,32 @@ class SettingsPage(QFrame):
         self.open_failed.setText(widgets.breakable(about.open_failed))
         self.open_failed.setVisible(bool(about.open_failed))
         self._sync_confirmation(view.confirming)
+
+    def _render_default_archiver(self, assoc: DefaultArchiverView) -> None:
+        self.default_summary.setText(assoc.summary)
+        for fmt in assoc.formats:
+            box = self.format_checkboxes[fmt.id]
+            box.setChecked(fmt.selected)
+            box.setEnabled(assoc.available)
+            status = self.format_statuses[fmt.id]
+            status.setText(fmt.status_text)
+            widgets.restyle(status, tone=_STATUS_TONES.get(fmt.status, "secondary"))
+        self.select_all_button.setText(
+            t(
+                "gui.settings.default_app.clear_selection"
+                if assoc.all_selected
+                else "gui.settings.default_app.select_all"
+            )
+        )
+        self.select_all_button.setEnabled(assoc.available)
+        self.set_default_button.setEnabled(assoc.can_set)
+        self.unset_default_button.setEnabled(assoc.can_unset)
+        self.windows_settings_button.setVisible(bool(assoc.system_settings_url))
+        self.default_feedback.setText(widgets.breakable(assoc.feedback))
+        widgets.restyle(self.default_feedback, tone=assoc.feedback_tone)
+        self.default_feedback.setVisible(bool(assoc.feedback))
+        self.default_note.setText(assoc.note)
+        self.default_note.setVisible(bool(assoc.note))
 
     def _sync_confirmation(self, confirming: bool) -> None:
         """Show the question while the controller has it open, and only

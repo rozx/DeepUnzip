@@ -259,9 +259,17 @@ class TasksPage(QFrame):
     # ---------- what the user does ----------
 
     def add_paths(self, paths: Sequence[str]) -> None:
-        """Queue folders and files (a drop, a chooser, program arguments, a
-        file-open event). Nothing starts."""
+        """Queue folders and files manually (a drop or chooser). Nothing starts."""
         added = self._controller.add_paths(list(paths))
+        self._show_problems(added.problems)
+        if added.entry_ids:
+            self.select(added.entry_ids[0])
+
+    def open_external_paths(
+        self, paths: Sequence[str], *, launched: bool = False
+    ) -> None:
+        """Queue paths opened from the OS, starting automatically when enabled."""
+        added = self._controller.open_external_paths(list(paths), launched=launched)
         self._show_problems(added.problems)
         if added.entry_ids:
             self.select(added.entry_ids[0])
