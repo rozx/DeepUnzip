@@ -7,10 +7,16 @@ When the user enables automatic extraction on open in Settings, paths delivered 
 
 When the user also enables automatic close after extraction in Settings, and the program was launched specifically for opened files without subsequent manual interaction, the window SHALL close automatically once all opened entries finish cleanly with no unresolved items, no failures, no cancellations, no missing paths, and no remaining waiting entries. If any entry has unresolved items, fails, is cancelled, or a path was missing, or if the window was already open before files arrived, the window SHALL stay open.
 
-#### Scenario: Review before start (default)
+#### Scenario: Review before start
 - **GIVEN** automatic extraction on open is off (the default) and two waiting entries
 - **WHEN** the user has not pressed Start
 - **THEN** no input file SHALL be renamed, moved or extracted, and no work directory SHALL exist
+
+#### Scenario: Added during a run
+- **GIVEN** the queue is running
+- **WHEN** the user adds `F:\c` manually
+- **THEN** `F:\c` SHALL be waiting after the running batch has finished
+- **AND** the user SHALL be able to start it
 
 #### Scenario: Double-click archive with auto-extract and auto-close enabled
 - **GIVEN** automatic extraction on open and automatic close are enabled
