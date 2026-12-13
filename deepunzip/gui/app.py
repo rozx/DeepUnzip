@@ -431,10 +431,13 @@ def _run(
     early = app.take_early_files() if hasattr(app, "take_early_files") else []
     initial_paths = [*paths, *early]
 
-    def on_forwarded(forwarded_paths: list[str]) -> None:
+    def on_forwarded(forwarded_paths: list[str]) -> bool:
+        if window.is_exiting():
+            return False
         window.bring_to_front()
         if forwarded_paths:
             window.open_external_paths(forwarded_paths, launched=False)
+        return True
 
     primary = instance.SingleInstance.acquire(
         instance.server_name(program_folder.program_folder()),

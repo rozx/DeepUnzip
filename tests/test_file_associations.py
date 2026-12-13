@@ -74,9 +74,67 @@ def test_escape_desktop_exec_handles_spaces_quotes_and_percent():
     assert fa.escape_desktop_exec("/opt/DeepUnzip/deepunzip-gui") == (
         '"/opt/DeepUnzip/deepunzip-gui"'
     )
-    assert fa.escape_desktop_exec('/home/u/my "app" $100%/deepunzip-gui') == (
-        '"/home/u/my \\"app\\" \\$100%%/deepunzip-gui"'
+    # Two-layer XDG escaping: Exec argument quoting then `.desktop` string escaping.
+    assert fa.escape_desktop_exec('/home/u/my "app" $100% `x` \\y/deepunzip-gui') == (
+        '"/home/u/my \\\\"app\\\\" \\\\$100%% \\\\`x\\\\` \\\\\\\\y/deepunzip-gui"'
     )
+
+
+def test_linux_desktop_entry_launches_with_gio_from_special_char_dir(tmp_path):
+    """When `gio` is available (Linux), verify GIO actually parses and launches
+    the generated `.desktop` file from paths with `$`, `"`, `` ` ``, `\\`, and spaces.
+    """
+    import shutil
+    import subprocess
+    import sys
+
+    if sys.platform != "linux" or shutil.which("gio") is None:
+        pytest.skip("gio launch verification runs on Linux with gio installed")
+
+    for label, dirname in [
+        ("dollar", "dir$one"),
+        ("quote", 'dir"two'),
+        ("backtick", "dir`three"),
+        ("backslash", "dir\\four"),
+        ("space", "dir with space"),
+    ]:
+        case_dir = tmp_path / label
+        app_dir = case_dir / dirname
+        app_dir.mkdir(parents=True)
+        marker = case_dir / "launched.txt"
+        exe = app_dir / "deepunzip-gui"
+        exe.write_text(
+            f"#!/bin/sh\nprintf '%s\\n' \"$@\" > '{marker}'\n",
+            encoding="utf-8",
+        )
+        exe.chmod(0o755)
+        data_home = case_dir / "share"
+        config_home = case_dir / "config"
+        backend = fa.LinuxBackend(
+            executable=exe,
+            data_home=data_home,
+            config_home=config_home,
+            icon_source=None,
+            run_update_db=lambda _p: None,
+            query_xdg_mime=lambda _m: None,
+            available=True,
+        )
+        outcome = backend.set_defaults(["zip"], {})
+        assert outcome.error == ""
+        desktop_file = data_home / "applications" / fa.DESKTOP_ID
+        sample = case_dir / "sample.zip"
+        sample.write_bytes(b"PK")
+        done = subprocess.run(
+            ["gio", "launch", str(desktop_file), str(sample)],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        assert done.returncode == 0, f"{label}: {done.stderr}"
+        assert marker.read_text(encoding="utf-8").splitlines() == [
+            "--open",
+            str(sample),
+        ]
 
 
 def test_linux_set_status_and_unset_round_trip(tmp_path):

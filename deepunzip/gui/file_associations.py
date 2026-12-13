@@ -287,15 +287,29 @@ def _unavailable_outcome(previous: Mapping[str, str]) -> AssociationOutcome:
 
 
 def escape_desktop_exec(path: str) -> str:
-    """Quote an executable path for a `.desktop` `Exec=` field per XDG spec."""
-    escaped = (
+    """Quote and escape an executable path for a `.desktop` `Exec=` value.
+
+    Freedesktop desktop entries apply two escaping layers:
+    1. Exec argument quoting inside `"..."` (`\\`, `"`, `$`, `` ` `` escaped
+       with `\\`, and `%` doubled as `%%`).
+    2. `.desktop` `string` value escaping (`\\` doubled as `\\\\`, plus
+       control whitespace), which parsers like GIO apply before splitting
+       the `Exec=` command line.
+    """
+    exec_arg = (
         path.replace("\\", "\\\\")
         .replace('"', '\\"')
         .replace("$", "\\$")
         .replace("`", "\\`")
         .replace("%", "%%")
     )
-    return f'"{escaped}"'
+    quoted = f'"{exec_arg}"'
+    return (
+        quoted.replace("\\", "\\\\")
+        .replace("\n", "\\n")
+        .replace("\r", "\\r")
+        .replace("\t", "\\t")
+    )
 
 
 def _parse_mimeapps_section(text: str, section_name: str) -> dict[str, str]:
