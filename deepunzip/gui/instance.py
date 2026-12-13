@@ -11,6 +11,7 @@ when opening multiple archives at once.
 import hashlib
 import json
 import os
+import time
 from pathlib import Path
 from typing import Callable, Optional, Sequence
 
@@ -20,7 +21,11 @@ from PySide6.QtNetwork import QAbstractSocket, QLocalServer, QLocalSocket
 # Generous limit for one batch of forwarded paths (UTF-8 JSON line).
 MAX_MESSAGE_BYTES = 1024 * 1024
 _CONNECT_TIMEOUT_MS = 500
-_WRITE_TIMEOUT_MS = 1000
+_WRITE_TIMEOUT_MS = 3000
+
+_FORWARD_SENT = "sent"
+_FORWARD_NO_SERVER = "no_server"
+_FORWARD_FAILED = "failed"
 
 
 def server_name(folder: Path) -> str:
@@ -56,30 +61,67 @@ def decode_message(raw: bytes) -> Optional[list[str]]:
     return list(paths)
 
 
-def try_forward(
-    name: str, paths: Sequence[str], timeout_ms: int = _CONNECT_TIMEOUT_MS
-) -> bool:
-    """Send `paths` to an already-listening server at `name`.
-
-    Returns True only if a live server accepted the connection and the
-    message bytes were written.
-    """
+def _forward(
+    name: str,
+    paths: Sequence[str],
+    timeout_ms: int = _CONNECT_TIMEOUT_MS,
+    write_timeout_ms: int = _WRITE_TIMEOUT_MS,
+) -> str:
+    """Attempt to deliver `paths` to `name`, distinguishing missing servers
+    from transmission failures against a live server."""
+    payload = encode_message(paths)
+    if len(payload) > MAX_MESSAGE_BYTES:
+        return _FORWARD_FAILED
     socket = QLocalSocket()
+    sent = False
     try:
         socket.connectToServer(name)
         if not socket.waitForConnected(timeout_ms):
-            return False
-        payload = encode_message(paths)
+            return _FORWARD_NO_SERVER
         written = int(socket.write(payload))
         if written != len(payload):
-            return False
-        socket.flush()
-        socket.waitForBytesWritten(_WRITE_TIMEOUT_MS)
+            return _FORWARD_FAILED
+        deadline = time.monotonic() + max(write_timeout_ms, 1) / 1000.0
+        while int(socket.bytesToWrite()) > 0:
+            remaining_ms = int((deadline - time.monotonic()) * 1000)
+            if remaining_ms <= 0:
+                return _FORWARD_FAILED
+            if not socket.waitForBytesWritten(remaining_ms):
+                if int(socket.bytesToWrite()) > 0:
+                    return _FORWARD_FAILED
+        # Graceful disconnect preserves flushed bytes for the peer; never
+        # call abort() once the payload has drained.
         socket.disconnectFromServer()
-        return True
+        if socket.state() != QLocalSocket.LocalSocketState.UnconnectedState:
+            remaining_ms = max(int((deadline - time.monotonic()) * 1000), 1)
+            if not socket.waitForDisconnected(remaining_ms):
+                if int(socket.bytesToWrite()) > 0:
+                    return _FORWARD_FAILED
+        sent = True
+        return _FORWARD_SENT
     finally:
-        socket.abort()
+        if not sent:
+            socket.abort()
+        elif socket.state() != QLocalSocket.LocalSocketState.UnconnectedState:
+            socket.close()
         socket.deleteLater()
+
+
+def try_forward(
+    name: str,
+    paths: Sequence[str],
+    timeout_ms: int = _CONNECT_TIMEOUT_MS,
+    write_timeout_ms: int = _WRITE_TIMEOUT_MS,
+) -> bool:
+    """Send `paths` to an already-listening server at `name`.
+
+    Returns True only if a live server accepted the connection and every
+    byte of the message drained before closing.
+    """
+    return (
+        _forward(name, paths, timeout_ms=timeout_ms, write_timeout_ms=write_timeout_ms)
+        == _FORWARD_SENT
+    )
 
 
 class SingleInstance:
@@ -111,8 +153,13 @@ class SingleInstance:
         Uses a race-free sequence: try connect -> try listen -> on address in
         use, retry connect before removing a stale POSIX socket.
         """
-        if try_forward(name, paths):
+        first = _forward(name, paths)
+        if first == _FORWARD_SENT:
             return None
+        if first == _FORWARD_FAILED:
+            # A live server exists (or the payload exceeded the limit): fail
+            # open without removing the live server's socket.
+            return cls(None, on_paths)
 
         server = QLocalServer(parent)
         server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
@@ -121,14 +168,18 @@ class SingleInstance:
 
         if server.serverError() == QAbstractSocket.SocketError.AddressInUseError:
             # Another process may have started listening milliseconds ago.
-            if try_forward(name, paths):
+            retry = _forward(name, paths)
+            if retry == _FORWARD_SENT:
                 server.deleteLater()
                 return None
+            if retry == _FORWARD_FAILED:
+                server.deleteLater()
+                return cls(None, on_paths)
             # Stale socket left by a crashed process: remove and retry once.
             QLocalServer.removeServer(name)
             if server.listen(name):
                 return cls(server, on_paths)
-            if try_forward(name, paths):
+            if _forward(name, paths) == _FORWARD_SENT:
                 server.deleteLater()
                 return None
 

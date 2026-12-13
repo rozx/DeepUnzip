@@ -532,6 +532,85 @@ def test_linux_set_refreshes_saved_handler_when_displacing_new_os_default(tmp_pa
     assert "application/zip=org.kde.ark.desktop" in mimeapps.read_text(encoding="utf-8")
 
 
+def test_linux_honors_desktop_specific_mimeapps_precedence(tmp_path):
+    data_home = tmp_path / "share"
+    config_home = tmp_path / "config"
+    (data_home / "applications").mkdir(parents=True)
+    config_home.mkdir()
+    # Generic mimeapps.list points to DeepUnzip, but higher-priority
+    # gnome-mimeapps.list selects FileRoller.
+    (data_home / "applications" / fa.DESKTOP_ID).write_text(
+        "[Desktop Entry]\nExec=/bin/deepunzip-gui --open %F\n", encoding="utf-8"
+    )
+    mimeapps = config_home / "mimeapps.list"
+    mimeapps.write_text(
+        "[Default Applications]\napplication/zip=deepunzip-gui.desktop\n",
+        encoding="utf-8",
+    )
+    gnome_mimeapps = config_home / "gnome-mimeapps.list"
+    gnome_mimeapps.write_text(
+        "[Default Applications]\n"
+        "application/zip=org.gnome.FileRoller.desktop\n"
+        "text/plain=org.gnome.TextEditor.desktop\n",
+        encoding="utf-8",
+    )
+    exe = tmp_path / "deepunzip-gui"
+    exe.write_bytes(b"ELF")
+    backend = fa.LinuxBackend(
+        executable=exe,
+        data_home=data_home,
+        config_home=config_home,
+        icon_source=None,
+        run_update_db=lambda _p: None,
+        query_xdg_mime=lambda _m: None,
+        desktops=("ubuntu", "gnome"),
+        available=True,
+    )
+
+    # Higher-priority gnome-mimeapps.list shadows generic mimeapps.list.
+    assert backend.statuses()["zip"] == fa.STATUS_OTHER
+
+    # set_defaults updates gnome-mimeapps.list as well and preserves unrelated lines.
+    outcome = backend.set_defaults(["zip"], {})
+    assert outcome.error == ""
+    assert outcome.changed == ("zip",)
+    assert backend.statuses()["zip"] == fa.STATUS_DEFAULT
+    gnome_text = gnome_mimeapps.read_text(encoding="utf-8")
+    assert "application/zip=deepunzip-gui.desktop" in gnome_text
+    assert "text/plain=org.gnome.TextEditor.desktop" in gnome_text
+
+    # unset_defaults restores FileRoller in gnome-mimeapps.list and removes .desktop.
+    unset = backend.unset_defaults(["zip"], outcome.previous_handlers)
+    assert unset.error == ""
+    assert "application/zip=org.gnome.FileRoller.desktop" in gnome_mimeapps.read_text(
+        encoding="utf-8"
+    )
+    assert "application/zip=" not in mimeapps.read_text(encoding="utf-8")
+    assert not (data_home / "applications" / fa.DESKTOP_ID).exists()
+    assert backend.statuses()["zip"] == fa.STATUS_OTHER
+
+
+def test_linux_statuses_and_set_defaults_trust_effective_xdg_mime_query(tmp_path):
+    data_home = tmp_path / "share"
+    config_home = tmp_path / "config"
+    exe = tmp_path / "deepunzip-gui"
+    exe.write_bytes(b"ELF")
+    backend = fa.LinuxBackend(
+        executable=exe,
+        data_home=data_home,
+        config_home=config_home,
+        icon_source=None,
+        run_update_db=lambda _p: None,
+        query_xdg_mime=lambda _m: "org.gnome.FileRoller.desktop",
+        available=True,
+    )
+
+    outcome = backend.set_defaults(["zip"], {})
+    assert backend.statuses()["zip"] == fa.STATUS_OTHER
+    assert outcome.changed == ()
+    assert outcome.error != ""
+
+
 # ------------------------------
 # Source-run availability guard
 # ------------------------------

@@ -97,3 +97,202 @@ def test_stale_socket_from_crashed_process_is_recovered(program_dir, tmp_path):
     finally:
         recovered.close()
         process_events()
+
+
+def test_try_forward_drains_all_bytes_across_multiple_writes_without_aborting(
+    monkeypatch,
+):
+    real_cls = instance.QLocalSocket
+
+    class _ChunkedSocket:
+        def __init__(self) -> None:
+            self.pending = 0
+            self.write_waits = 0
+            self.disconnected = False
+            self.aborted = False
+            self.deleted = False
+
+        def connectToServer(self, _name: str) -> None:
+            pass
+
+        def waitForConnected(self, _timeout: int) -> bool:
+            return True
+
+        def write(self, data: bytes) -> int:
+            self.pending = len(data)
+            return len(data)
+
+        def bytesToWrite(self) -> int:
+            return self.pending
+
+        def waitForBytesWritten(self, _timeout: int) -> bool:
+            self.write_waits += 1
+            self.pending = max(0, self.pending - 8)
+            return True
+
+        def disconnectFromServer(self) -> None:
+            self.disconnected = True
+
+        def state(self):
+            return real_cls.LocalSocketState.UnconnectedState
+
+        def waitForDisconnected(self, _timeout: int) -> bool:
+            return True
+
+        def close(self) -> None:
+            pass
+
+        def abort(self) -> None:
+            self.aborted = True
+
+        def deleteLater(self) -> None:
+            self.deleted = True
+
+    fake = _ChunkedSocket()
+    fake_cls = type(
+        "_SocketFactory",
+        (),
+        {
+            "LocalSocketState": real_cls.LocalSocketState,
+            "__new__": staticmethod(lambda _cls: fake),
+        },
+    )
+    monkeypatch.setattr(instance, "QLocalSocket", fake_cls)
+
+    assert instance.try_forward("srv", ["/tmp/a.zip", "/tmp/b.zip"]) is True
+    assert fake.pending == 0
+    assert fake.write_waits > 1
+    assert fake.disconnected is True
+    assert fake.aborted is False
+    assert fake.deleted is True
+
+
+def test_try_forward_returns_false_and_aborts_when_write_draining_times_out(
+    monkeypatch,
+):
+    real_cls = instance.QLocalSocket
+
+    class _StalledSocket:
+        def __init__(self) -> None:
+            self.pending = 0
+            self.aborted = False
+            self.deleted = False
+
+        def connectToServer(self, _name: str) -> None:
+            pass
+
+        def waitForConnected(self, _timeout: int) -> bool:
+            return True
+
+        def write(self, data: bytes) -> int:
+            self.pending = len(data)
+            return len(data)
+
+        def bytesToWrite(self) -> int:
+            return self.pending
+
+        def waitForBytesWritten(self, _timeout: int) -> bool:
+            return False
+
+        def disconnectFromServer(self) -> None:
+            pass
+
+        def state(self):
+            return real_cls.LocalSocketState.ConnectedState
+
+        def waitForDisconnected(self, _timeout: int) -> bool:
+            return False
+
+        def close(self) -> None:
+            pass
+
+        def abort(self) -> None:
+            self.aborted = True
+
+        def deleteLater(self) -> None:
+            self.deleted = True
+
+    fake = _StalledSocket()
+    fake_cls = type(
+        "_StalledFactory",
+        (),
+        {
+            "LocalSocketState": real_cls.LocalSocketState,
+            "__new__": staticmethod(lambda _cls: fake),
+        },
+    )
+    monkeypatch.setattr(instance, "QLocalSocket", fake_cls)
+
+    assert instance.try_forward("srv", ["/tmp/a.zip"], write_timeout_ms=50) is False
+    assert fake.aborted is True
+    assert fake.deleted is True
+
+
+def test_acquire_does_not_remove_live_server_when_forward_fails(
+    program_dir, monkeypatch
+):
+    application()
+    name = instance.server_name(program_dir)
+    primary = instance.SingleInstance.acquire(name, [], lambda _p: None)
+    assert primary is not None
+    removed = []
+    monkeypatch.setattr(QLocalServer, "removeServer", removed.append)
+    # A payload exceeding MAX_MESSAGE_BYTES cannot be forwarded, yet must not
+    # tear down the live primary server socket.
+    oversized = ["/" + "a" * 2048 for _ in range(600)]
+    try:
+        fallback = instance.SingleInstance.acquire(name, oversized, lambda _p: None)
+        assert fallback is not None
+        assert removed == []
+        fallback.close()
+    finally:
+        primary.close()
+        process_events()
+
+
+def test_try_forward_delivers_large_payload_end_to_end(program_dir, tmp_path):
+    """Forward a >300 KB batch (larger than typical OS socket buffers) from a
+    real secondary process so `try_forward` must drain across multiple writes."""
+    import json
+    import subprocess
+    import sys
+
+    application()
+    name = instance.server_name(program_dir)
+    received: list[list[str]] = []
+    large_paths = [
+        str(tmp_path / ("x" * 60) / f"folder_{i:04d}" / f"archive_{i:04d}.7z")
+        for i in range(3000)
+    ]
+    assert len(instance.encode_message(large_paths)) > 300_000
+
+    paths_file = tmp_path / "paths.json"
+    paths_file.write_text(json.dumps(large_paths), encoding="utf-8")
+    primary = instance.SingleInstance.acquire(name, [], received.append)
+    assert primary is not None
+    child_code = (
+        "import json, sys; "
+        "from PySide6.QtCore import QCoreApplication; "
+        "from deepunzip.gui import instance; "
+        "app = QCoreApplication([]); "
+        "paths = json.loads(open(sys.argv[2], encoding='utf-8').read()); "
+        "ok = instance.try_forward(sys.argv[1], paths, write_timeout_ms=5000); "
+        "sys.exit(0 if ok else 1)"
+    )
+    proc = subprocess.Popen(
+        [sys.executable, "-c", child_code, name, str(paths_file)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        process_until(lambda: len(received) == 1 and proc.poll() is not None)
+        stdout, stderr = proc.communicate(timeout=5)
+        assert proc.returncode == 0, f"stdout={stdout!r} stderr={stderr!r}"
+        assert received == [large_paths]
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=5)
+        primary.close()
+        process_events()

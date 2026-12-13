@@ -433,6 +433,16 @@ def _bundled_icon_path() -> Optional[Path]:
     return path if path.is_file() else None
 
 
+def _xdg_desktops(environ: Mapping[str, str]) -> tuple[str, ...]:
+    """Lowercased desktop identifiers from `$XDG_CURRENT_DESKTOP`, in order."""
+    seen: list[str] = []
+    for raw in environ.get("XDG_CURRENT_DESKTOP", "").split(":"):
+        name = raw.strip().lower()
+        if name and name not in seen:
+            seen.append(name)
+    return tuple(seen)
+
+
 class LinuxBackend:
     """Freedesktop `.desktop` + `mimeapps.list` default-archiver backend."""
 
@@ -447,6 +457,7 @@ class LinuxBackend:
         icon_source: Optional[Path] = None,
         run_update_db: Optional[Callable[[Path], None]] = None,
         query_xdg_mime: Optional[Callable[[str], Optional[str]]] = None,
+        desktops: Sequence[str] = (),
         available: bool = True,
     ) -> None:
         self._executable = executable
@@ -455,6 +466,9 @@ class LinuxBackend:
         self._icon_source = icon_source
         self._run_update_db = run_update_db or _run_update_desktop_database
         self._query_xdg_mime = query_xdg_mime or _query_xdg_mime
+        self._desktops = tuple(
+            dict.fromkeys(d.strip().lower() for d in desktops if d.strip())
+        )
         self.available = available and executable is not None
 
     @property
@@ -476,27 +490,59 @@ class LinuxBackend:
     def _mimeapps_path(self) -> Path:
         return self._config_home / "mimeapps.list"
 
-    def _read_mimeapps(self) -> str:
+    def _desktop_config_mimeapps_paths(self) -> tuple[Path, ...]:
+        """Higher-priority `$XDG_CONFIG_HOME/$desktop-mimeapps.list` paths."""
+        return tuple(
+            self._config_home / f"{desktop}-mimeapps.list" for desktop in self._desktops
+        )
+
+    def _read_mimeapps_paths(self) -> tuple[Path, ...]:
+        """User `mimeapps.list` files in Freedesktop precedence order."""
+        legacy_dir = self._data_home / "applications"
+        return (
+            *self._desktop_config_mimeapps_paths(),
+            self._mimeapps_path,
+            *(legacy_dir / f"{desktop}-mimeapps.list" for desktop in self._desktops),
+            legacy_dir / "mimeapps.list",
+        )
+
+    @staticmethod
+    def _read_file(path: Path) -> str:
         try:
-            return self._mimeapps_path.read_text(encoding="utf-8")
+            return path.read_text(encoding="utf-8")
         except OSError:
             return ""
+
+    def _file_backup_key(self, path: Path, mime: str) -> str:
+        if path == self._mimeapps_path:
+            return f"linux:{mime}"
+        return f"linux-file:{path.name}:{mime}"
 
     def statuses(self) -> dict[str, str]:
         if not self._desktop_path.is_file():
             return {fmt.id: STATUS_OTHER for fmt in ARCHIVE_FORMATS}
-        defaults = _parse_mimeapps_section(
-            self._read_mimeapps(), "Default Applications"
-        )
+        # Parse user-level mimeapps files in exact Freedesktop precedence order
+        # (desktop-specific config files before generic `mimeapps.list`).
+        layered_defaults = [
+            _parse_mimeapps_section(self._read_file(path), "Default Applications")
+            for path in self._read_mimeapps_paths()
+            if path.is_file()
+        ]
         result: dict[str, str] = {}
         for fmt in ARCHIVE_FORMATS:
             matches: list[bool] = []
             for mime in fmt.mimes:
-                raw = defaults.get(mime)
-                if raw is not None:
-                    handler = _first_desktop_id(raw)
+                queried = self._query_xdg_mime(mime)
+                if queried:
+                    handler = _first_desktop_id(queried)
                 else:
-                    handler = self._query_xdg_mime(mime) or ""
+                    handler = ""
+                    for defaults in layered_defaults:
+                        raw = defaults.get(mime)
+                        if raw is not None:
+                            handler = _first_desktop_id(raw)
+                            if handler:
+                                break
                 matches.append(handler == DESKTOP_ID)
             result[fmt.id] = _combine_status(matches)
         return result
@@ -510,23 +556,51 @@ class LinuxBackend:
         if not chosen:
             return AssociationOutcome((), dict(previous))
         prev = dict(previous)
+        target_mimes = [mime for fmt in chosen for mime in fmt.mimes]
         try:
             self._install_desktop_entry()
-            text = self._read_mimeapps()
-            current_defaults = _parse_mimeapps_section(text, "Default Applications")
-            updates: dict[str, Optional[str]] = {}
-            for fmt in chosen:
-                for mime in fmt.mimes:
-                    existing = current_defaults.get(mime, "")
+            # Update any existing desktop-specific config file that defines one
+            # of these MIME types so it does not shadow generic `mimeapps.list`.
+            for path in self._desktop_config_mimeapps_paths():
+                if not path.is_file():
+                    continue
+                text = self._read_file(path)
+                current_defaults = _parse_mimeapps_section(text, "Default Applications")
+                updates: dict[str, Optional[str]] = {}
+                for mime in target_mimes:
+                    if mime not in current_defaults:
+                        continue
+                    existing = current_defaults[mime]
                     first = _first_desktop_id(existing)
-                    key = f"linux:{mime}"
+                    key = self._file_backup_key(path, mime)
                     if first != DESKTOP_ID:
                         if existing:
                             prev[key] = existing
                         else:
                             prev.pop(key, None)
                     updates[mime] = DESKTOP_ID
-            updated = _update_mimeapps_section(text, "Default Applications", updates)
+                if updates:
+                    updated = _update_mimeapps_section(
+                        text, "Default Applications", updates
+                    )
+                    write_text_atomic(str(path), updated)
+
+            text = self._read_file(self._mimeapps_path)
+            current_defaults = _parse_mimeapps_section(text, "Default Applications")
+            generic_updates: dict[str, Optional[str]] = {}
+            for mime in target_mimes:
+                existing = current_defaults.get(mime, "")
+                first = _first_desktop_id(existing)
+                key = self._file_backup_key(self._mimeapps_path, mime)
+                if first != DESKTOP_ID:
+                    if existing:
+                        prev[key] = existing
+                    else:
+                        prev.pop(key, None)
+                generic_updates[mime] = DESKTOP_ID
+            updated = _update_mimeapps_section(
+                text, "Default Applications", generic_updates
+            )
             self._mimeapps_path.parent.mkdir(parents=True, exist_ok=True)
             write_text_atomic(str(self._mimeapps_path), updated)
         except OSError as exc:
@@ -534,8 +608,17 @@ class LinuxBackend:
                 (), dict(previous), error=exc.strerror or str(exc)
             )
         self._run_update_db(self._desktop_path.parent)
+        effective = self.statuses()
+        applied = tuple(
+            fmt.id for fmt in chosen if effective.get(fmt.id) == STATUS_DEFAULT
+        )
+        not_applied = [
+            fmt.label for fmt in chosen if effective.get(fmt.id) != STATUS_DEFAULT
+        ]
         return AssociationOutcome(
-            changed=tuple(fmt.id for fmt in chosen), previous_handlers=prev
+            changed=applied,
+            previous_handlers=prev,
+            error=", ".join(not_applied),
         )
 
     def unset_defaults(
@@ -547,49 +630,58 @@ class LinuxBackend:
         if not chosen:
             return AssociationOutcome((), dict(previous))
         prev = dict(previous)
+        changed_ids: set[str] = set()
+        config_paths = (*self._desktop_config_mimeapps_paths(), self._mimeapps_path)
         try:
-            text = self._read_mimeapps()
-            current_defaults = _parse_mimeapps_section(text, "Default Applications")
-            current_added = _parse_mimeapps_section(text, "Added Associations")
-            default_updates: dict[str, Optional[str]] = {}
-            added_updates: dict[str, Optional[str]] = {}
-            changed: list[str] = []
-            for fmt in chosen:
-                fmt_changed = False
-                for mime in fmt.mimes:
-                    key = f"linux:{mime}"
-                    saved = prev.pop(key, None)
-                    existing = current_defaults.get(mime, "")
-                    if _first_desktop_id(existing) == DESKTOP_ID:
-                        if saved and _first_desktop_id(saved) != DESKTOP_ID:
-                            default_updates[mime] = saved
-                        else:
-                            default_updates[mime] = None
-                        fmt_changed = True
-                    added = current_added.get(mime, "")
-                    if DESKTOP_ID in added:
-                        added_updates[mime] = _drop_desktop_id(added, DESKTOP_ID)
-                if fmt_changed:
-                    changed.append(fmt.id)
+            for path in config_paths:
+                is_generic = path == self._mimeapps_path
+                if not is_generic and not path.is_file():
+                    continue
+                text = self._read_file(path)
+                current_defaults = _parse_mimeapps_section(text, "Default Applications")
+                current_added = _parse_mimeapps_section(text, "Added Associations")
+                default_updates: dict[str, Optional[str]] = {}
+                added_updates: dict[str, Optional[str]] = {}
+                for fmt in chosen:
+                    for mime in fmt.mimes:
+                        key = self._file_backup_key(path, mime)
+                        saved = prev.pop(key, None)
+                        existing = current_defaults.get(mime, "")
+                        if _first_desktop_id(existing) == DESKTOP_ID:
+                            if saved and _first_desktop_id(saved) != DESKTOP_ID:
+                                default_updates[mime] = saved
+                            else:
+                                default_updates[mime] = None
+                            changed_ids.add(fmt.id)
+                        added = current_added.get(mime, "")
+                        if DESKTOP_ID in added:
+                            added_updates[mime] = _drop_desktop_id(added, DESKTOP_ID)
+                if not default_updates and not added_updates:
+                    continue
+                updated = _update_mimeapps_section(
+                    text, "Default Applications", default_updates
+                )
+                updated = _update_mimeapps_section(
+                    updated, "Added Associations", added_updates
+                )
+                if path.exists() or updated:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    write_text_atomic(str(path), updated)
 
-            updated = _update_mimeapps_section(
-                text, "Default Applications", default_updates
-            )
-            updated = _update_mimeapps_section(
-                updated, "Added Associations", added_updates
-            )
-            if self._mimeapps_path.exists() or updated:
-                self._mimeapps_path.parent.mkdir(parents=True, exist_ok=True)
-                write_text_atomic(str(self._mimeapps_path), updated)
-
-            remaining_defaults = _parse_mimeapps_section(
-                updated, "Default Applications"
-            )
-            still_used = any(
-                _first_desktop_id(remaining_defaults.get(mime, "")) == DESKTOP_ID
-                for fmt in ARCHIVE_FORMATS
-                for mime in fmt.mimes
-            )
+            still_used = False
+            for path in config_paths:
+                if not path.is_file():
+                    continue
+                remaining_defaults = _parse_mimeapps_section(
+                    self._read_file(path), "Default Applications"
+                )
+                if any(
+                    _first_desktop_id(remaining_defaults.get(mime, "")) == DESKTOP_ID
+                    for fmt in ARCHIVE_FORMATS
+                    for mime in fmt.mimes
+                ):
+                    still_used = True
+                    break
             if not still_used:
                 self._remove_desktop_entry()
         except OSError as exc:
@@ -597,7 +689,8 @@ class LinuxBackend:
                 (), dict(previous), error=exc.strerror or str(exc)
             )
         self._run_update_db(self._desktop_path.parent)
-        return AssociationOutcome(changed=tuple(changed), previous_handlers=prev)
+        changed = tuple(fmt.id for fmt in chosen if fmt.id in changed_ids)
+        return AssociationOutcome(changed=changed, previous_handlers=prev)
 
     def _install_desktop_entry(self) -> None:
         assert self._executable is not None
@@ -1307,5 +1400,6 @@ def system_backend(
         data_home=data_home,
         config_home=config_home,
         icon_source=_bundled_icon_path(),
+        desktops=_xdg_desktops(environ),
         available=is_frozen,
     )
