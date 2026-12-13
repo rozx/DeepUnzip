@@ -525,7 +525,19 @@ class LinuxBackend:
     def _read_file(path: Path) -> str:
         try:
             return path.read_text(encoding="utf-8")
-        except OSError:
+        except (OSError, UnicodeError):
+            return ""
+
+    @staticmethod
+    def _read_file_strict(path: Path) -> str:
+        """Read an existing MIME file, returning empty only when missing.
+
+        Permission errors and decode errors propagate so mutations never
+        clobber an unreadable configuration file.
+        """
+        try:
+            return path.read_text(encoding="utf-8")
+        except FileNotFoundError:
             return ""
 
     def _file_backup_key(self, path: Path, mime: str) -> str:
@@ -575,13 +587,19 @@ class LinuxBackend:
         committed_prev = dict(previous)
         target_mimes = [mime for fmt in chosen for mime in fmt.mimes]
         try:
+            # Read every existing file strictly before touching disk so an
+            # unreadable configuration file aborts cleanly without clobbering.
+            desktop_texts: list[tuple[Path, str]] = [
+                (path, self._read_file_strict(path))
+                for path in self._desktop_config_mimeapps_paths()
+                if path.is_file()
+            ]
+            generic_text = self._read_file_strict(self._mimeapps_path)
+
             self._install_desktop_entry()
             # Update any existing desktop-specific config file that defines one
             # of these MIME types so it does not shadow generic `mimeapps.list`.
-            for path in self._desktop_config_mimeapps_paths():
-                if not path.is_file():
-                    continue
-                text = self._read_file(path)
+            for path, text in desktop_texts:
                 current_defaults = _parse_mimeapps_section(text, "Default Applications")
                 updates: dict[str, Optional[str]] = {}
                 staged_prev = dict(committed_prev)
@@ -596,6 +614,10 @@ class LinuxBackend:
                             staged_prev[key] = existing
                         else:
                             staged_prev.pop(key, None)
+                    elif key not in staged_prev:
+                        fallback = _drop_desktop_id(existing, DESKTOP_ID)
+                        if fallback:
+                            staged_prev[key] = fallback
                     updates[mime] = DESKTOP_ID
                 if updates:
                     updated = _update_mimeapps_section(
@@ -604,8 +626,9 @@ class LinuxBackend:
                     write_text_atomic(str(path), updated)
                     committed_prev = staged_prev
 
-            text = self._read_file(self._mimeapps_path)
-            current_defaults = _parse_mimeapps_section(text, "Default Applications")
+            current_defaults = _parse_mimeapps_section(
+                generic_text, "Default Applications"
+            )
             generic_updates: dict[str, Optional[str]] = {}
             staged_prev = dict(committed_prev)
             for mime in target_mimes:
@@ -617,17 +640,22 @@ class LinuxBackend:
                         staged_prev[key] = existing
                     else:
                         staged_prev.pop(key, None)
+                elif key not in staged_prev:
+                    fallback = _drop_desktop_id(existing, DESKTOP_ID)
+                    if fallback:
+                        staged_prev[key] = fallback
                 generic_updates[mime] = DESKTOP_ID
             updated = _update_mimeapps_section(
-                text, "Default Applications", generic_updates
+                generic_text, "Default Applications", generic_updates
             )
             self._mimeapps_path.parent.mkdir(parents=True, exist_ok=True)
             write_text_atomic(str(self._mimeapps_path), updated)
             committed_prev = staged_prev
-        except OSError as exc:
-            return AssociationOutcome(
-                (), committed_prev, error=exc.strerror or str(exc)
+        except (OSError, UnicodeError) as exc:
+            detail = (
+                exc.strerror if isinstance(exc, OSError) and exc.strerror else str(exc)
             )
+            return AssociationOutcome((), committed_prev, error=detail)
         self._run_update_db(self._desktop_path.parent)
         effective = self.statuses()
         applied = tuple(
@@ -654,11 +682,16 @@ class LinuxBackend:
         changed_ids: set[str] = set()
         mimeapps_paths = self._read_mimeapps_paths()
         try:
+            # Read all existing MIME files strictly before modifying anything.
+            readable_texts: list[tuple[Path, str]] = []
             for path in mimeapps_paths:
                 is_generic = path == self._mimeapps_path
                 if not is_generic and not path.is_file():
                     continue
-                text = self._read_file(path)
+                readable_texts.append((path, self._read_file_strict(path)))
+
+            remaining_texts: dict[Path, str] = {}
+            for path, text in readable_texts:
                 current_defaults = _parse_mimeapps_section(text, "Default Applications")
                 current_added = _parse_mimeapps_section(text, "Added Associations")
                 default_updates: dict[str, Optional[str]] = {}
@@ -674,12 +707,15 @@ class LinuxBackend:
                             if saved and _first_desktop_id(saved) != DESKTOP_ID:
                                 default_updates[mime] = saved
                             else:
-                                default_updates[mime] = None
+                                default_updates[mime] = _drop_desktop_id(
+                                    existing, DESKTOP_ID
+                                )
                             file_changed_ids.add(fmt.id)
                         added = current_added.get(mime, "")
                         if DESKTOP_ID in added:
                             added_updates[mime] = _drop_desktop_id(added, DESKTOP_ID)
                 if not default_updates and not added_updates:
+                    remaining_texts[path] = text
                     committed_prev = staged_prev
                     continue
                 updated = _update_mimeapps_section(
@@ -691,15 +727,14 @@ class LinuxBackend:
                 if path.exists() or updated:
                     path.parent.mkdir(parents=True, exist_ok=True)
                     write_text_atomic(str(path), updated)
+                remaining_texts[path] = updated
                 committed_prev = staged_prev
                 changed_ids.update(file_changed_ids)
 
             still_used = False
-            for path in mimeapps_paths:
-                if not path.is_file():
-                    continue
+            for text in remaining_texts.values():
                 remaining_defaults = _parse_mimeapps_section(
-                    self._read_file(path), "Default Applications"
+                    text, "Default Applications"
                 )
                 if any(
                     _first_desktop_id(remaining_defaults.get(mime, "")) == DESKTOP_ID
@@ -710,10 +745,11 @@ class LinuxBackend:
                     break
             if not still_used:
                 self._remove_desktop_entry()
-        except OSError as exc:
-            return AssociationOutcome(
-                (), committed_prev, error=exc.strerror or str(exc)
+        except (OSError, UnicodeError) as exc:
+            detail = (
+                exc.strerror if isinstance(exc, OSError) and exc.strerror else str(exc)
             )
+            return AssociationOutcome((), committed_prev, error=detail)
         self._run_update_db(self._desktop_path.parent)
         changed = tuple(fmt.id for fmt in chosen if fmt.id in changed_ids)
         return AssociationOutcome(changed=changed, previous_handlers=committed_prev)

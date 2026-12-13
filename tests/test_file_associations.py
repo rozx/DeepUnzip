@@ -780,6 +780,87 @@ def test_linux_set_retains_committed_backups_when_generic_mimeapps_write_fails(
     )
 
 
+def test_linux_unset_preserves_alternative_handlers_when_no_backup_exists(tmp_path):
+    data_home = tmp_path / "share"
+    config_home = tmp_path / "config"
+    (data_home / "applications").mkdir(parents=True)
+    config_home.mkdir()
+    desktop_file = data_home / "applications" / fa.DESKTOP_ID
+    desktop_file.write_text(
+        "[Desktop Entry]\nExec=/bin/deepunzip-gui --open %F\n", encoding="utf-8"
+    )
+    mimeapps = config_home / "mimeapps.list"
+    mimeapps.write_text(
+        "[Default Applications]\n"
+        "application/zip=deepunzip-gui.desktop;preferred.desktop;\n",
+        encoding="utf-8",
+    )
+    exe = tmp_path / "deepunzip-gui"
+    exe.write_bytes(b"ELF")
+    backend = fa.LinuxBackend(
+        executable=exe,
+        data_home=data_home,
+        config_home=config_home,
+        icon_source=None,
+        run_update_db=lambda _p: None,
+        query_xdg_mime=lambda _m: None,
+        available=True,
+    )
+
+    unset = backend.unset_defaults(["zip"], {})
+    assert unset.error == ""
+    assert unset.changed == ("zip",)
+    assert "application/zip=preferred.desktop;" in mimeapps.read_text(encoding="utf-8")
+    assert not desktop_file.exists()
+
+
+def test_linux_mutations_abort_when_existing_mimeapps_cannot_be_read(
+    tmp_path, monkeypatch
+):
+    data_home = tmp_path / "share"
+    config_home = tmp_path / "config"
+    config_home.mkdir()
+    mimeapps = config_home / "mimeapps.list"
+    original = (
+        "[Default Applications]\n"
+        "application/zip=org.gnome.FileRoller.desktop\n"
+        "text/plain=org.gnome.TextEditor.desktop\n"
+    )
+    mimeapps.write_text(original, encoding="utf-8")
+    exe = tmp_path / "deepunzip-gui"
+    exe.write_bytes(b"ELF")
+    backend = fa.LinuxBackend(
+        executable=exe,
+        data_home=data_home,
+        config_home=config_home,
+        icon_source=None,
+        run_update_db=lambda _p: None,
+        query_xdg_mime=lambda _m: None,
+        available=True,
+    )
+
+    real_read_text = Path.read_text
+
+    def deny_mimeapps(self: Path, *args, **kwargs):
+        if self == mimeapps:
+            raise PermissionError(13, "Permission denied", str(self))
+        return real_read_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", deny_mimeapps)
+
+    set_out = backend.set_defaults(["zip"], {})
+    assert set_out.error != ""
+    assert set_out.changed == ()
+    assert not (data_home / "applications" / fa.DESKTOP_ID).exists()
+
+    unset_out = backend.unset_defaults(["zip"], {})
+    assert unset_out.error != ""
+    assert unset_out.changed == ()
+
+    monkeypatch.setattr(Path, "read_text", real_read_text)
+    assert mimeapps.read_text(encoding="utf-8") == original
+
+
 # ------------------------------
 # Source-run availability guard
 # ------------------------------
